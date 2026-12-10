@@ -18,7 +18,28 @@ answers to the design's open questions are below.
   rules. It has four folders: `blog/`, `lab/`, `games/`, `library/`. Each
   folder can be opened by clicking it or by typing `cd <folder>`, and `ls`
   lists what is inside.
-- **A List view** shows the same links as a plain list. It is the accessible,
+- **Each old tab is its own folder; nothing is flattened into one list.**
+  The tree:
+
+  ```
+  ~/
+  ├── blog/          one entry per published post
+  ├── lab/           one entry per demo (lab registry)
+  ├── games/
+  │   ├── arcade/        ┐
+  │   ├── cards/         │ subfolders = GAME_CATEGORY_ORDER
+  │   ├── logic/         │ in app/games/registry.ts
+  │   ├── simulations/   ┘
+  │   ├── casino         the slot machine (/games/casino)
+  │   └── prizes         the prize counter (/games/prizes)
+  └── library/       one entry per published book
+  ```
+
+  `cd` moves between folders, `cd ..` goes back up, and `ls` lists the
+  current folder. The prompt shows the current path, e.g. `~/games/cards $`.
+  Only the leaves are links. Opening a folder never leaves the Terminal.
+- **A List view** shows the same links as a plain list, grouped under the same
+  folder headings. It is the accessible,
   no-typing route and the default on small screens.
 - **Folder contents come from the existing sources.** `games/` reads
   `app/games/registry.ts` and `lab/` reads `app/lab/registry.ts`. `blog/` and
