@@ -3,6 +3,7 @@
 import { useRef, type ReactNode } from "react";
 import Image, { type StaticImageData } from "next/image";
 import Link from "next/link";
+import { terminalHref } from "@/app/terminal/engine";
 import {
   MotionConfig,
   motion,
@@ -50,25 +51,25 @@ export default function HomeHero({ portrait, stats }: Props) {
       blurb: "ML and full-stack projects — methods, tools, and things you can try.",
     },
     {
-      href: "/lab",
+      href: terminalHref("lab"),
       title: "Lab",
       meta: plural(stats.demos, "interactive demo", "interactive demos"),
       blurb: "Machine-learning concepts rebuilt as things you can poke at in the browser.",
     },
     {
-      href: "/blog",
+      href: terminalHref("blog"),
       title: "Blog",
       meta: stats.posts >= 3 ? plural(stats.posts, "post", "posts") : null,
       blurb: "Essays and notes — on data, media, and whatever I’m chewing on.",
     },
     {
-      href: "/games",
+      href: terminalHref("games"),
       title: "Games",
       meta: plural(stats.games, "game", "games"),
       blurb: "A hand-built arcade, including the Hunger Games simulator.",
     },
     {
-      href: "/library",
+      href: terminalHref("library"),
       title: "Library",
       meta: stats.books > 0 ? plural(stats.books, "book", "books") : "Bookshelf",
       blurb: "A digital bookshelf: what I’m reading, with reviews.",
@@ -104,7 +105,7 @@ export default function HomeHero({ portrait, stats }: Props) {
               <Link href="/projects" className="button-primary">
                 <GridText paper="Explore my work" grid="Access my work" /> <span aria-hidden="true">→</span>
               </Link>
-              <Link href="/lab" className="button-secondary">
+              <Link href={terminalHref("lab")} className="button-secondary">
                 <GridText paper="Try an ML demo" grid="Run a demo" />
               </Link>
             </div>

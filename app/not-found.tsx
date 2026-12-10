@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { terminalHref } from "@/app/terminal/engine";
 import GridText from "./_components/eggs/GridText";
 
 // 404 for unknown routes and unpublished/missing content.
@@ -21,9 +22,9 @@ export default function NotFound() {
       </p>
       <nav className="system-link-row" aria-label="Useful destinations" style={{ fontSize: "0.95rem" }}>
         <Link href="/">Home</Link>
-        <Link href="/blog">Blog</Link>
+        <Link href="/terminal">Terminal</Link>
         <Link href="/projects">Projects</Link>
-        <Link href="/games">Games</Link>
+        <Link href={terminalHref("games")}>Games</Link>
       </nav>
     </main>
   );

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { terminalHref } from "@/app/terminal/engine";
 import { requireUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { games } from "@/app/games/registry";
@@ -131,7 +132,7 @@ export default async function DashboardPage() {
           <p style={cardHint}>Autosaves from the arcade — open a game and hit Load.</p>
           {saves.length === 0 ? (
             <p style={empty}>
-              Nothing saved yet. Any game in the <Link href="/games">arcade</Link> has a Save
+              Nothing saved yet. Any game in the <Link href={terminalHref("games")}>arcade</Link> has a Save
               button once you&rsquo;re signed in.
             </p>
           ) : (

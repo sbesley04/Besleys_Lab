@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { terminalHref } from "@/app/terminal/engine";
 import Snapshot from "../_components/Snapshot";
 
 import portrait from "@/public/photos/portrait.jpg";
@@ -58,11 +59,11 @@ export default function AboutPage() {
               engineered features, and the full-stack apps that put them on a screen. The{" "}
               <Link href="/projects">projects shelf</Link> has the highlights — including a
               document-analysis dashboard live on Vercel — and the{" "}
-              <Link href="/blog">blog</Link> is where I write up what I&rsquo;m learning along
+              <Link href={terminalHref("blog")}>blog</Link> is where I write up what I&rsquo;m learning along
               the way.
             </p>
             <p>
-              This site is part notebook, part workshop. The <Link href="/games">arcade</Link>{" "}
+              This site is part notebook, part workshop. The <Link href={terminalHref("games")}>arcade</Link>{" "}
               holds the experiments that exist mostly because they were fun to build — try the
               Hunger Games simulator with your own friends as tributes.
             </p>

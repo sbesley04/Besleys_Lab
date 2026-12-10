@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { terminalHref } from "@/app/terminal/engine";
 import Image from "next/image";
 import { isExternalImage } from "@/lib/images";
 import { prisma } from "@/lib/prisma";
@@ -179,7 +180,7 @@ export default async function ProjectsIndex() {
         </section>
       ))}
       <p className={styles.handoff}>
-        <Link href="/lab">Try it yourself → the Lab</Link>
+        <Link href={terminalHref("lab")}>Try it yourself → the Lab</Link>
       </p>
     </main>
   );
