@@ -3,6 +3,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { games } from "@/app/games/registry";
+import { GRID_NAV } from "./gridNav";
 
 // ---------------------------------------------------------------------------
 // GridHome — the Konami landing page.
@@ -11,22 +12,17 @@ import { games } from "@/app/games/registry";
 // swaps the two subtrees through <GridSwitch>. The conceit is a JARVIS-style
 // targeting HUD: a reticle and telemetry as chrome, and the arcade as the hero
 // — every game is a "program" you acquire as a target and then execute. The
-// rest of the site is demoted to a peripheral sector strip at the bottom,
-// because the site header already carries the real navigation.
+// Grid is a games-only space: the sector strip at the bottom holds its other
+// rooms (casino, prizes, the hidden logs), mirroring the header's Grid menu.
 //
 // Styling lives in app/_styles/grid-hud.css (global, imported from layout, and
 // scoped under :root[data-egg='tron'] so none of it can reach paper mode).
 // ---------------------------------------------------------------------------
 
 // Peripheral sectors. Deliberately subordinate — small, uppercase, quiet.
-const SECTORS = [
-  { href: "/games", label: "Arcade" },
-  { href: "/projects", label: "Projects" },
-  { href: "/lab", label: "Lab" },
-  { href: "/blog", label: "Blog" },
-  { href: "/library", label: "Library" },
-  { href: "/about", label: "About" },
-];
+// The Grid is a games-only space, so these are its own menu (minus Programs,
+// which is this page), not the paper site's sections.
+const SECTORS = GRID_NAV.filter((item) => item.href !== "/");
 
 // Programs that exist only after the Konami jump. They deliberately stay out
 // of app/games/registry.ts, so the paper arcade, saves API, sitemap, Lab Rat,

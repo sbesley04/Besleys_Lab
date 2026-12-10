@@ -9,16 +9,14 @@ started yet**, so nothing here needs re-deriving from scratch.
 The site keeps the Paper Lab look. The menu change, the Konami mode and the
 answers to the design's open questions are below.
 
-**Status:** the Terminal tab and List view are built (`app/terminal/`). The
-header and footer point at it, and the item pages' back links (game, lab demo,
-blog post, book, casino, prize counter) return to the matching Terminal folder.
-The Konami games-only space is not started.
-
-**Still linking to the old landing pages** (left alone so far, decide whether
-they should point into the Terminal): the home page's section cards
-(`HomeHero.tsx`) and its "all posts" link (`app/page.tsx`), prose links on
-`/about`, `/projects` and `/profile`, the 404 page, the admin's "View the
-public shelf", and the Grid HUD's program list (`GridHome.tsx`).
+**Status:** built. The Terminal tab and List view (`app/terminal/`), with
+every link that used to reach a landing page now opening the matching Terminal
+folder (the one exception: the admin's "View the public shelf" stays on
+`/library`, since it previews the shelf being arranged). The Konami
+games-only space: on the Grid the header, footer and HUD show only Programs,
+Casino, Prizes and Logs; other pages still open if visited directly. The
+hidden blog lives at `/grid/logs`; the admin editor has a "Which blog?" choice
+(`Post.space`, `lib/postSpace.ts`).
 
 ### Menu
 
@@ -82,25 +80,16 @@ hidden blog. This grows out of the current Grid mode (`lib/grid.ts`,
 everything is scoped to `:root[data-egg='tron']`, `setGrid()` stays the only
 toggle, and the paper site stays pixel-identical.
 
-### To resolve during the build
+### Still open
 
-- **The game room is no longer linked, but it is where the arcade lives.** The
-  room holds the zinc wallet bar, the doors to the casino and prize counter,
-  prize decor, the Junimo and sheep, the Game of Life glider, and the `besley`
-  secret terminal. The Terminal's `games/` folder therefore needs entries for
-  the wallet, the casino and the prize counter. Prize decor and the room's
-  residents are then only seen by visitors who find `/games` directly or come
-  in through Konami mode. Possible fix: a `room` entry in `games/`, or the
-  Konami space links to it.
 - **The `besley` secret terminal versus the new Terminal.** Either the new
   console takes over the hidden commands (`theme blueprint`, `synthesize`,
-  `train`, `lake`, `jeb_`), or both coexist. The achievement keys must not
-  change either way.
-- **The hidden blog's storage.** Decide whether it uses a flag on the existing
-  `Post` model or a separate source. If it needs a schema change, keep it
-  SQLite-compatible (see the Vercel gotcha in CLAUDE.md).
-- **Update CLAUDE.md** (architecture tree, Easter-egg table, Grid section) once
-  the build lands.
+  `train`, `lake`, `jeb_`), or both coexist (current state). The achievement
+  keys must not change either way.
+- **Hidden logs are unlisted, not private.** Grid mode is a client-side skin,
+  so anyone with a `/grid/logs/<slug>` URL can read that post.
+- **The game room is unlinked.** Its prize decor, residents and glider are
+  now only seen by visitors who type `/games`.
 
 ## Built
 

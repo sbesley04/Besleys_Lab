@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
 import { useOnGrid } from "@/lib/grid";
+import { GRID_NAV } from "./eggs/gridNav";
 import styles from "./siteHeader.module.css";
 
 // Seeded so the Grid HUD reads as an already-running session, not 00:00:00.
@@ -46,8 +47,27 @@ function isUnder(pathname: string | null, href: string): boolean {
   return pathname === href || !!pathname?.startsWith(`${href}/`);
 }
 
-function inSection(pathname: string | null, item: NavItem): boolean {
-  return isUnder(pathname, item.href) || !!item.within?.some((href) => isUnder(pathname, href));
+/** How specifically the path matches an item (-1 = not at all). */
+function matchLength(pathname: string | null, item: NavItem): number {
+  return Math.max(
+    -1,
+    ...[item.href, ...(item.within ?? [])].filter((href) => isUnder(pathname, href)).map((href) => href.length),
+  );
+}
+
+/** The current section: the most specific match, so /games/casino lights
+ *  Casino rather than Programs on the Grid. */
+function currentItem(pathname: string | null, items: NavItem[]): NavItem | undefined {
+  let best: NavItem | undefined;
+  let bestLength = -1;
+  for (const item of items) {
+    const length = matchLength(pathname, item);
+    if (length > bestLength) {
+      best = item;
+      bestLength = length;
+    }
+  }
+  return best;
 }
 
 export default function SiteHeader() {
@@ -124,7 +144,9 @@ export default function SiteHeader() {
   const isStaff = user?.role === "ADMIN" || user?.role === "EDITOR";
   const handle = user?.username || user?.name || user?.email || "";
   const initial = (user?.username || user?.name || user?.email || "?").charAt(0);
-  const currentSection = NAV.find((item) => inSection(pathname, item));
+  // On the Grid the site is a games-only space: only its menu shows.
+  const items = onGrid ? GRID_NAV : NAV;
+  const currentSection = currentItem(pathname, items);
 
   return (
     <header className={styles.bar} ref={barRef}>
@@ -153,8 +175,8 @@ export default function SiteHeader() {
 
       <nav id="primary-navigation" className={`${styles.nav} ${navOpen ? styles.navOpen : ""}`} aria-label="Primary">
         <span className={styles.navIntro} aria-hidden="true">Explore the lab</span>
-        {NAV.map((item) => {
-          const active = inSection(pathname, item);
+        {items.map((item) => {
+          const active = item === currentSection;
           const exact = pathname === item.href;
           return (
             <Link

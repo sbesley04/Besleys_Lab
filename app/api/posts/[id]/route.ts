@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireApiStaff } from "@/lib/api";
 import { slugify } from "@/lib/slug";
+import { parsePostSpace } from "@/lib/postSpace";
 import { canEditContent } from "@/lib/validation";
 import { isSafeImageSource } from "@/lib/images";
 
@@ -48,6 +49,8 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         body: body.body,
         coverImage,
         published,
+        // A request that leaves space out keeps the post in its current blog.
+        space: parsePostSpace(body.space === undefined ? existing.space : body.space),
         publishedAt,
       },
     });

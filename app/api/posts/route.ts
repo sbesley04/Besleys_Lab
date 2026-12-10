@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireApiStaff } from "@/lib/api";
 import { slugify } from "@/lib/slug";
+import { parsePostSpace } from "@/lib/postSpace";
 import { isSafeImageSource } from "@/lib/images";
 
 // Collection endpoints for blog posts.
@@ -46,6 +47,7 @@ export async function POST(req: NextRequest) {
         body: body.body,
         coverImage,
         published,
+        space: parsePostSpace(body.space),
         publishedAt: published ? new Date() : null,
         authorId: auth.user.id,
       },

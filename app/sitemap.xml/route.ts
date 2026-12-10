@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { publishedIn } from "@/lib/postSpace";
 import { requestOrigin } from "@/lib/baseUrl";
 import { games } from "@/app/games/registry";
 import { demos } from "@/app/lab/registry";
@@ -30,7 +31,7 @@ export async function GET(): Promise<Response> {
   // Content queries shouldn't break the sitemap if the DB is unreachable.
   const [posts, books] = await Promise.all([
     prisma.post
-      .findMany({ where: { published: true }, select: { slug: true, updatedAt: true } })
+      .findMany({ where: publishedIn("paper"), select: { slug: true, updatedAt: true } })
       .catch(() => []),
     prisma.book
       .findMany({ where: { published: true }, select: { slug: true, updatedAt: true } })

@@ -87,6 +87,9 @@ model Post {
   body        String // raw markdown
   coverImage  String?
   published   Boolean   @default(false)
+  // "paper" = the public blog; "grid" = the hidden blog that only the Konami
+  // space lists. Plain String (SQLite has no enums) — see lib/postSpace.ts.
+  space       String    @default("paper")
   authorId    String
   author      User      @relation(fields: [authorId], references: [id])
   publishedAt DateTime?
@@ -94,6 +97,7 @@ model Post {
   updatedAt   DateTime  @updatedAt
 
   @@index([published, publishedAt])
+  @@index([space, published, publishedAt])
 }
 
 // --- Projects ---------------------------------------------------------------

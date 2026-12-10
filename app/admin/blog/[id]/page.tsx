@@ -4,6 +4,7 @@ import { requireStaff } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { canEditContent } from "@/lib/validation";
 import PostForm from "../_components/PostForm";
+import { parsePostSpace } from "@/lib/postSpace";
 import styles from "../../_components/accountArea.module.css";
 
 // Edit an existing post. Loads the record server-side and hydrates the form.
@@ -35,6 +36,7 @@ export default async function EditPostPage({ params }: { params: Promise<{ id: s
           body: post.body,
           coverImage: post.coverImage ?? "",
           published: post.published,
+          space: parsePostSpace(post.space),
         }}
       />
     </main>

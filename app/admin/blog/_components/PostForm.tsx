@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { renderMarkdown } from "@/lib/markdown";
+import { POST_SPACES, POST_SPACE_LABELS, postPath, type PostSpace } from "@/lib/postSpace";
 import {
   field,
   input,
@@ -27,6 +28,7 @@ export interface PostInput {
   body: string;
   coverImage: string;
   published: boolean;
+  space: PostSpace;
 }
 
 const empty: PostInput = {
@@ -36,6 +38,7 @@ const empty: PostInput = {
   body: "",
   coverImage: "",
   published: false,
+  space: "paper",
 };
 
 // Mirrors lib/slug.ts so the editor can show the URL before saving.
@@ -169,9 +172,34 @@ export default function PostForm({ post }: { post?: PostInput }) {
           placeholder="my-post-title"
         />
         <span style={{ fontWeight: 400, color: "var(--ink-soft)" }}>
-          URL: /blog/{urlSlug || "…"}
+          URL: {postPath(form.space, urlSlug || "…")}
         </span>
       </label>
+
+      <fieldset style={{ ...field, border: 0, margin: 0, padding: 0 }}>
+        <legend style={{ marginBottom: "0.35rem" }}>Which blog?</legend>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem 1.2rem", fontWeight: 400, color: "var(--ink)" }}>
+          {POST_SPACES.map((space) => (
+            <label key={space} style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", minHeight: 44 }}>
+              <input
+                type="radio"
+                style={{ accentColor: "var(--accent)" }}
+                name="post-space"
+                value={space}
+                checked={form.space === space}
+                onChange={() => set("space", space)}
+              />
+              {POST_SPACE_LABELS[space]}
+            </label>
+          ))}
+        </div>
+        {form.space === "grid" && (
+          <span style={{ fontWeight: 400, color: "var(--ink-soft)" }}>
+            Only listed inside the Konami space. Kept out of the public blog, the Terminal, the
+            sitemap and search engines.
+          </span>
+        )}
+      </fieldset>
 
       <label style={field}>
         Excerpt <span style={{ fontWeight: 400 }}>(one line shown in the blog index — {form.excerpt.length}/160)</span>

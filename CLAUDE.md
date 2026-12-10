@@ -45,6 +45,8 @@ app/
                   books, bookcases) and runs cd/ls/open/Tab-complete; the
                   page passes the tree to Terminal.tsx (Console + List view).
                   ?path=games/cards deep-links; use terminalHref() for links
+  grid/logs/      the hidden blog (posts with space "grid"); noindex, unlisted
+  blog/_components/PostView.tsx  one post renderer for /blog and /grid/logs
   lab/            ML demos — same pattern, own registry
     _components/  LabFrame, PointCanvas, Axes, Controls, plot.ts (scales/palette)
     registry.ts   ← add a demo here + a folder
@@ -58,6 +60,8 @@ lib/
   walletServer.ts signed-in wallets: DB row, crypto rng, version-checked writes
   walletClient.ts useWallet() / walletAct(): server when signed in, localStorage for guests
   prizes.ts       prize-counter catalogue (decor, upgrades, consumables)
+  postSpace.ts    paper vs grid posts: filter EVERY public post query with
+                  publishedIn("paper") so hidden logs never leak
 prisma/schema.prisma
 ```
 
@@ -140,6 +144,7 @@ achievement. Spent: the slot machine (`/games/casino`) and the prize counter
 |---|---|
 | Anywhere | Konami code → hyperspace jump into **the Grid** — see the section below |
 | The Grid home | Hidden **Light-Cycle** program; unavailable outside Grid mode |
+| The Grid menu | **Logs** — the hidden blog at `/grid/logs` (posts the admin marks "Hidden Grid logs") |
 | `/games` | Type `besley` → secret terminal. `theme blueprint` unlocks the dark theme; `synthesize`, `train`, `lake`, `jeb_` are unlisted and grant hidden achievements |
 | Solitaire | ~1/100 Klondike deals contain a Joker (rank 0, wild, can't reach a foundation); playing it stamps the win "assisted" |
 | Game of Life | Draw a real glider → permanent drifting glider on the arcade hub |
@@ -165,6 +170,10 @@ lib/grid.ts          setGrid() is the ONLY way to toggle. Fires `bl:egg-change`
 GridHome.tsx         the Iron Man/JARVIS HUD landing: reticle, live telemetry,
                      arcade programs as lock-on targets. Arcade-first by design.
 HyperspaceJump.tsx   the cinematic. Fixed-step sim decoupled from rAF.
+eggs/gridNav.ts      the games-only menu (Programs, Casino, Prizes, Logs). On
+                     the Grid it replaces the header nav, the footer's Explore
+                     list and GridHome's sector strip. Other pages still open
+                     if visited directly — only the menus change.
 lib/sound.ts         warp* — layered sub/engine/noise/plate through one
                      compressed bus.
 ```

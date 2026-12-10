@@ -2,6 +2,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { isExternalImage } from "@/lib/images";
 import { prisma } from "@/lib/prisma";
+import { publishedIn } from "@/lib/postSpace";
 import GrubJar from "@/app/_components/eggs/GrubJar";
 import styles from "./blog.module.css";
 
@@ -23,7 +24,7 @@ export default async function BlogIndex() {
   // told that published work has disappeared.
   const posts = await prisma.post
     .findMany({
-      where: { published: true },
+      where: publishedIn("paper"),
       orderBy: { publishedAt: "desc" },
       select: { slug: true, title: true, excerpt: true, publishedAt: true, coverImage: true, body: true },
     })

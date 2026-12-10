@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { publishedIn } from "@/lib/postSpace";
 import { GAME_CATEGORY_LABELS, GAME_CATEGORY_ORDER, games } from "@/app/games/registry";
 import { demos } from "@/app/lab/registry";
 import { buildTree, initialCwd } from "./engine";
@@ -26,7 +27,7 @@ export default async function TerminalPage({
   const [posts, books, bookcases] = await Promise.all([
     prisma.post
       .findMany({
-        where: { published: true },
+        where: publishedIn("paper"),
         orderBy: { publishedAt: "desc" },
         select: { slug: true, title: true },
       })

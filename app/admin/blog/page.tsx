@@ -51,6 +51,7 @@ export default async function AdminBlogList() {
                 </span>
                 <span className={styles.statusBadge} style={{ color: p.published ? "var(--accent)" : "var(--ink-soft)" }}>
                   {p.published ? "Published" : "Draft"}
+                  {p.space === "grid" && " · Grid log"}
                 </span>
               </Link>
             </li>

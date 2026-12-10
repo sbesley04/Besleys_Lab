@@ -3,6 +3,7 @@ import MarkovBlog from "./MarkovBlog";
 import { FALLBACK_CORPUS } from "./engine";
 import { demos } from "../registry";
 import { prisma } from "@/lib/prisma";
+import { publishedIn } from "@/lib/postSpace";
 
 const meta = demos.find((d) => d.slug === "markov-blog")!;
 
@@ -18,7 +19,7 @@ const MAX_CORPUS_CHARS = 80_000;
 export default async function Page() {
   const posts = await prisma.post
     .findMany({
-      where: { published: true },
+      where: publishedIn("paper"),
       select: { title: true, body: true },
       orderBy: { publishedAt: "desc" },
       take: 50,
