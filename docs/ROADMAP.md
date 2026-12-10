@@ -32,12 +32,19 @@ answers to the design's open questions are below.
   │   ├── simulations/   ┘
   │   ├── casino         the slot machine (/games/casino)
   │   └── prizes         the prize counter (/games/prizes)
-  └── library/       one entry per published book
+  └── library/
+      ├── <bookcase>/    one subfolder per Bookcase row, in idx order
+      └── …              each holds that case's published books
   ```
 
   `cd` moves between folders, `cd ..` goes back up, and `ls` lists the
   current folder. The prompt shows the current path, e.g. `~/games/cards $`.
   Only the leaves are links. Opening a folder never leaves the Terminal.
+- **Library folder names** come from `Bookcase.name`, slugified (e.g.
+  `Sci-Fi Shelf` → `sci-fi-shelf/`). A case with a blank name falls back to
+  `case-<idx+1>/`, and two cases whose names slugify the same get a numeric
+  suffix. Cases with no published books are hidden. A book links to
+  `/library/<slug>?case=<idx>`, the same detail-page URL the bookshelf uses.
 - **A List view** shows the same links as a plain list, grouped under the same
   folder headings. It is the accessible,
   no-typing route and the default on small screens.
