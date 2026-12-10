@@ -1,8 +1,67 @@
-# Arcade & Lab — roadmap
+# Besley's Lab — roadmap
 
 Ideas generated and triaged in planning sessions. **Everything under "Built"
 is done and verified; everything below it was explicitly considered and not
 started yet**, so nothing here needs re-deriving from scratch.
+
+## Now — the Terminal redesign (design settled, not started)
+
+The site keeps the Paper Lab look. The menu change, the Konami mode and the
+answers to the design's open questions are below.
+
+### Menu
+
+- **Blog, Lab, Games and Library become one `Terminal` tab** in `SiteHeader`'s
+  `NAV`. Projects, About, Contact and Resume stay as they are.
+- **The Terminal is a paper-styled console**, not a dark one. It uses tokens
+  only, so the `data-theme` variants and the Grid restyle work without extra
+  rules. It has four folders: `blog/`, `lab/`, `games/`, `library/`. Each
+  folder can be opened by clicking it or by typing `cd <folder>`, and `ls`
+  lists what is inside.
+- **A List view** shows the same links as a plain list. It is the accessible,
+  no-typing route and the default on small screens.
+- **Folder contents come from the existing sources.** `games/` reads
+  `app/games/registry.ts` and `lab/` reads `app/lab/registry.ts`. `blog/` and
+  `library/` read the same data as their index pages. A new game or demo then
+  shows up in the Terminal without extra edits.
+
+### Decisions
+
+- **The old landing pages stay live but unlinked.** These are the game room at
+  `/games`, the bookshelf at `/library`, the demo grid at `/lab` and the post
+  list at `/blog`. Nothing is deleted and the URLs keep working. The Terminal
+  links straight to items (`/blog/<slug>`, `/lab/<slug>`, `/games/<slug>`,
+  `/library/<slug>`). The landing pages become hidden extras.
+- **Games are reachable two ways.** The paper Terminal keeps a `games/` folder,
+  and the Konami code is a second, themed way in.
+
+### Konami mode → games-only space
+
+↑↑↓↓←→←→BA swaps the whole site for a games-only space with its own separate
+hidden blog. This grows out of the current Grid mode (`lib/grid.ts`,
+`HyperspaceJump`, `GridHome`). The Grid rules in CLAUDE.md still apply:
+everything is scoped to `:root[data-egg='tron']`, `setGrid()` stays the only
+toggle, and the paper site stays pixel-identical.
+
+### To resolve during the build
+
+- **The game room is no longer linked, but it is where the arcade lives.** The
+  room holds the zinc wallet bar, the doors to the casino and prize counter,
+  prize decor, the Junimo and sheep, the Game of Life glider, and the `besley`
+  secret terminal. The Terminal's `games/` folder therefore needs entries for
+  the wallet, the casino and the prize counter. Prize decor and the room's
+  residents are then only seen by visitors who find `/games` directly or come
+  in through Konami mode. Possible fix: a `room` entry in `games/`, or the
+  Konami space links to it.
+- **The `besley` secret terminal versus the new Terminal.** Either the new
+  console takes over the hidden commands (`theme blueprint`, `synthesize`,
+  `train`, `lake`, `jeb_`), or both coexist. The achievement keys must not
+  change either way.
+- **The hidden blog's storage.** Decide whether it uses a flag on the existing
+  `Post` model or a separate source. If it needs a schema change, keep it
+  SQLite-compatible (see the Vercel gotcha in CLAUDE.md).
+- **Update CLAUDE.md** (architecture tree, Easter-egg table, Grid section) once
+  the build lands.
 
 ## Built
 
