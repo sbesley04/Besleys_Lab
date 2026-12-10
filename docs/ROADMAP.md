@@ -4,10 +4,21 @@ Ideas generated and triaged in planning sessions. **Everything under "Built"
 is done and verified; everything below it was explicitly considered and not
 started yet**, so nothing here needs re-deriving from scratch.
 
-## Now — the Terminal redesign (design settled, not started)
+## Now — the Terminal redesign
 
 The site keeps the Paper Lab look. The menu change, the Konami mode and the
 answers to the design's open questions are below.
+
+**Status:** the Terminal tab and List view are built (`app/terminal/`). The
+header and footer point at it, and the item pages' back links (game, lab demo,
+blog post, book, casino, prize counter) return to the matching Terminal folder.
+The Konami games-only space is not started.
+
+**Still linking to the old landing pages** (left alone so far, decide whether
+they should point into the Terminal): the home page's section cards
+(`HomeHero.tsx`) and its "all posts" link (`app/page.tsx`), prose links on
+`/about`, `/projects` and `/profile`, the 404 page, the admin's "View the
+public shelf", and the Grid HUD's program list (`GridHome.tsx`).
 
 ### Menu
 

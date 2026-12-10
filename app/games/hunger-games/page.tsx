@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { terminalHref } from "@/app/terminal/engine";
 import HungerGames from "./HungerGames";
 
 export const metadata = {
@@ -18,8 +19,8 @@ export default async function HungerGamesPage({
   const query = await searchParams;
   return (
     <main style={{ maxWidth: 1080, margin: "0 auto", padding: "3rem 1.5rem 4rem" }}>
-      <Link href="/games" style={{ fontSize: "0.9rem" }}>
-        ← Arcade
+      <Link href={terminalHref("games")} style={{ fontSize: "0.9rem" }}>
+        ← Games
       </Link>
       <h1 style={{ fontFamily: "var(--font-display)", fontSize: "2.6rem", margin: "0.5rem 0 0.25rem" }}>
         Hunger Games Simulator

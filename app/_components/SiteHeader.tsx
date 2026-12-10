@@ -20,16 +20,35 @@ function fmtUptime(s: number): string {
 // the session on the client; shows a sign-in link to guests and a profile
 // dropdown to authenticated users (with an Admin link for staff).
 
-const NAV = [
-  { href: "/blog", label: "Blog", description: "Notes & field reports" },
+// Blog, Lab, Games and Library live as folders inside the Terminal tab, so
+// it counts as the current section anywhere under those four (`within`).
+interface NavItem {
+  href: string;
+  label: string;
+  description: string;
+  within?: string[];
+}
+
+const NAV: NavItem[] = [
+  {
+    href: "/terminal",
+    label: "Terminal",
+    description: "Blog, lab, games & library",
+    within: ["/blog", "/lab", "/games", "/library"],
+  },
   { href: "/projects", label: "Projects", description: "Selected work" },
-  { href: "/lab", label: "Lab", description: "Interactive ML" },
-  { href: "/games", label: "Games", description: "The arcade" },
-  { href: "/library", label: "Library", description: "Books & reviews" },
   { href: "/about", label: "About", description: "Meet Samuel" },
   { href: "/contact", label: "Contact", description: "Start a conversation" },
   { href: "/resume", label: "Resume", description: "Experience & skills" },
 ];
+
+function isUnder(pathname: string | null, href: string): boolean {
+  return pathname === href || !!pathname?.startsWith(`${href}/`);
+}
+
+function inSection(pathname: string | null, item: NavItem): boolean {
+  return isUnder(pathname, item.href) || !!item.within?.some((href) => isUnder(pathname, href));
+}
 
 export default function SiteHeader() {
   const { data: session, status } = useSession();
@@ -105,9 +124,7 @@ export default function SiteHeader() {
   const isStaff = user?.role === "ADMIN" || user?.role === "EDITOR";
   const handle = user?.username || user?.name || user?.email || "";
   const initial = (user?.username || user?.name || user?.email || "?").charAt(0);
-  const currentSection = NAV.find(
-    (item) => pathname === item.href || pathname?.startsWith(`${item.href}/`),
-  );
+  const currentSection = NAV.find((item) => inSection(pathname, item));
 
   return (
     <header className={styles.bar} ref={barRef}>
@@ -137,7 +154,7 @@ export default function SiteHeader() {
       <nav id="primary-navigation" className={`${styles.nav} ${navOpen ? styles.navOpen : ""}`} aria-label="Primary">
         <span className={styles.navIntro} aria-hidden="true">Explore the lab</span>
         {NAV.map((item) => {
-          const active = pathname === item.href || pathname?.startsWith(`${item.href}/`);
+          const active = inSection(pathname, item);
           const exact = pathname === item.href;
           return (
             <Link

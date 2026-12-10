@@ -30,6 +30,7 @@
   --font-display: 'Playfair Display', 'Lora', Georgia, serif;
   --font-body:    'Inter', system-ui, -apple-system, sans-serif;
   --font-hand:    'Caveat', 'Bradley Hand', cursive; /* photo captions, margin notes */
+  --font-mono:    ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; /* the Terminal tab */
 
   /* Photo print */
   --print:        #FDFBF7; /* white border of a photo print */
@@ -200,6 +201,7 @@
   --font-display: var(--font-grid-display), 'Michroma', ui-sans-serif, sans-serif;
   --font-body:    var(--font-grid-body), 'IBM Plex Mono', ui-monospace, monospace;
   --font-hand:    var(--font-grid-body), ui-monospace, monospace; /* no handwriting on the Grid */
+  --font-mono:    var(--font-grid-body), 'IBM Plex Mono', ui-monospace, monospace;
 
   color-scheme: dark;
 }

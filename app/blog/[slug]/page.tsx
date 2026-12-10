@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { terminalHref } from "@/app/terminal/engine";
 import NextPrev from "@/app/_components/NextPrev";
 import Image from "next/image";
 import { notFound } from "next/navigation";
@@ -63,7 +64,7 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
 
   return (
     <main className={styles.articlePage}>
-      <Link href="/blog" className={styles.backLink}>
+      <Link href={terminalHref("blog")} className={styles.backLink}>
         ← Blog
       </Link>
       <article>
@@ -108,7 +109,7 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
       <NextPrev
         previous={index > 0 ? destination(published[index - 1]) : undefined}
         next={index >= 0 ? destination(published[index + 1]) : undefined}
-        crossLink={{ href: "/blog", title: "Back to all posts" }}
+        crossLink={{ href: terminalHref("blog"), title: "Back to all posts" }}
         label="Explore more posts"
       />
     </main>

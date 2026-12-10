@@ -9,6 +9,7 @@ import ReviewSection, { type ReviewItem } from "./ReviewSection";
 import type { Metadata } from "next";
 import { cache } from "react";
 import { MAX_BOOKCASES, isPeriodical, DESIGN_KIND_LABELS } from "@/lib/library";
+import { bookcaseFolderNames, libraryCases, terminalHref } from "@/app/terminal/engine";
 import styles from "./detail.module.css";
 
 // A single book: the spine, the owner's review, and reader reviews below.
@@ -70,10 +71,11 @@ export default async function BookPage({
   searchParams?: Promise<{ case?: string | string[] }>;
 }) {
   const [{ slug }, query] = await Promise.all([params, searchParams]);
-  const [book, session, shelfOrder] = await Promise.all([
+  const [book, session, shelfOrder, bookcases] = await Promise.all([
     getBook(slug),
     getSession().catch(() => null),
     getPublishedShelfOrder(),
+    prisma.bookcase.findMany({ select: { idx: true, name: true } }).catch(() => []),
   ]);
 
   if (!book) notFound();
@@ -81,6 +83,12 @@ export default async function BookPage({
   if (!book.published && !staff) notFound();
 
   const contextCase = validCase(query?.case) ?? book.bookcase;
+  // Back goes to this bookcase's folder in the Terminal, named exactly as the
+  // Terminal names it (same engine), or library/ if the case has no folder.
+  const caseFolder = bookcaseFolderNames(
+    libraryCases(bookcases, shelfOrder.map((item) => item.bookcase)),
+  ).get(contextCase);
+  const backHref = terminalHref(caseFolder ? `library/${caseFolder}` : "library");
   const currentIndex = shelfOrder.findIndex((item) => item.slug === book.slug);
   const previous = currentIndex > 0 ? shelfOrder[currentIndex - 1] : null;
   const next = currentIndex >= 0 && currentIndex < shelfOrder.length - 1
@@ -102,7 +110,7 @@ export default async function BookPage({
 
   return (
     <main className={styles.page}>
-      <Link href={`/library?case=${contextCase}`} className={styles.backLink}>
+      <Link href={backHref} className={styles.backLink}>
         ← Back to the shelf
       </Link>
 

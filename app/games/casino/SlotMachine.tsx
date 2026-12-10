@@ -1,5 +1,6 @@
 "use client";
 
+import { terminalHref } from "@/app/terminal/engine";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import styles from "./casino.module.css";
 import WalletBar, { fmt } from "../_components/WalletBar";
@@ -179,7 +180,7 @@ export default function SlotMachine() {
 
   return (
     <div className={styles.layout}>
-      <WalletBar links={[{ href: "/games/prizes", label: "Prize counter →" }, { href: "/games", label: "Back to the room" }]} />
+      <WalletBar links={[{ href: "/games/prizes", label: "Prize counter →" }, { href: terminalHref("games"), label: "Back to games/" }]} />
 
       <div className={styles.floor}>
         <div className={`${styles.machine} ${result?.result.kind === "jackpot" ? styles.jackpot : ""}`}>

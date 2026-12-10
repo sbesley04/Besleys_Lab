@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { terminalHref } from "@/app/terminal/engine";
 import NextPrev from "@/app/_components/NextPrev";
 import { demos } from "../registry";
 import styles from "../lab.module.css";
@@ -29,8 +30,8 @@ export default function LabFrame({
   return (
     <main className={styles.page}>
       <header className={styles.pageHeader}>
-        <Link href="/lab" className={styles.backLink}>
-          ← All labs
+        <Link href={terminalHref("lab")} className={styles.backLink}>
+          ← Lab
         </Link>
         <p className={styles.eyebrow}>Interactive notebook</p>
         <h1 className={styles.pageTitle}>{title}</h1>

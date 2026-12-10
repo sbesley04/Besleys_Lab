@@ -1,5 +1,6 @@
 "use client";
 
+import { terminalHref } from "@/app/terminal/engine";
 import { useRef, useState } from "react";
 import styles from "./prizes.module.css";
 import WalletBar, { ZnCoin, fmt } from "../_components/WalletBar";
@@ -58,7 +59,7 @@ export default function PrizeCounter() {
 
   return (
     <div>
-      <WalletBar links={[{ href: "/games/casino", label: "Slot machine →" }, { href: "/games", label: "Back to the room" }]} />
+      <WalletBar links={[{ href: "/games/casino", label: "Slot machine →" }, { href: terminalHref("games"), label: "Back to games/" }]} />
 
       <div ref={revealRef} className={styles.revealSlot} aria-live="polite">
         {error && <p className={styles.error} role="alert">{error}</p>}

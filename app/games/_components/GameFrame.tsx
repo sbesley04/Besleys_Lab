@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { terminalHref } from "@/app/terminal/engine";
 import styles from "./gameFrame.module.css";
 
-// Shared chrome for a single game page: a back link to the arcade and the
+// Shared chrome for a single game page: a back link to the Terminal's games/
+// folder (the arcade room is no longer linked) and the
 // title, with the game itself as children. Keeps every game page consistent
 // and makes new ones trivial to add.
 export default function GameFrame({
@@ -15,8 +17,8 @@ export default function GameFrame({
     <main className={styles.frame}>
       <header className={styles.header}>
         <nav aria-label="Breadcrumb">
-          <Link href="/games" className={styles.backLink}>
-            ← Arcade
+          <Link href={terminalHref("games")} className={styles.backLink}>
+            ← Games
           </Link>
         </nav>
         <span className={styles.kicker}>Playable experiment</span>

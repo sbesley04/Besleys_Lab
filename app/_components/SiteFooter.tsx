@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { terminalHref } from "@/app/terminal/engine";
 import GridText from "./eggs/GridText";
 import ThemeAtmosphere from "./ThemeAtmosphere";
 
@@ -24,11 +25,11 @@ export default function SiteFooter() {
       <div className="site-footer-navs">
         <nav aria-label="Explore" className="site-footer-nav">
           <span className="site-footer-label" aria-hidden="true">Explore</span>
-          <Link href="/blog">Blog</Link>
+          <Link href={terminalHref("blog")}>Blog</Link>
           <Link href="/projects">Projects</Link>
-          <Link href="/lab">Lab</Link>
-          <Link href="/games">Games</Link>
-          <Link href="/library">Library</Link>
+          <Link href={terminalHref("lab")}>Lab</Link>
+          <Link href={terminalHref("games")}>Games</Link>
+          <Link href={terminalHref("library")}>Library</Link>
         </nav>
         <nav aria-label="More information" className="site-footer-nav">
           <span className="site-footer-label" aria-hidden="true">More</span>

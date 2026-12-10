@@ -40,6 +40,11 @@ app/
                   areas, furniture "stations" → drawers of games), Residents
     casino/       slot machine — slots.ts is the pure engine (exact RTP test)
     prizes/       prize counter — spends zinc on lib/prizes.ts
+  terminal/       the Terminal tab — Blog, Lab, Games, Library as folders.
+                  engine.ts builds the tree (from both registries + posts,
+                  books, bookcases) and runs cd/ls/open/Tab-complete; the
+                  page passes the tree to Terminal.tsx (Console + List view).
+                  ?path=games/cards deep-links; use terminalHref() for links
   lab/            ML demos — same pattern, own registry
     _components/  LabFrame, PointCanvas, Axes, Controls, plot.ts (scales/palette)
     registry.ts   ← add a demo here + a folder
