@@ -5,6 +5,7 @@ import GridSwitch from "./_components/eggs/GridSwitch";
 import GridHome from "./_components/eggs/GridHome";
 import HomeHero from "./_components/home/HomeHero";
 import { prisma } from "@/lib/prisma";
+import { PUBLIC_POSTS } from "@/lib/posts";
 import { DEFAULT_FIELD_NOTES, type FieldNoteEntry } from "@/lib/fieldNotes";
 import { featuredProjects } from "@/lib/featuredProjects";
 import { games } from "@/app/games/registry";
@@ -38,13 +39,13 @@ export default async function HomePage() {
     prisma.fieldNote.findMany({ orderBy: { position: "asc" } }).catch(() => []),
     prisma.post
       .findMany({
-        where: { published: true },
+        where: PUBLIC_POSTS,
         orderBy: { publishedAt: "desc" },
         take: 3,
         select: { slug: true, title: true, excerpt: true, publishedAt: true },
       })
       .catch(() => []),
-    prisma.post.count({ where: { published: true } }).catch(() => 0),
+    prisma.post.count({ where: PUBLIC_POSTS }).catch(() => 0),
     prisma.book.count({ where: { published: true } }).catch(() => 0),
   ]);
 
@@ -132,7 +133,7 @@ export default async function HomePage() {
                 <h2 id="latest-writing-title" className={styles.sectionTitle}>
                   Latest writing
                 </h2>
-                <Link href="/blog" className={styles.sectionLink}>
+                <Link href="/terminal?dir=blog" className={styles.sectionLink}>
                   All posts <span aria-hidden="true">→</span>
                 </Link>
               </div>

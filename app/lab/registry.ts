@@ -1,9 +1,9 @@
-// Single source of truth for the experiments bench at /lab. The hub page maps
-// over this list, so adding a demo is a one-line change here plus a folder at
-// app/lab/<slug>/.
+// Single source of truth for the experiments bench. The terminal's lab/ folder
+// is built from this list, so adding a demo is a one-line change here plus a
+// folder at app/lab/<slug>/.
 //
 // Mirrors app/games/registry.ts deliberately — same shape, same discipline.
-// `topic` groups demos on the hub; `takeaway` is the one-line "what you'll
+// `topic` is the demo's area of ML; `takeaway` is the one-line "what you'll
 // learn" shown under the title.
 export interface DemoMeta {
   slug: string;
@@ -12,15 +12,6 @@ export interface DemoMeta {
   takeaway: string;
   topic: "optimization" | "models" | "networks" | "probability" | "language" | "rl";
 }
-
-export const TOPIC_LABELS: Record<DemoMeta["topic"], string> = {
-  optimization: "Optimization",
-  models: "Classic models",
-  networks: "Neural networks",
-  probability: "Probability",
-  language: "Language",
-  rl: "Reinforcement learning",
-};
 
 export const demos: DemoMeta[] = [
   {

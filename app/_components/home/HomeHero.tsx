@@ -50,13 +50,13 @@ export default function HomeHero({ portrait, stats }: Props) {
       blurb: "ML and full-stack projects — methods, tools, and things you can try.",
     },
     {
-      href: "/lab",
+      href: "/terminal?dir=lab",
       title: "Lab",
       meta: plural(stats.demos, "interactive demo", "interactive demos"),
       blurb: "Machine-learning concepts rebuilt as things you can poke at in the browser.",
     },
     {
-      href: "/blog",
+      href: "/terminal?dir=blog",
       title: "Blog",
       meta: stats.posts >= 3 ? plural(stats.posts, "post", "posts") : null,
       blurb: "Essays and notes — on data, media, and whatever I’m chewing on.",
@@ -97,14 +97,14 @@ export default function HomeHero({ portrait, stats }: Props) {
             <p className={styles.lede}>
               <GridText
                 paper="Machine-learning projects, interactive demos, and writing on data — plus a small arcade. All built by hand."
-                grid="You’re on the Grid now. Everything still runs — it just runs brighter."
+                grid="You’re on the Grid now. Only the games made the jump."
               />
             </p>
             <div className={styles.actions}>
               <Link href="/projects" className="button-primary">
                 <GridText paper="Explore my work" grid="Access my work" /> <span aria-hidden="true">→</span>
               </Link>
-              <Link href="/lab" className="button-secondary">
+              <Link href="/terminal?dir=lab" className="button-secondary">
                 <GridText paper="Try an ML demo" grid="Run a demo" />
               </Link>
             </div>

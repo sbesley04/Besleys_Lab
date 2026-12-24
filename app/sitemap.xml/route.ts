@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { PUBLIC_POSTS } from "@/lib/posts";
 import { requestOrigin } from "@/lib/baseUrl";
 import { games } from "@/app/games/registry";
 import { demos } from "@/app/lab/registry";
@@ -13,7 +14,7 @@ import { demos } from "@/app/lab/registry";
 // zero lab demos before this was wired up).
 export const dynamic = "force-dynamic";
 
-const STATIC_PATHS = ["", "/about", "/projects", "/blog", "/lab", "/games", "/library", "/contact", "/resume", "/privacy"];
+const STATIC_PATHS = ["", "/about", "/projects", "/terminal", "/games", "/library", "/contact", "/resume", "/privacy"];
 
 const REGISTRY_PATHS = [
   ...games.map((g) => `/games/${g.slug}`),
@@ -30,7 +31,7 @@ export async function GET(): Promise<Response> {
   // Content queries shouldn't break the sitemap if the DB is unreachable.
   const [posts, books] = await Promise.all([
     prisma.post
-      .findMany({ where: { published: true }, select: { slug: true, updatedAt: true } })
+      .findMany({ where: PUBLIC_POSTS, select: { slug: true, updatedAt: true } })
       .catch(() => []),
     prisma.book
       .findMany({ where: { published: true }, select: { slug: true, updatedAt: true } })

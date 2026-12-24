@@ -3,6 +3,7 @@ import NextPrev from "@/app/_components/NextPrev";
 import Image from "next/image";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { PUBLIC_POSTS } from "@/lib/posts";
 import { getSession } from "@/lib/session";
 import { isStaff } from "@/lib/validation";
 import { renderMarkdown } from "@/lib/markdown";
@@ -19,10 +20,13 @@ const getPost = cache((slug: string) =>
   prisma.post.findUnique({ where: { slug } }).catch(() => null),
 );
 
+const isPublic = (post: { published: boolean; channel: string }) =>
+  post.published && post.channel === PUBLIC_POSTS.channel;
+
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const post = await getPost(slug);
-  if (!post || !post.published) return { title: "Post" };
+  if (!post || !isPublic(post)) return { title: "Post" };
   return {
     title: post.title,
     description: post.excerpt ?? undefined,
@@ -43,15 +47,15 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
   const post = await getPost(slug);
   if (!post) notFound();
 
-  // Draft preview is staff-only.
-  if (!post.published) {
+  // Drafts and back-room posts have no public page here; staff can preview them.
+  if (!isPublic(post)) {
     const session = await getSession();
     if (!isStaff(session?.user?.role)) notFound();
   }
 
   // A slug tie-breaker keeps adjacency stable when timestamps match.
-  const published = post.published ? await prisma.post.findMany({
-    where: { published: true },
+  const published = isPublic(post) ? await prisma.post.findMany({
+    where: PUBLIC_POSTS,
     orderBy: [{ publishedAt: "asc" }, { slug: "asc" }],
     select: { slug: true, title: true },
   }).catch(() => []) : [];
@@ -63,13 +67,13 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
 
   return (
     <main className={styles.articlePage}>
-      <Link href="/blog" className={styles.backLink}>
+      <Link href="/terminal?dir=blog" className={styles.backLink}>
         ← Blog
       </Link>
       <article>
-        {!post.published && (
+        {!isPublic(post) && (
           <p className={styles.draftBadge}>
-            Draft preview — not public
+            {post.published ? "Back room post — not on this blog" : "Draft preview — not public"}
           </p>
         )}
         <h1 className={styles.articleTitle}>{post.title}</h1>
@@ -108,7 +112,7 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
       <NextPrev
         previous={index > 0 ? destination(published[index - 1]) : undefined}
         next={index >= 0 ? destination(published[index + 1]) : undefined}
-        crossLink={{ href: "/blog", title: "Back to all posts" }}
+        crossLink={{ href: "/terminal?dir=blog", title: "Back to all posts" }}
         label="Explore more posts"
       />
     </main>

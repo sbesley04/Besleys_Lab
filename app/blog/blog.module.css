@@ -5,15 +5,10 @@
   padding: clamp(2.75rem, 6vw, 3.5rem) clamp(1rem, 4vw, 1.5rem);
 }
 
-.page {
-  max-width: 720px;
-}
-
 .articlePage {
   max-width: 700px;
 }
 
-.pageTitle,
 .articleTitle {
   margin: 0;
   overflow-wrap: anywhere;
@@ -21,101 +16,14 @@
   line-height: 1.08;
 }
 
-.pageTitle {
-  font-size: var(--h1-size);
-}
-
-.intro {
-  max-width: 58ch;
-  margin: 0.35rem 0 2rem;
-  color: var(--ink-soft);
-}
-
-.statusCard {
-  padding: 2rem;
-  text-align: center;
-}
-
-.statusCard p {
-  margin: 0;
-  color: var(--ink-soft);
-}
-
-.postList {
-  display: grid;
-  gap: 1.1rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.postItem {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 132px;
-}
-
-.postCard {
-  display: grid;
-  grid-template-columns: 96px minmax(0, 1fr);
-  gap: 1.1rem;
-  min-height: 122px;
-  padding: 1.25rem 1.4rem;
-  color: var(--ink);
-}
-
-.postCardNoImage {
-  grid-template-columns: minmax(0, 1fr);
-  min-height: 0;
-}
-
-.postCard:focus-visible,
 .backLink:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
 
-.thumbnail {
-  position: relative;
-  min-height: 80px;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--paper);
-}
-
-.postContent {
-  min-width: 0;
-  align-self: center;
-}
-
-.postTitle {
-  margin: 0;
-  overflow-wrap: anywhere;
-  font-family: var(--font-display);
-  font-size: 1.35rem;
-  line-height: 1.25;
-}
-
-.postMeta,
 .articleMeta {
   color: var(--ink-soft);
   font-variant-numeric: tabular-nums;
-}
-
-.postMeta {
-  margin: 0.25rem 0 0;
-  font-size: 0.8rem;
-}
-
-.excerpt {
-  display: -webkit-box;
-  margin: 0.55rem 0 0;
-  overflow: hidden;
-  color: var(--ink-soft);
-  font-size: 0.95rem;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
 }
 
 .backLink {
@@ -184,22 +92,6 @@
 }
 
 @media (max-width: 520px) {
-  .postCard {
-    grid-template-columns: 1fr;
-    gap: 0.85rem;
-    padding: 1rem;
-  }
-
-  .thumbnail {
-    width: 100%;
-    min-height: 0;
-    aspect-ratio: 16 / 9;
-  }
-
-  .excerpt {
-    -webkit-line-clamp: 4;
-  }
-
   .cover {
     aspect-ratio: 16 / 9;
   }

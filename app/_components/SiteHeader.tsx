@@ -20,16 +20,49 @@ function fmtUptime(s: number): string {
 // the session on the client; shows a sign-in link to guests and a profile
 // dropdown to authenticated users (with an Admin link for staff).
 
-const NAV = [
-  { href: "/blog", label: "Blog", description: "Notes & field reports" },
+interface NavItem {
+  href: string;
+  label: string;
+  description: string;
+  sections?: string[];
+}
+
+const NAV: NavItem[] = [
   { href: "/projects", label: "Projects", description: "Selected work" },
-  { href: "/lab", label: "Lab", description: "Interactive ML" },
-  { href: "/games", label: "Games", description: "The arcade" },
-  { href: "/library", label: "Library", description: "Books & reviews" },
+  // Everything reached through the terminal keeps this tab lit.
+  {
+    href: "/terminal",
+    label: "Terminal",
+    description: "Blog, lab, games & library",
+    sections: ["/blog", "/lab", "/games", "/library"],
+  },
   { href: "/about", label: "About", description: "Meet Samuel" },
   { href: "/contact", label: "Contact", description: "Start a conversation" },
   { href: "/resume", label: "Resume", description: "Experience & skills" },
 ];
+
+// The Grid is a game space, so its nav is too. The back room isn't listed here;
+// it's one quiet link on the Grid's home.
+const GRID_NAV: NavItem[] = [
+  { href: "/games", label: "Arcade", description: "The game room" },
+  { href: "/games/casino", label: "Slots", description: "Spend some zinc" },
+  { href: "/games/prizes", label: "Prizes", description: "The prize counter" },
+];
+
+/** The item whose path is the longest match, so /games/casino is Slots, not Arcade. */
+function activeItem(nav: NavItem[], pathname: string | null): NavItem | undefined {
+  let best: NavItem | undefined;
+  let length = 0;
+  for (const item of nav) {
+    for (const path of [item.href, ...(item.sections ?? [])]) {
+      if ((pathname === path || pathname?.startsWith(`${path}/`)) && path.length > length) {
+        best = item;
+        length = path.length;
+      }
+    }
+  }
+  return best;
+}
 
 export default function SiteHeader() {
   const { data: session, status } = useSession();
@@ -105,9 +138,8 @@ export default function SiteHeader() {
   const isStaff = user?.role === "ADMIN" || user?.role === "EDITOR";
   const handle = user?.username || user?.name || user?.email || "";
   const initial = (user?.username || user?.name || user?.email || "?").charAt(0);
-  const currentSection = NAV.find(
-    (item) => pathname === item.href || pathname?.startsWith(`${item.href}/`),
-  );
+  const nav = onGrid ? GRID_NAV : NAV;
+  const currentSection = activeItem(nav, pathname);
 
   return (
     <header className={styles.bar} ref={barRef}>
@@ -136,8 +168,8 @@ export default function SiteHeader() {
 
       <nav id="primary-navigation" className={`${styles.nav} ${navOpen ? styles.navOpen : ""}`} aria-label="Primary">
         <span className={styles.navIntro} aria-hidden="true">Explore the lab</span>
-        {NAV.map((item) => {
-          const active = pathname === item.href || pathname?.startsWith(`${item.href}/`);
+        {nav.map((item) => {
+          const active = item === currentSection;
           const exact = pathname === item.href;
           return (
             <Link

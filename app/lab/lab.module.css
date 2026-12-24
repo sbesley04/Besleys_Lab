@@ -37,87 +37,6 @@
   text-wrap: balance;
 }
 
-.intro {
-  max-width: 60ch;
-  margin: 0;
-  color: var(--ink-soft);
-  font-size: 1rem;
-  line-height: 1.65;
-}
-
-.hubGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 1.1rem;
-}
-
-.hubCard {
-  position: relative;
-  display: grid;
-  align-content: start;
-  padding: 1.35rem;
-  overflow: hidden;
-  color: var(--ink);
-}
-.hubCard::before {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 3px;
-  background: var(--accent);
-  content: "";
-  opacity: 0;
-  transform: scaleY(0.35);
-  transition: opacity 160ms ease, transform 160ms ease;
-}
-.hubCard:hover::before,
-.hubCard:focus-visible::before {
-  opacity: 1;
-  transform: scaleY(1);
-}
-.hubTitle {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 1.35rem;
-}
-.hubBlurb {
-  margin: 0.4rem 0 0;
-  color: var(--ink-soft);
-  font-size: 0.9rem;
-  line-height: 1.55;
-}
-.hubTakeaway {
-  font-family: var(--font-hand);
-  font-size: 1.05rem;
-  color: var(--accent);
-  margin: 0.55rem 0 0;
-  line-height: 1.3;
-}
-.hubAction {
-  justify-self: start;
-  margin-top: 0.9rem;
-  color: var(--ink-soft);
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-}
-.topicLabel {
-  font-size: 0.7rem;
-  text-transform: uppercase;
-  letter-spacing: 0.09em;
-  color: var(--ink-soft);
-  margin: 1.6rem 0 0.6rem;
-}
-.topicSection + .topicSection {
-  margin-top: 2.35rem;
-  padding-top: 1.5rem;
-  border-top: 1px solid var(--line);
-}
-.topicSection:first-of-type .topicLabel { margin-top: 0; }
-.topicSection:nth-of-type(even) .hubCard:first-child {
-  border-left: 3px solid var(--accent);
-}
-
 /* --- Demo page chrome ------------------------------------------------------ */
 .layout {
   display: flex;
@@ -430,7 +349,6 @@
 }
 
 @media (max-width: 620px) {
-  .hubGrid { grid-template-columns: minmax(0, 1fr); }
   .stageRow { gap: 1.25rem; }
   .plotWrap { flex-basis: 100%; }
   .controls > .button { flex: 1 1 132px; }
@@ -438,7 +356,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hubCard::before,
   .button { transition: none; }
   .button:active:not(:disabled) { transform: none; }
 }

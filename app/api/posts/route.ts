@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requireApiStaff } from "@/lib/api";
 import { slugify } from "@/lib/slug";
 import { isSafeImageSource } from "@/lib/images";
+import { isPostChannel } from "@/lib/posts";
 
 // Collection endpoints for blog posts.
 //   GET  /api/posts  → list all posts (admin only; includes drafts)
@@ -45,6 +46,7 @@ export async function POST(req: NextRequest) {
         excerpt: body.excerpt || null,
         body: body.body,
         coverImage,
+        channel: isPostChannel(body.channel) ? body.channel : "main",
         published,
         publishedAt: published ? new Date() : null,
         authorId: auth.user.id,

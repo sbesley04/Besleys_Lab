@@ -69,6 +69,7 @@
 
   /* Spacing rhythm */
   --radius: 6px;
+  --font-mono: var(--font-grid-body), ui-monospace, SFMono-Regular, Menlo, monospace;
   --h1-size:  clamp(2.3rem, 7vw, 2.6rem); /* inner-page titles; the home cover sets its own */
   --header-h: 76px; /* sticky SiteHeader height; SiteHeader measures the live value */
 }
@@ -186,6 +187,7 @@
   --ink-soft:     #7FD4E8;
   --accent:       #7DF9FF;
   --accent-warm:  #B8FBFF;
+  --grid-alt:     #FFB454; /* the back room's colour; nothing else uses it */
   --line:         rgba(125, 249, 255, 0.32);
   --print:        #06121A;
   --tape:         rgba(125, 249, 255, 0.16);
@@ -1444,3 +1446,18 @@ textarea:focus-visible,
   .paper-card:focus-visible { transform: none; }
   .snapshot:hover { transform: rotate(var(--tilt, 0deg)); }
 }
+
+/* The way out of the Grid, dressed as whatever link sits beside it. */
+:root[data-egg='tron'] .grid-exit {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-soft);
+  font-family: var(--font-body);
+  font-size: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+:root[data-egg='tron'] .grid-exit:hover { color: var(--accent); }
+:root[data-egg='tron'] .grid-exit:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }

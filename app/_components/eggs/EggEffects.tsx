@@ -45,6 +45,12 @@ export default function EggEffects() {
       );
     }
 
+    // The terminal's prompt usually has focus, so it opts in to the code
+    // (data-konami). `sudo` still waits for Enter there, as a real command.
+    function wantsKonami(target: HTMLElement | null): boolean {
+      return target?.dataset.konami === "listen";
+    }
+
     function onGrid(): boolean {
       return document.documentElement.dataset.egg === "tron";
     }
@@ -67,13 +73,13 @@ export default function EggEffects() {
       // Never listen for the code while someone is typing — arrow-keys-then-"ba"
       // is a plausible thing to type into a comment box, and repainting the
       // whole site mid-sentence is not a fun surprise.
-      if (isTyping(target)) {
+      if (isTyping(target) && !wantsKonami(target)) {
         progress = 0;
         return;
       }
 
       const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-      if (e.key.length === 1) {
+      if (e.key.length === 1 && !isTyping(target)) {
         sudoBuffer = (sudoBuffer + key).slice(-4);
         if (sudoBuffer === "sudo") {
           sudoBuffer = "";

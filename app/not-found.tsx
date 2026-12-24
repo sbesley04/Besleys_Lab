@@ -1,4 +1,5 @@
 import Link from "next/link";
+import GridSwitch from "./_components/eggs/GridSwitch";
 import GridText from "./_components/eggs/GridText";
 
 // 404 for unknown routes and unpublished/missing content.
@@ -21,9 +22,15 @@ export default function NotFound() {
       </p>
       <nav className="system-link-row" aria-label="Useful destinations" style={{ fontSize: "0.95rem" }}>
         <Link href="/">Home</Link>
-        <Link href="/blog">Blog</Link>
-        <Link href="/projects">Projects</Link>
-        <Link href="/games">Games</Link>
+        <GridSwitch
+          paper={
+            <>
+              <Link href="/projects">Projects</Link>
+              <Link href="/terminal">Terminal</Link>
+            </>
+          }
+          grid={<Link href="/games">Arcade</Link>}
+        />
       </nav>
     </main>
   );

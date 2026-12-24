@@ -1,79 +1,54 @@
-# Arcade & Lab — roadmap
+# Roadmap
 
-Ideas generated and triaged in planning sessions. **Everything under "Built"
-is done and verified; everything below it was explicitly considered and not
-started yet**, so nothing here needs re-deriving from scratch.
+Rewritten December 2026, after the terminal change. It replaces the old arcade
+and lab wish list, which is still in this file's git history.
 
-## Built
+## Where the site stands
 
-**Games** (`app/games/`): Hunger Games simulator, Tetris, Snake, 2048, Game of
-Life, Solitaire (Klondike draw-1/draw-3, Spider 1/2/4-suit, FreeCell), Sudoku
-(4 difficulties + shared daily puzzle + streaks), Minesweeper (3 sizes,
-chording, first-click-safe), Evolution sandbox, Scoundrel (3 difficulty modes),
-Loss-Surface Golf (5 constrained holes), Bayesian Detective (4 cases, 3
-investigation modes), and Genetic Garden (hidden genotypes, assays, mutation,
-6 commissions). The Grid also contains a hidden first-to-three Light-Cycle
-duel that is absent from the paper arcade.
+Besley's Lab is two places:
 
-**Lab** (`app/lab/`): gradient descent on a loss surface, learning-rate
-schedules, k-means, SVM + kernel trick, linear vs. logistic regression, a 2-2-1
-net learning XOR, Bayes' theorem, Markov chain trained on the blog, Q-learning
-gridworld.
+- **The paper site** is the résumé: home, projects, about, contact, résumé. The
+  blog, lab, games, and library sit behind one tab, the **terminal**, as folders
+  you can type through, click through, or read as a plain list. Tucked away, not
+  secret.
+- **The Grid** is what the Konami code opens: only games, plus the **back room**,
+  a second blog that appears nowhere else.
 
-**Systems**: achievements + trophy case, per-account high scores/stats, the
-easter eggs and cameos listed in CLAUDE.md. The `/games` hub is a drawn game
-room; **zinc** currency (passive income, daily bonus, win/achievement
-rewards) spent at a slot machine and a prize counter (decor that appears in
-the room, income upgrades, fortune cookies, capsule toys).
+## Decided
 
-## Next up — highest value per effort
+- The original paper design stays; the nav is what changed.
+- Blog, lab, games, and library are tucked away, not secret. Direct links to
+  posts, demos, games, and books keep working.
+- The Konami space is only games, plus its own hidden blog.
 
-The data model already supports these; they're mostly UI:
+## Built this way, easy to change
 
-1. **Global leaderboards.** `GameResult` already stores every win with
-   time/moves/score per user. "Fastest Klondike this week" is one query and one
-   page. Highest value-per-effort item on this list.
-2. **Daily challenge for every game.** Sudoku already has a date-seeded daily
-   puzzle; extend the same trick to Solitaire (same deal for everyone), 2048,
-   Snake. Pairs with leaderboards.
-3. **Achievement rarity** — "4% of players have this" under each trophy. One
-   `groupBy` over the Achievement table.
-4. **Public profile pages** at `/u/<username>` — someone's trophy case and
-   personal bests, linkable.
-5. **Replays.** The Hunger Games sim is already deterministic from
-   (seed, roster); record input sequences for Snake/Tetris to get shareable
-   "watch this run" links.
-6. **Game-of-the-week spotlight** on the hub, rotating by ISO week number.
+Choices made while building, not yet confirmed:
 
-## More games (considered, not built)
+- The game room and the bookshelf stay as pages. The lab grid and the blog index
+  are gone; the terminal does their job.
+- Games can be reached from both the terminal and the Grid.
+- The back room is unlisted, not private.
 
-Chess vs. a minimax engine (+ mate-in-2 puzzles reusing the daily machinery),
-Wordle (streak system already exists), Blackjack or Poker squares (the
-solitaire card engine is reusable), typing test with a WPM history chart,
-nonograms, dots and boxes, Breakout, Asteroids, falling-sand, boids, Hexcells.
+## Next
 
-## More lab demos (considered, not built)
+In order:
 
-Bias–variance tradeoff slider, decision tree / random forest boundary explorer,
-k-NN boundary, backprop step-by-step, activation function playground,
-convolution kernel explorer (using a farm photo), central limit theorem
-sampler, p-hacking simulator, MCMC sampler, tokenizer visualizer, word
-embeddings in 2D, attention heatmap, multi-armed bandit vs. the player.
+1. **Write the first back-room post.** It's empty until then. In the post form,
+   set Blog to "Back room".
+2. **Watch whether people find things.** Vercel Analytics is already on the site.
+   If visits to the lab or blog drop too far, the first fixes are to open the
+   terminal in list view on phones, or to give one section its own tab again.
+3. **Decide about the home page.** Its "What's inside" list still names Lab, Blog,
+   Games, and Library, and links into the terminal's folders. Keep it as a
+   signpost, or trim it so the terminal is the only way in.
+4. **Retake the README screenshots** once the change is live.
 
-## Beyond the arcade
+## Loose ends
 
-Interactive ML demos are the strongest career signal on the site — keep
-investing there. Also considered: a "now" page, reading stats for the library
-(books/year, rating distribution), an RSS feed for the blog, site-wide search.
-
-## Known loose ends
-
-- **Sprites are placeholders.** Junimo, sheep, bladderfish, grub, and Zote are
-  hand-rolled inline SVG. Sam plans to replace them with real pixel art.
-- **Markov demo runs on its fallback corpus** until more blog posts are
-  published; it retrains on real posts automatically once there are enough.
-- **Signed-in persistence is untested end-to-end.** The achievement/score
-  routes follow the same pattern as the existing save routes and the migration
-  is applied, but no session has actually exercised them in a browser.
-- **`/api/results` recent rows cap at 60** — used only for client-side daily
-  streak math. Aggregates are unbounded (SQL `groupBy`), so this is fine.
+- **Sprites are placeholders.** The Junimo, sheep, bladderfish, grub, and Zote are
+  hand-drawn SVG standing in for real pixel art.
+- **The Grid needs a keyboard to enter.** Phones can leave it but not get in.
+- **Production deploys run `prisma db push --accept-data-loss`**
+  (`scripts/prepare-vercel.mjs`), so a schema change that drops or narrows a
+  column deletes that data without asking. Only add columns until that changes.

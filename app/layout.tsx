@@ -4,6 +4,7 @@ import { Playfair_Display, Inter, Caveat, Michroma, IBM_Plex_Mono } from "next/f
 import Providers from "./providers";
 import SiteHeader from "./_components/SiteHeader";
 import SiteFooter from "./_components/SiteFooter";
+import GridBorder from "./_components/eggs/GridBorder";
 import AchievementToaster from "./_components/AchievementToaster";
 import EggEffects from "./_components/eggs/EggEffects";
 import ZoteHeckler from "./_components/eggs/ZoteHeckler";
@@ -67,7 +68,7 @@ export const metadata: Metadata = {
     template: "%s — Besley's Lab",
   },
   description:
-    "The personal site of Samuel Besley: data science and ML projects, a markdown blog, and a small arcade — including a fully playable Hunger Games simulator.",
+    "The personal site of Samuel Besley: data science and ML projects, writing, and a small arcade — including a fully playable Hunger Games simulator.",
   openGraph: {
     siteName: "Besley's Lab",
     type: "website",
@@ -115,6 +116,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <ZoteHeckler />
           <SecretTerminal />
           <HyperspaceJump />
+          <GridBorder />
         </Providers>
         <Analytics />
       </body>

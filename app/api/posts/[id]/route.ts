@@ -5,6 +5,7 @@ import { requireApiStaff } from "@/lib/api";
 import { slugify } from "@/lib/slug";
 import { canEditContent } from "@/lib/validation";
 import { isSafeImageSource } from "@/lib/images";
+import { isPostChannel } from "@/lib/posts";
 
 // Item endpoints for a single post.
 //   PUT    /api/posts/:id → update
@@ -47,6 +48,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         excerpt: body.excerpt || null,
         body: body.body,
         coverImage,
+        channel: isPostChannel(body.channel) ? body.channel : existing.channel,
         published,
         publishedAt,
       },

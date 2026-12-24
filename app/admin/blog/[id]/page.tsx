@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { requireStaff } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { canEditContent } from "@/lib/validation";
+import { isPostChannel } from "@/lib/posts";
 import PostForm from "../_components/PostForm";
 import styles from "../../_components/accountArea.module.css";
 
@@ -35,6 +36,7 @@ export default async function EditPostPage({ params }: { params: Promise<{ id: s
           body: post.body,
           coverImage: post.coverImage ?? "",
           published: post.published,
+          channel: isPostChannel(post.channel) ? post.channel : "main",
         }}
       />
     </main>
