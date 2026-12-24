@@ -56,6 +56,16 @@ Rust is cheap, and red hides it.`);
 same(cited.split("\n\n"), ["Barns are red. Nobody agrees why. I asked (twice).", "Rust is cheap, and red hides it."], "leaves out references and the marks that point at them");
 same(cleanMarkdown("I like it.\n\n**References:**\n\n1. Somebody, A. Something."), "I like it.", "even when the heading is only bold");
 same(cleanMarkdown("In 2020 I read Sources of the Self, by Taylor (it's long)."), "In 2020 I read Sources of the Self, by Taylor (it's long).", "a sentence about a book is still a sentence");
+{
+  // One run-on paragraph, the way the real posts end.
+  const post = 'The last thing I had to say about it.\n\n*Sources: Adler, Mona C., dir. Harbor. Lantern, 2023. · Quist, Johan. "Quiet and Loud." Journal of Rooms 6, no. 3 (1969): 167–191.*';
+  ok(cleanMarkdown(post) === "The last thing I had to say about it.", "a run-on Sources paragraph is dropped whole");
+  ok(cleanMarkdown("It ended there.\n**Works cited:** Quist, Johan. Rooms. Tern Press, 2018.") === "It ended there.", "even when it's tacked onto the last paragraph");
+  ok(cleanMarkdown("One.\n\nSource: a harbor survey.\n\nTwo.") === "One.\n\nTwo.", "a caption's source goes and what follows it stays");
+  ok(cleanMarkdown("Before.\n\nQuist, Johan. Rooms and Other Rooms. Tern Press, 2018.\n\nAfter.") === "Before.\n\nAfter.", "a book reference on its own is dropped");
+  const prose = "Sources close to me say otherwise. My references: none of them picked up, in 2018 or since.";
+  ok(cleanMarkdown(prose) === prose, "a sentence that only talks about sources is kept");
+}
 
 same(sentences("Version 3.5 is out, e.g. today. Nice! Is it good? I think so"),
   [["Version", "3.5", "is", "out", ",", "e.g.", "today", "."], ["Is", "it", "good", "?"], ["I", "think", "so", "."]],

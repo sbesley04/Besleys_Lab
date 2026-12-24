@@ -159,7 +159,7 @@ export default function MarkovBlog({ sources: latest, firstSeed }: { sources: So
         <article className={styles.sheet} aria-busy={writing}>
           <h2 className={styles.title}>{post.title}</h2>
           <p className={styles.byline}>
-            by the machine, which has read {posts === 0 ? "" : posts === 1 ? "the one post" : `all ${posts} posts`}
+            by the machine, which has read {posts === 0 ? "" : posts === 1 ? "the one post" : posts === 2 ? "both posts" : `all ${posts} posts`}
             {posts > 0 && " on this blog"}{posts > 0 && padded && " and "}{padded && (posts > 0 ? "a page of practice notes" : "a page of practice notes while it waits for the first post")}
             {fresh.length > 0 && <strong role="status">New to it since you were last here: {fresh.slice(0, 2).join(" and ")}{fresh.length > 2 && ` and ${fresh.length - 2} more`}.</strong>}
           </p>

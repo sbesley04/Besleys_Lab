@@ -11,7 +11,7 @@ import styles from "./machineLine.module.css";
 
 export default function MachineLine({ lines, posts, practice }: MachineLines) {
   const [at, setAt] = useState(0);
-  const read = posts === 0 ? "" : posts === 1 ? "the one post on this blog" : `all ${posts} posts on this blog`;
+  const read = posts === 0 ? "" : posts === 1 ? "the one post on this blog" : posts === 2 ? "both posts on this blog" : `all ${posts} posts on this blog`;
   return (
     <section className={home.section} aria-labelledby="machine-title">
       <div className={home.sectionHead}>

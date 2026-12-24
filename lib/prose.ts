@@ -10,14 +10,18 @@ const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"'
 function inline(tokens: Token[]): string {
   return tokens.map((t) => {
     if (t.type === "image" || t.type === "html") return "";
-    if (t.type === "br") return " ";
+    if (t.type === "br") return "\n";
     if (t.type === "link" && /^(https?:|www\.)/i.test((t as Tokens.Link).text)) return "";
     if ("tokens" in t && t.tokens) return inline(t.tokens);
     return "text" in t ? String(t.text) : "";
   }).join("");
 }
 
-const BACK_MATTER = /^(?:\W|\d)*(?:references?|works cited|bibliography|citations?|sources|footnotes|endnotes|further reading|reading list)\W*$/i;
+const LABEL = "(?:references?|works cited|bibliography|citations?|sources?|footnotes|endnotes|further reading|reading list)";
+const BACK_MATTER = new RegExp(`^(?:\\W|\\d)*${LABEL}\\W*$`, "i");
+/** The same list run into one paragraph, or onto the end of one:
+ *  "Sources: Smith, John. Title. Press, 2018. · Doe, Ann. …" */
+const RUN_ON = new RegExp(`(?:^|\\n)\\s*${LABEL}\\s*:[^]*$`, "i");
 
 /** Everything but the back matter: from a heading like "References", or a line
  *  that's only that, to the next heading at least as big. */
@@ -38,7 +42,9 @@ const isCitation = (line: string) =>
   /^\[\d+\]\s/.test(line)
   || /\bdoi(?:\.org|:)|\barXiv:\s?\d|\bRetrieved (?:from|\w+ \d)|\bet al\.\s*\(?\d{4}\)?\.\s/i.test(line)
   // Smith, J., & Doe, A. (2020). / Smith, John. "Title."
-  || /^\p{Lu}[\p{L}'’-]+,\s+\p{Lu}[^()]{0,160}\((?:19|20)\d\d[a-z]?(?:,[^)]*)?\)\./u.test(line);
+  || /^\p{Lu}[\p{L}'’-]+,\s+\p{Lu}[^()]{0,160}\((?:19|20)\d\d[a-z]?(?:,[^)]*)?\)\./u.test(line)
+  // Smith, John. Title. Press, 2018.
+  || /^\p{Lu}[\p{L}'’-]+,\s+\p{Lu}[^.]{0,60}\.\s.{0,240}(?:,\s(?:19|20)\d\d|\d[–-]\d+)\.?$/u.test(line);
 
 /** Marks that point at the list: [1], [2, 5], (Smith et al., 2020). */
 const POINTERS = /\s*\[\d+(?:\s*[,–-]\s*\d+)*\]|\s*\((?:see |e\.g\.,? )?\p{Lu}[^()]{1,80},\s(?:19|20)\d\d[a-z]?\)/gu;
@@ -55,6 +61,7 @@ function blocks(tokens: Token[]): string[] {
 export function cleanMarkdown(md: string): string {
   return blocks(body(marked.lexer(md)))
     .map((p) => p
+      .replace(RUN_ON, "")
       .replace(/&(#39|\w+);/g, (whole, name: string) => ENTITIES[name] ?? whole)
       .replace(/https?:\/\/\S+/g, "")
       .replace(/\s+/g, " ")
