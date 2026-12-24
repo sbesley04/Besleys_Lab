@@ -3,7 +3,7 @@
 //   npm run test:wallet   (node --experimental-strip-types)
 import {
   REELS, SYMBOLS, THREE_KIND, BETS, MAX_BET,
-  evaluateLine, resolveStops, spin, exactReturn, symbolAt, type SlotSymbol,
+  evaluateLine, resolveStops, spin, exactReturn, symbolAt, payRow, rowOdds, CHERRY_PAYS, type SlotSymbol, type PayRow,
 } from "../app/games/casino/slots.ts";
 import {
   newWallet, normalizeWallet, accrue, applyAction, parseClientAction, dayKey, msToNextToken,
@@ -54,6 +54,16 @@ const { rtp, hitRate, jackpotOdds } = exactReturn();
 ok(rtp > 0.9 && rtp < 0.98, `return-to-player in (90%, 98%) — got ${(rtp * 100).toFixed(2)}%`);
 ok(hitRate > 0.18 && hitRate < 0.4, `hit rate feels alive — got ${(hitRate * 100).toFixed(1)}%`);
 ok(jackpotOdds > 0 && jackpotOdds < 1 / 2000, "jackpot is possible but rare");
+
+// The odds printed on the paytable have to add up to the return printed under it.
+{
+  const odds = rowOdds();
+  const pays = (row: PayRow) => (row === "cherry-1" ? CHERRY_PAYS[1] : row === "cherry-2" ? CHERRY_PAYS[2] : THREE_KIND[row]);
+  const rows = Object.keys(odds) as PayRow[];
+  ok(Math.abs(rows.reduce((n, r) => n + odds[r], 0) - hitRate) < 1e-9, "paytable odds add up to the hit rate");
+  ok(Math.abs(rows.reduce((n, r) => n + odds[r] * pays(r), 0) - rtp) < 1e-9, "paytable odds times pays give the return");
+  ok(payRow(["zinc", "bell", "zinc"]) === "bell" && payRow(["cherry", "cherry", "bar"]) === "cherry-2" && payRow(["bar", "cherry", "cherry"]) === null, "each line pays on the right row");
+}
 
 // A long seeded simulation should land near the exact figure.
 {

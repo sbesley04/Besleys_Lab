@@ -3,95 +3,96 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import styles from "./casino.module.css";
 import WalletBar, { fmt } from "../_components/WalletBar";
+import { Ledger, Mat, Panel, Play, Side } from "../_components/Play";
 import {
   BETS, CHERRY_PAYS, MAX_BET, REELS, THREE_KIND, SYMBOL_LABEL,
-  exactReturn, type SlotSymbol, type SpinResult,
+  exactReturn, payRow, rowOdds, type PayRow, type SlotSymbol, type SpinResult,
 } from "./slots";
 import { announceWallet, useWallet, walletAct } from "@/lib/walletClient";
-import { CURRENCY, DAILY_BONUS } from "@/lib/wallet";
+import { CURRENCY, DAILY_BONUS, type Wallet } from "@/lib/wallet";
 import { unlock } from "@/lib/arcade";
+import { forThePage } from "@/lib/useHeldKeys";
 import { coinClink, reelStop, slotWin } from "@/lib/sound";
 import Icon from "@/app/_components/Icon";
 
 // The slot machine's face. The spin itself is resolved elsewhere (the server
 // for signed-in visitors, lib/walletClient for guests); this component only
-// animates the reels to the stops it was handed and then reveals the payout.
+// turns the reels to the stops it was handed and then says what they paid.
 //
-// Reel animation: each reel renders its strip COPIES times. The resting
-// position is always in the second copy; a spin runs forward into the fourth
-// copy (so it visibly loops a few times), then snaps back to the equivalent
-// cell in the second copy with the transition off. No frame shows the jump.
+// Each reel draws its strip COPIES times. It rests in the second copy; a spin
+// runs forward into the fourth, so it visibly goes around, then moves back to
+// the same cell in the second copy with the transition off.
 
 const COPIES = 5;
 const STRIP = REELS[0].length;
 const SPIN_MS = [1100, 1500, 1900];
+const TEN = 10;
+/** A win this many times the bet interrupts a run of ten. */
+const BIG = 10;
 
-type Phase = "idle" | "spinning" | "result";
-
-interface LogRow {
-  id: number;
-  bet: number;
-  payout: number;
-  label: string | null;
-  line: SlotSymbol[];
-}
+const PAYS: { row: PayRow; line: SlotSymbol[]; pays: number }[] = [
+  ...(Object.entries(THREE_KIND) as [SlotSymbol, number][]).map(([s, pays]) => ({ row: s, line: [s, s, s], pays })),
+  { row: "cherry-2" as const, line: ["cherry", "cherry"] as SlotSymbol[], pays: CHERRY_PAYS[2] },
+  { row: "cherry-1" as const, line: ["cherry"] as SlotSymbol[], pays: CHERRY_PAYS[1] },
+].sort((a, b) => b.pays - a.pays);
 
 export function SymbolFace({ symbol }: { symbol: SlotSymbol }) {
   switch (symbol) {
     case "zinc":
-      return (
-        <span className={styles.znTile} aria-label="Zinc">
-          <small>30</small>Zn
-        </span>
-      );
+      return <span className={styles.znTile} aria-label="Zinc"><small>30</small>Zn</span>;
     case "seven":
       return <span className={styles.seven} aria-label="Seven">7</span>;
     case "bar":
       return <span className={styles.bar} aria-label="Bar">BAR</span>;
-    case "cherry":
-      return <Icon name="cherry" className={`${styles.fruit} ${styles.cherry}`} label="Cherry" size="100%" />;
-    case "lemon":
-      return <Icon name="lemon" className={`${styles.fruit} ${styles.lemon}`} label="Lemon" size="100%" />;
-    case "clover":
-      return <Icon name="clover" className={`${styles.fruit} ${styles.clover}`} label="Clover" size="100%" />;
-    case "bell":
-      return <Icon name="bell" className={`${styles.fruit} ${styles.bell}`} label="Bell" size="100%" />;
+    default:
+      return <Icon name={symbol} className={`${styles.fruit} ${styles[symbol]}`} label={SYMBOL_LABEL[symbol]} size="100%" />;
   }
 }
 
 export default function SlotMachine() {
   const { wallet } = useWallet();
   const [bet, setBet] = useState<number>(5);
-  const [phase, setPhase] = useState<Phase>("idle");
-  // Where each reel rests (a cell index into its repeated strip) and whether
-  // the move there is animated.
+  const [spinning, setSpinning] = useState(false);
+  // Where each reel rests (a cell in its repeated strip) and whether the move
+  // there is animated.
   const [pos, setPos] = useState<number[]>(() => [STRIP + 1, STRIP + 7, STRIP + 15]);
-  const [animating, setAnimating] = useState(false);
+  const [moving, setMoving] = useState(false);
   const [landed, setLanded] = useState<boolean[]>([true, true, true]);
   const [result, setResult] = useState<SpinResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pulled, setPulled] = useState(false);
-  const [log, setLog] = useState<LogRow[]>([]);
+  /** Spins left in a run of ten, after the one that's turning. */
+  const [more, setMore] = useState(0);
+  const [spins, setSpins] = useState<{ bet: number; payout: number }[]>([]);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const logId = useRef(0);
-  // State lags a render behind; a double-click must not start two spins.
+  // State lags a render behind, and a double-click mustn't start two spins.
   const busy = useRef(false);
+  /** Ends the spin that's turning, right now. */
+  const settle = useRef<(() => void) | null>(null);
+  /** The wallet as it will be once the reels stop, if they haven't yet. */
+  const owed = useRef<Wallet | null>(null);
 
-  const odds = useMemo(() => exactReturn(), []);
+  const house = useMemo(() => exactReturn(), []);
+  const odds = useMemo(() => rowOdds(), []);
 
-  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  useEffect(() => () => {
+    timers.current.forEach(clearTimeout);
+    // Walking away mid-spin still leaves you with what it paid.
+    if (owed.current) announceWallet(owed.current);
+  }, []);
 
   const spin = useCallback(async () => {
     if (busy.current || !wallet) return;
-    const later = (ms: number, fn: () => void) => timers.current.push(setTimeout(fn, ms));
     if (bet > wallet.balance) {
-      setError(wallet.balance === 0 ? "Out of zinc." : "Not enough zinc for that bet — try a smaller chip.");
+      setMore(0);
+      setError(wallet.balance === 0 ? "Out of zinc." : "Not enough zinc for that bet.");
       return;
     }
     busy.current = true;
+    const later = (ms: number, fn: () => void) => timers.current.push(setTimeout(fn, ms));
     setError(null);
     setResult(null);
-    setPhase("spinning");
+    setSpinning(true);
     setPulled(true);
     later(380, () => setPulled(false));
 
@@ -99,7 +100,8 @@ export default function SlotMachine() {
     if (!res.ok || res.outcome?.type !== "spin") {
       setError(res.ok ? "The machine jammed. Try again." : res.error);
       if (res.wallet) announceWallet(res.wallet);
-      setPhase("idle");
+      setMore(0);
+      setSpinning(false);
       busy.current = false;
       return;
     }
@@ -107,92 +109,108 @@ export default function SlotMachine() {
     const settled = res.wallet;
     // The bet leaves the wallet now; the win waits for the reels.
     announceWallet({ ...settled, balance: settled.balance - outcome.payout });
+    owed.current = settled;
 
-    setLanded([false, false, false]);
-    setAnimating(true);
-    setPos(outcome.stops.map((s) => s + STRIP * 3));
-
-    outcome.stops.forEach((_, i) => {
-      later(SPIN_MS[i], () => {
-        reelStop(i);
-        setLanded((l) => l.map((v, j) => (j === i ? true : v)));
-      });
-    });
-
-    later(SPIN_MS[2] + 120, () => {
-      // Snap back into the second copy, invisibly.
-      setAnimating(false);
+    const finish = () => {
+      timers.current.forEach(clearTimeout);
+      timers.current = [];
+      settle.current = null;
+      owed.current = null;
+      setPulled(false);
+      // Back to the second copy, with nothing to see.
+      setMoving(false);
+      setLanded([true, true, true]);
       setPos(outcome.stops.map((s) => s + STRIP));
       setResult(outcome);
-      setPhase("result");
+      setSpinning(false);
       busy.current = false;
       announceWallet(settled);
-      setLog((l) => [
-        { id: ++logId.current, bet: outcome.bet, payout: outcome.payout, label: outcome.result.label, line: outcome.line },
-        ...l,
-      ].slice(0, 8));
+      setSpins((all) => [...all, { bet: outcome.bet, payout: outcome.payout }]);
 
-      const kind = outcome.result.kind;
+      const { kind, multiplier } = outcome.result;
       if (kind === "jackpot") slotWin("jackpot");
-      else if (outcome.result.multiplier >= 10) slotWin("big");
+      else if (multiplier >= 10) slotWin("big");
       else if (outcome.payout > outcome.bet) slotWin("small");
       else if (outcome.payout > 0) coinClink(1);
+      if (multiplier >= BIG) setMore(0);
 
       unlock("cas-first-spin");
       if (outcome.bet >= MAX_BET) unlock("cas-high-roller");
       if (kind === "three" || kind === "jackpot") unlock("cas-three");
       if (kind === "jackpot") unlock("cas-jackpot");
       if (settled.balance === 0) unlock("cas-ruin");
-    });
+    };
+    settle.current = () => { reelStop(2); finish(); };
+
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { later(250, finish); return; }
+    setLanded([false, false, false]);
+    setMoving(true);
+    setPos(outcome.stops.map((s) => s + STRIP * 3));
+    outcome.stops.forEach((_, i) => later(SPIN_MS[i], () => {
+      reelStop(i);
+      setLanded((l) => l.map((v, j) => j === i || v));
+    }));
+    later(SPIN_MS[2] + 120, finish);
   }, [bet, wallet]);
 
-  // Space pulls the lever (unless you're typing somewhere).
+  /** The lever, the big button, and Space all do this: start, or hurry up. */
+  const pull = useCallback(() => {
+    if (settle.current) settle.current();
+    else void spin();
+  }, [spin]);
+
+  // A run of ten: the next one starts once you've had time to read the last.
+  useEffect(() => {
+    if (more === 0 || spinning || !result) return;
+    const id = setTimeout(() => { setMore(more - 1); void spin(); }, result.payout > 0 ? 900 : 350);
+    return () => clearTimeout(id);
+  }, [more, spinning, result, spin]);
+
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      const t = e.target as HTMLElement;
-      if (e.code !== "Space" || t?.tagName === "INPUT" || t?.tagName === "TEXTAREA" || t?.tagName === "BUTTON" || t?.isContentEditable) return;
+      if (e.code !== "Space" || e.repeat || forThePage(e)) return;
+      if ((e.target as HTMLElement)?.tagName === "BUTTON") return;
       e.preventDefault();
-      void spin();
+      pull();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [spin]);
+  }, [pull]);
 
   // Keep the chosen chip affordable when the balance drops.
   useEffect(() => {
-    if (wallet && bet > wallet.balance && phase !== "spinning") {
-      const fits = [...BETS].reverse().find((b) => b <= wallet.balance);
-      if (fits) setBet(fits);
-    }
-  }, [wallet, bet, phase]);
+    if (!wallet || spinning || bet <= wallet.balance) return;
+    const fits = [...BETS].reverse().find((b) => b <= wallet.balance);
+    if (fits) setBet(fits);
+  }, [wallet, bet, spinning]);
 
-  const win = result && result.payout > 0;
-  const net = result ? result.payout - result.bet : 0;
-
-  let display: string;
-  if (phase === "spinning") display = "Good luck…";
-  else if (result?.result.kind === "jackpot") display = `JACKPOT! +${fmt(result.payout)} ${CURRENCY.symbol}`;
-  else if (win && result) display = `${result.result.label} — pays ${fmt(result.payout)}`;
-  else if (result) display = "No luck. Again?";
-  else display = "Insert zinc · pull the lever";
-
+  const paid = result?.payout ?? 0;
+  const row = result ? payRow(result.line) : null;
+  // Which reels made the win: all three, or the cherries from the left.
+  const lit = row === null ? 0 : row === "cherry-1" ? 1 : row === "cherry-2" ? 2 : 3;
   const broke = wallet !== null && wallet.balance < BETS[0];
+  const says = error ?? (spinning ? "Good luck"
+    : result?.result.kind === "jackpot" ? `Jackpot, ${fmt(paid)}`
+    : result && paid > 0 ? result.result.label
+    : result ? "Nothing this time"
+    : broke ? "Out of zinc" : "Pull the lever");
 
   return (
-    <div className={styles.layout}>
-      <WalletBar links={[{ href: "/games/prizes", label: "Prize counter →" }, { href: "/games", label: "Back to the room" }]} />
-
-      <div className={styles.floor}>
+    <Play>
+      <div className={styles.wallet}>
+        <WalletBar links={[{ href: "/games/prizes", label: "Prize counter →" }]} />
+      </div>
+      <Mat>
         <div className={`${styles.machine} ${result?.result.kind === "jackpot" ? styles.jackpot : ""}`}>
-          <span className={`${styles.beacon} ${phase === "spinning" || win ? styles.beaconOn : ""}`} aria-hidden />
+          <span className={`${styles.beacon} ${spinning || paid > 0 ? styles.beaconOn : ""}`} aria-hidden />
           <div className={styles.sign}>
             <span className={styles.signSmall}>Luck o&apos; the</span>
             <span className={styles.signBig}>LAB</span>
           </div>
 
-          <div className={styles.window} aria-live="polite" aria-atomic>
-            <span className="sr-only">
-              {phase === "result" && result ? `Payline: ${result.line.map((s) => SYMBOL_LABEL[s]).join(", ")}. ${display}` : ""}
+          <div className={styles.window}>
+            <span className="sr-only" aria-live="polite" aria-atomic>
+              {result ? `${result.line.map((s) => SYMBOL_LABEL[s]).join(", ")}. ${says}${paid > 0 ? `, pays ${fmt(paid)}` : ""}.` : ""}
             </span>
             {REELS.map((strip, i) => (
               <div key={i} className={`${styles.reel} ${landed[i] ? "" : styles.reelBlur}`} aria-hidden>
@@ -200,143 +218,114 @@ export default function SlotMachine() {
                   className={styles.strip}
                   style={{
                     transform: `translateY(calc(var(--cell) * ${-(pos[i] - 1)}))`,
-                    transition: animating ? `transform ${SPIN_MS[i]}ms cubic-bezier(0.15, 0.6, 0.25, 1.02)` : "none",
+                    transition: moving ? `transform ${SPIN_MS[i]}ms cubic-bezier(0.15, 0.6, 0.25, 1.02)` : "none",
                   }}
                 >
-                  {Array.from({ length: COPIES }, (_, c) =>
-                    strip.map((sym, j) => (
-                      <div key={`${c}-${j}`} className={styles.cell}>
-                        <SymbolFace symbol={sym} />
-                      </div>
-                    )),
-                  )}
+                  {Array.from({ length: COPIES }, (_, c) => strip.map((sym, j) => (
+                    <div key={`${c}-${j}`} className={styles.cell}><SymbolFace symbol={sym} /></div>
+                  )))}
                 </div>
+                {i < lit && <span className={styles.lit} />}
               </div>
             ))}
             <span className={styles.payline} aria-hidden />
           </div>
 
-          <div className={`${styles.led} ${win ? styles.ledWin : ""}`}>{display}</div>
+          <p className={`${styles.led} ${paid > 0 ? styles.ledWin : ""}`} role={error ? "alert" : undefined}>{says}</p>
+          <dl className={styles.meters}>
+            <div><dt>Credit</dt><dd>{wallet ? fmt(wallet.balance) : "0"}</dd></div>
+            <div><dt>Bet</dt><dd>{bet}</dd></div>
+            <div><dt>Paid</dt><dd>{fmt(paid)}</dd></div>
+          </dl>
 
+          <div className={styles.chips} role="radiogroup" aria-label="Bet">
+            {BETS.map((b) => (
+              <button key={b} type="button" role="radio" aria-checked={bet === b} className={styles.chip}
+                onClick={() => setBet(b)} disabled={spinning || more > 0 || (wallet !== null && b > wallet.balance)}>
+                {b}
+              </button>
+            ))}
+          </div>
           <div className={styles.controls}>
-            <div className={styles.chips} role="radiogroup" aria-label="Bet">
-              {BETS.map((b) => (
-                <button
-                  key={b}
-                  type="button"
-                  role="radio"
-                  aria-checked={bet === b}
-                  className={`${styles.chip} ${bet === b ? styles.chipOn : ""}`}
-                  onClick={() => setBet(b)}
-                  disabled={phase === "spinning" || (wallet !== null && b > wallet.balance)}
-                >
-                  {b}
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              className={styles.spin}
-              onClick={() => void spin()}
-              disabled={phase === "spinning" || !wallet || broke}
-            >
-              {phase === "spinning" ? "Spinning…" : `Spin · ${bet} ${CURRENCY.symbol}`}
+            <button type="button" className={styles.spin} onClick={pull} disabled={!wallet || (broke && !spinning)}>
+              {spinning ? "Stop the reels" : `Spin for ${bet}`}
+            </button>
+            <button type="button" className={styles.ten} onClick={() => { if (more > 0) setMore(0); else { setMore(TEN - 1); if (!spinning) void spin(); } }} disabled={!wallet || broke}
+              title={`Ten spins in a row. It stops early if one pays ${BIG} times the bet.`}>
+              {more > 0 ? `${more} to go` : "Ten spins"}
             </button>
           </div>
 
           <div className={styles.tray} aria-hidden>
-            {win && result && Array.from({ length: Math.min(12, Math.ceil(result.payout / Math.max(1, result.bet))) }, (_, i) => (
-              <span key={`${logId.current}-${i}`} className={styles.trayCoin} style={{ left: `${10 + ((i * 37) % 80)}%`, animationDelay: `${i * 60}ms` }} />
+            {paid > 0 && result && Array.from({ length: Math.min(12, result.result.multiplier) }, (_, i) => (
+              <span key={`${spins.length}-${i}`} className={styles.trayCoin} style={{ left: `${10 + ((i * 37) % 80)}%`, animationDelay: `${i * 60}ms` }} />
             ))}
           </div>
 
-          <button
-            type="button"
-            className={`${styles.lever} ${pulled ? styles.leverPulled : ""}`}
-            onClick={() => void spin()}
-            disabled={phase === "spinning" || !wallet || broke}
-            aria-label="Pull the lever"
-          >
+          <button type="button" className={`${styles.lever} ${pulled ? styles.leverPulled : ""}`} onClick={pull} disabled={!wallet || (broke && !spinning)} aria-label={spinning ? "Stop the reels" : "Pull the lever"}>
             <span className={styles.leverKnob} />
           </button>
         </div>
+      </Mat>
 
-        <aside className={styles.side}>
-          {error && <p className={styles.error} role="alert">{error}</p>}
-          {broke && wallet && (
-            <p className={styles.broke}>
-              Out of zinc. Win any game to earn some back (the first win in each one pays full price every day),
-              or claim the daily {DAILY_BONUS}.
-            </p>
-          )}
-          {result && phase === "result" && result.payout > 0 && (
-            <p className={styles.net}>
-              {net > 0 ? `+${fmt(net)} on that spin.` : net === 0 ? "Broke even." : `Got ${fmt(result.payout)} of ${fmt(result.bet)} back.`}
-            </p>
-          )}
+      <Side>
+        {broke && (
+          <Panel title="Out of zinc">
+            <p className={styles.small}>Win any game to earn some back. The first win in each one pays full price every day, and there&apos;s {DAILY_BONUS} a day just for turning up.</p>
+          </Panel>
+        )}
+        <Panel title="What it pays">
+          <table className={styles.pays}>
+            <thead><tr><th scope="col">Middle row</th><th scope="col">For {bet}</th><th scope="col">1 in</th></tr></thead>
+            <tbody>
+              {PAYS.map((p) => (
+                <tr key={p.row} data-hit={p.row === row || undefined}>
+                  <td>{p.line.map((s, i) => <SymbolFace key={i} symbol={s} />)}{p.line.length < 3 && <small>first</small>}</td>
+                  <td>{fmt(p.pays * bet)}</td>
+                  <td>{fmt(Math.round(1 / odds[p.row]))}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className={styles.small}>
+            {CURRENCY.symbol} stands in for anything. For every 100 you put in, the machine gives back {(house.rtp * 100).toFixed(1)} in the long run. The house always wins, slowly.
+          </p>
+        </Panel>
+        {spins.length > 0 && <Visit spins={spins} rtp={house.rtp} />}
+        {wallet && wallet.stats.spins > 0 && (
+          <Panel title="Since you started">
+            <Ledger rows={[["Spins", fmt(wallet.stats.spins)], ["Put in", fmt(wallet.stats.wagered)], ["Paid out", fmt(wallet.stats.won)], ["Best spin", fmt(wallet.stats.biggestWin)]]} />
+          </Panel>
+        )}
+      </Side>
+    </Play>
+  );
+}
 
-          <section className={`paper-card ${styles.card}`} aria-labelledby="paytable">
-            <h2 id="paytable" className={styles.cardTitle}>Paytable</h2>
-            <p className={styles.cardHint}>Middle row only. Zn is wild. Pays are × your bet.</p>
-            <table className={styles.pays}>
-              <tbody>
-                {(Object.entries(THREE_KIND) as [SlotSymbol, number][])
-                  .sort((a, b) => b[1] - a[1])
-                  .map(([sym, mult]) => (
-                    <tr key={sym}>
-                      <td className={styles.payLine}>
-                        <SymbolFace symbol={sym} /><SymbolFace symbol={sym} /><SymbolFace symbol={sym} />
-                      </td>
-                      <td className={styles.payMult}>{mult}×</td>
-                    </tr>
-                  ))}
-                {Object.entries(CHERRY_PAYS).map(([n, mult]) => (
-                  <tr key={`c${n}`}>
-                    <td className={styles.payLine}>
-                      {Array.from({ length: Number(n) }, (_, i) => <SymbolFace key={i} symbol="cherry" />)}
-                      <span className={styles.any}>from the left</span>
-                    </td>
-                    <td className={styles.payMult}>{mult}×</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <p className={styles.fine}>
-              Fine print, honestly: this machine pays back {(odds.rtp * 100).toFixed(1)}% of what goes in over the long run,
-              hits {(odds.hitRate * 100).toFixed(0)}% of the time, and lands the jackpot about once every{" "}
-              {fmt(Math.round(1 / odds.jackpotOdds))} spins. The house always wins; it&apos;s just slow about it.
-            </p>
-          </section>
-
-          {wallet && (
-            <section className={`paper-card ${styles.card}`} aria-labelledby="slot-stats">
-              <h2 id="slot-stats" className={styles.cardTitle}>Your record</h2>
-              <dl className={styles.stats}>
-                <div><dt>Spins</dt><dd>{fmt(wallet.stats.spins)}</dd></div>
-                <div><dt>Wagered</dt><dd>{fmt(wallet.stats.wagered)}</dd></div>
-                <div><dt>Won</dt><dd>{fmt(wallet.stats.won)}</dd></div>
-                <div><dt>Biggest</dt><dd>{fmt(wallet.stats.biggestWin)}</dd></div>
-              </dl>
-            </section>
-          )}
-
-          {log.length > 0 && (
-            <section className={`paper-card ${styles.card}`} aria-labelledby="slot-log">
-              <h2 id="slot-log" className={styles.cardTitle}>This session</h2>
-              <ol className={styles.log}>
-                {log.map((row) => (
-                  <li key={row.id} className={row.payout > 0 ? styles.logWin : undefined}>
-                    <span className={styles.logLine}>
-                      {row.line.map((s, i) => <SymbolFace key={i} symbol={s} />)}
-                    </span>
-                    <span>{row.payout > 0 ? `+${fmt(row.payout)}` : `−${fmt(row.bet)}`}</span>
-                  </li>
-                ))}
-              </ol>
-            </section>
-          )}
-        </aside>
-      </div>
-    </div>
+/** You against the odds: what you're up or down, and what you'd expect to be. */
+function Visit({ spins, rtp }: { spins: { bet: number; payout: number }[]; rtp: number }) {
+  const W = 240;
+  const H = 92;
+  let net = 0;
+  let due = 0;
+  const line = [{ net: 0, due: 0 }, ...spins.map((s) => ({ net: (net += s.payout - s.bet), due: (due -= s.bet * (1 - rtp)) }))];
+  const high = Math.max(1, ...line.map((p) => p.net));
+  const low = Math.min(-1, ...line.map((p) => Math.min(p.net, p.due)));
+  const x = (i: number) => (i / Math.max(10, line.length - 1)) * W;
+  const y = (v: number) => 4 + ((high - v) / (high - low)) * (H - 8);
+  const path = (of: "net" | "due") => line.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(p[of]).toFixed(1)}`).join("");
+  const average = Math.round(-due);
+  return (
+    <Panel title="This visit">
+      <svg className={styles.visit} viewBox={`0 0 ${W} ${H}`} role="img" aria-label="What you're up or down, spin by spin, with the average as a dashed line">
+        <line x1="0" x2={W} y1={y(0)} y2={y(0)} />
+        <path data-due d={path("due")} />
+        <path d={path("net")} />
+        <circle cx={x(line.length - 1)} cy={y(net)} r="3.5" />
+      </svg>
+      <p className={styles.small}>
+        {net === 0 ? "Even" : net > 0 ? `Up ${fmt(net)}` : `Down ${fmt(-net)}`} after {spins.length === 1 ? "one spin" : `${spins.length} spins`}. The dashed line is the average: {average === 0 ? "about even" : `down ${fmt(average)}`} by now.
+      </p>
+    </Panel>
   );
 }

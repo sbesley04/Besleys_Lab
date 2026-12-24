@@ -118,6 +118,29 @@ export function spin(bet: number, rng: () => number): SpinResult {
   return resolveStops(stops, bet);
 }
 
+/** A line on the paytable: a symbol for three of them, or how many cherries. */
+export type PayRow = SlotSymbol | "cherry-1" | "cherry-2";
+
+/** Which line of the paytable three symbols pay on, if any. */
+export function payRow(line: SlotSymbol[]): PayRow | null {
+  const { kind, label } = evaluateLine(line);
+  if (kind === "none") return null;
+  if (kind === "cherries") return label === "A cherry" ? "cherry-1" : "cherry-2";
+  return line.find((s) => s !== "zinc") ?? "zinc";
+}
+
+/** How often each line of the paytable comes up, by counting every outcome. */
+export function rowOdds(): Record<PayRow, number> {
+  const [a, b, c] = REELS;
+  const each = 1 / (a.length * b.length * c.length);
+  const odds = Object.fromEntries([...SYMBOLS, "cherry-1", "cherry-2"].map((r) => [r, 0])) as Record<PayRow, number>;
+  for (const x of a) for (const y of b) for (const z of c) {
+    const row = payRow([x, y, z]);
+    if (row) odds[row] += each;
+  }
+  return odds;
+}
+
 /** Exact return-to-player and hit rate, by enumerating every outcome. */
 export function exactReturn(): { rtp: number; hitRate: number; jackpotOdds: number } {
   let paid = 0;
