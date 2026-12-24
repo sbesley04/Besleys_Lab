@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { renderMarkdown } from "@/lib/markdown";
+import type { PostChannel } from "@/lib/posts";
 import {
   field,
   input,
@@ -27,6 +28,7 @@ export interface PostInput {
   body: string;
   coverImage: string;
   published: boolean;
+  channel: PostChannel;
 }
 
 const empty: PostInput = {
@@ -36,6 +38,7 @@ const empty: PostInput = {
   body: "",
   coverImage: "",
   published: false,
+  channel: "main",
 };
 
 // Mirrors lib/slug.ts so the editor can show the URL before saving.
@@ -169,8 +172,16 @@ export default function PostForm({ post }: { post?: PostInput }) {
           placeholder="my-post-title"
         />
         <span style={{ fontWeight: 400, color: "var(--ink-soft)" }}>
-          URL: /blog/{urlSlug || "…"}
+          URL: {form.channel === "backroom" ? "/backroom#" : "/blog/"}{urlSlug || "…"}
         </span>
+      </label>
+
+      <label style={field}>
+        Blog
+        <select style={input} value={form.channel} onChange={(e) => set("channel", e.target.value as PostChannel)}>
+          <option value="main">Main blog</option>
+          <option value="backroom">Back room (only on the Grid, after the Konami code)</option>
+        </select>
       </label>
 
       <label style={field}>

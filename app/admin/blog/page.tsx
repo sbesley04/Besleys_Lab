@@ -50,6 +50,7 @@ export default async function AdminBlogList() {
                   )}
                 </span>
                 <span className={styles.statusBadge} style={{ color: p.published ? "var(--accent)" : "var(--ink-soft)" }}>
+                  {p.channel === "backroom" && "Back room · "}
                   {p.published ? "Published" : "Draft"}
                 </span>
               </Link>

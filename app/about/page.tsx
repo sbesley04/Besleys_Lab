@@ -58,7 +58,7 @@ export default function AboutPage() {
               engineered features, and the full-stack apps that put them on a screen. The{" "}
               <Link href="/projects">projects shelf</Link> has the highlights — including a
               document-analysis dashboard live on Vercel — and the{" "}
-              <Link href="/blog">blog</Link> is where I write up what I&rsquo;m learning along
+              <Link href="/terminal?dir=blog">blog</Link> is where I write up what I&rsquo;m learning along
               the way.
             </p>
             <p>

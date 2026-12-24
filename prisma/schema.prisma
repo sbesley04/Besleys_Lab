@@ -87,6 +87,7 @@ model Post {
   body        String // raw markdown
   coverImage  String?
   published   Boolean   @default(false)
+  channel     String    @default("main") // see POST_CHANNELS in lib/posts.ts
   authorId    String
   author      User      @relation(fields: [authorId], references: [id])
   publishedAt DateTime?

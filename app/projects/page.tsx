@@ -179,7 +179,7 @@ export default async function ProjectsIndex() {
         </section>
       ))}
       <p className={styles.handoff}>
-        <Link href="/lab">Try it yourself → the Lab</Link>
+        <Link href="/terminal?dir=lab">Try it yourself → the Lab</Link>
       </p>
     </main>
   );

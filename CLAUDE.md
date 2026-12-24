@@ -1,7 +1,9 @@
 # Besley's Lab — working notes
 
 Personal site of Samuel Besley: blog, projects, digital library, an arcade of
-browser games, and `/lab` — interactive machine-learning demos. Next.js App
+browser games, and `/lab/*` — interactive machine-learning demos. The blog,
+lab, games, and library are all reached through one nav tab, `/terminal`; the
+Konami code turns the site into a game-only space with its own hidden blog. Next.js App
 Router + Prisma + NextAuth. Built by hand; no UI framework, no chart library,
 no game engine. The one animation dependency is `motion` (`motion/react`), used
 only by the home hero's scroll effects (`app/_components/home/HomeHero.tsx`).
@@ -40,11 +42,16 @@ app/
                   areas, furniture "stations" → drawers of games), Residents
     casino/       slot machine — slots.ts is the pure engine (exact RTP test)
     prizes/       prize counter — spends zinc on lib/prizes.ts
-  lab/            ML demos — same pattern, own registry
+  terminal/       the Terminal tab: engine.ts (commands, paths, completion),
+                  tree.ts (folders from the registries + DB), Terminal.tsx
+  backroom/       the hidden blog, drawn only on the Grid
+  lab/            ML demos — same pattern, own registry (no index page)
     _components/  LabFrame, PointCanvas, Axes, Controls, plot.ts (scales/palette)
     registry.ts   ← add a demo here + a folder
   api/            route handlers; every query scoped to the session user
 lib/
+  posts.ts        the two blogs: PUBLIC_POSTS / BACKROOM_POSTS query filters
+  gameSpace.ts    which paths exist on the Grid
   achievements.ts achievement definitions (single source of truth)
   arcade.ts       client-side progression: unlock(), recordPlayed(), postResult()
   saves.ts        save-payload rules; GAME_SLUGS derives from the registry
@@ -86,6 +93,35 @@ first-click safety is swept over 25 seeds, etc.
 
 Adding a `/lab` demo is the same shape with `LabFrame`, `useDemoVisit(slug)`,
 and `LAB_DEMO_SLUGS`.
+
+## The terminal
+
+`/terminal` is the only way in from the nav to the blog, lab, games, and library.
+Sam wants those **tucked away, not secret**: direct links work, and the folders
+are clickable.
+
+- `/blog` and `/lab` have no index page; `next.config.js` redirects them (307)
+  to `/terminal?dir=…`. `/games` (the room) and `/library` (the shelf) are still
+  pages, listed as `game-room` and `bookshelf` in their folders.
+- **The folder and view live in the URL** (`?dir=lab`, `?view=list`), so back,
+  forward, and links into a folder all work. Link to a folder with
+  `/terminal?dir=<folder>`, never to `/blog` or `/lab`.
+- What a command means lives in `engine.ts` and is tested in
+  `engine.test.ts`. A new game or demo shows up from its registry by itself.
+- Links that print in the terminal must stay real `<a>`s: the first listing is
+  server-rendered, so the page works without typing (or JavaScript).
+- The prompt carries `data-konami="listen"` so the Konami code works while it has
+  focus; `EggEffects` ignores every other text field.
+- This is not the hidden arcade terminal (`SecretTerminal.tsx`), which `sudo` or
+  `besley` still opens.
+
+## Two blogs
+
+`Post.channel` is `"main"` or `"backroom"`, picked in the post form. **Every
+public query must filter with `PUBLIC_POSTS` or `BACKROOM_POSTS` from
+`lib/posts.ts`** — a bare `{ published: true }` leaks back-room posts onto the
+paper site. The back room is unlisted and noindexed, not private: its posts are
+in the page payload.
 
 ## Progression system
 
@@ -140,7 +176,7 @@ achievement. Spent: the slot machine (`/games/casino`) and the prize counter
 | Game of Life | Draw a real glider → permanent drifting glider on the arcade hub |
 | `/games` room | Junimo napping on a random piece of furniture; sheep on the floor shears after 5 clicks (the golden-fleece prize regilds it) |
 | Snake | 1/50 food pellets is a bladderfish (worth 5, plays a bloop) |
-| Blog footer | Grub in a jar — click to free it |
+| Terminal, `blog/` folder | Grub in a jar below the console — click to free it |
 | Any bad loss | Zote the Mighty recites a Precept (~30% chance) |
 
 Sprites are hand-rolled inline SVG placeholders — Sam intends to replace them.
@@ -150,6 +186,12 @@ Sprites are hand-rolled inline SVG placeholders — Sam intends to replace them.
 ↑↑↓↓←→←→BA anywhere fires a hyperspace jump into a Tron skin. Session-only.
 Konami again reverses it, Esc bails instantly, `prefers-reduced-motion` snaps
 without the cinematic. First entry grants the hidden `egg-grid` achievement.
+
+**The Grid is only games.** `GridBorder.tsx` sends any page outside
+`lib/gameSpace.ts` to the Grid's home, and puts you back where you jumped from
+when you leave. The header, footer, and sector strip swap to arcade links there;
+the strip's `back_room` is the only link to the hidden blog. Touch visitors have
+no Esc key, so keep an exit button on screen.
 
 ```
 lib/grid.ts          setGrid() is the ONLY way to toggle. Fires `bl:egg-change`

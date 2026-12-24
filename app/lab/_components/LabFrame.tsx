@@ -29,7 +29,7 @@ export default function LabFrame({
   return (
     <main className={styles.page}>
       <header className={styles.pageHeader}>
-        <Link href="/lab" className={styles.backLink}>
+        <Link href="/terminal?dir=lab" className={styles.backLink}>
           ← All labs
         </Link>
         <p className={styles.eyebrow}>Interactive notebook</p>

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import FooterNavs from "./FooterNavs";
 import GridText from "./eggs/GridText";
 import ThemeAtmosphere from "./ThemeAtmosphere";
 
@@ -21,27 +21,7 @@ export default function SiteFooter() {
         </span>
         <span className="site-footer-copyright">© {year} Samuel Besley</span>
       </div>
-      <div className="site-footer-navs">
-        <nav aria-label="Explore" className="site-footer-nav">
-          <span className="site-footer-label" aria-hidden="true">Explore</span>
-          <Link href="/blog">Blog</Link>
-          <Link href="/projects">Projects</Link>
-          <Link href="/lab">Lab</Link>
-          <Link href="/games">Games</Link>
-          <Link href="/library">Library</Link>
-        </nav>
-        <nav aria-label="More information" className="site-footer-nav">
-          <span className="site-footer-label" aria-hidden="true">More</span>
-          <Link href="/about">About</Link>
-          <Link href="/contact">Contact</Link>
-          <Link href="/resume">Resume</Link>
-          <Link href="/privacy">Privacy</Link>
-          <a href="https://github.com/sbesley04" target="_blank" rel="noopener noreferrer">
-            GitHub<span aria-hidden="true"> ↗</span>
-            <span className="sr-only"> (opens in a new tab)</span>
-          </a>
-        </nav>
-      </div>
+      <FooterNavs />
     </footer>
   );
 }

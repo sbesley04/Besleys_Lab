@@ -3,6 +3,8 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { games } from "@/app/games/registry";
+import { setGrid } from "@/lib/grid";
+import { BACKROOM_PATH } from "@/lib/gameSpace";
 
 // ---------------------------------------------------------------------------
 // GridHome — the Konami landing page.
@@ -11,21 +13,20 @@ import { games } from "@/app/games/registry";
 // swaps the two subtrees through <GridSwitch>. The conceit is a JARVIS-style
 // targeting HUD: a reticle and telemetry as chrome, and the arcade as the hero
 // — every game is a "program" you acquire as a target and then execute. The
-// rest of the site is demoted to a peripheral sector strip at the bottom,
-// because the site header already carries the real navigation.
+// Grid is only games (GridBorder turns everything else away); the strip at the
+// bottom holds the rest of the arcade and the hidden blog.
 //
 // Styling lives in app/_styles/grid-hud.css (global, imported from layout, and
 // scoped under :root[data-egg='tron'] so none of it can reach paper mode).
 // ---------------------------------------------------------------------------
 
-// Peripheral sectors. Deliberately subordinate — small, uppercase, quiet.
+// Peripheral sectors. Deliberately subordinate — small, uppercase, quiet. The
+// back room is the hidden blog, and this is the only link to it anywhere.
 const SECTORS = [
-  { href: "/games", label: "Arcade" },
-  { href: "/projects", label: "Projects" },
-  { href: "/lab", label: "Lab" },
-  { href: "/blog", label: "Blog" },
-  { href: "/library", label: "Library" },
-  { href: "/about", label: "About" },
+  { href: "/games", label: "Game room" },
+  { href: "/games/casino", label: "Slot machine" },
+  { href: "/games/prizes", label: "Prize counter" },
+  { href: BACKROOM_PATH, label: "back_room" },
 ];
 
 // Programs that exist only after the Konami jump. They deliberately stay out
@@ -203,8 +204,8 @@ export default function GridHome() {
           <p className="gridhud-kicker">PROGRAM // BESLEY-1 · GRID ACTIVE</p>
           <h1 className="gridhud-title">The Grid</h1>
           <p className="gridhud-sub">
-            Arcade sector online. Acquire a program below and execute it — everything else on this
-            system is running in the background.
+            Arcade sector online. Acquire a program below and execute it — nothing else on this
+            system made the jump.
           </p>
         </div>
 
@@ -311,6 +312,9 @@ export default function GridHome() {
             {s.label}
           </Link>
         ))}
+        <button type="button" className="gridhud-sector grid-exit" onClick={() => setGrid(false)}>
+          Exit
+        </button>
       </nav>
     </main>
   );

@@ -17,6 +17,14 @@ const nextConfig = {
     // the workspace boundary.
     root: __dirname,
   },
+  // The lab and blog indexes were folded into the terminal. Temporary (307) on
+  // purpose: browsers cache a 308 forever, which would make this hard to undo.
+  async redirects() {
+    return [
+      { source: "/lab", destination: "/terminal?dir=lab", permanent: false },
+      { source: "/blog", destination: "/terminal?dir=blog", permanent: false },
+    ];
+  },
   async headers() {
     return [
       {

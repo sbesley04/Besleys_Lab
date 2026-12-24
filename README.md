@@ -11,7 +11,7 @@
 [![Prisma](https://img.shields.io/badge/Prisma-5-2d3748?style=flat-square&logo=prisma&logoColor=white)](https://www.prisma.io)
 [![Vercel](https://img.shields.io/badge/deployed_on-Vercel-000000?style=flat-square&logo=vercel&logoColor=white)](https://vercel.com)
 
-[**Visit the site**](https://sbesley.com) · [ML Lab](https://sbesley.com/lab) · [Arcade](https://sbesley.com/games) · [Resume](https://sbesley.com/resume)
+[**Visit the site**](https://sbesley.com) · [Terminal](https://sbesley.com/terminal) · [Arcade](https://sbesley.com/games) · [Resume](https://sbesley.com/resume)
 
 <br />
 
@@ -201,6 +201,7 @@ and a full hidden re-skin work without changing any component code.
 ```
 app/
   page.tsx                Home: pinned-portrait hero (motion), selected work, latest posts, field notebook
+  terminal/               The Terminal tab: way in to the blog, lab, games, and library
   lab/                    ML notebooks (registry.ts + one folder per demo)
     _components/          LabFrame, PointCanvas, Axes, Controls, plot scales
   games/                  Arcade (registry.ts + one folder per game)
