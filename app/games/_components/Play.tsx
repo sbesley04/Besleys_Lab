@@ -52,6 +52,13 @@ export function Veil({ title, note, children }: { title: string; note?: ReactNod
   );
 }
 
+/** On a phone the column is below the board, out of sight. What you need to
+ *  press while you look at the board can go here, last in the mat, and it stays
+ *  at the bottom of the screen. The first child is the line of text. */
+export function Dock({ children }: { children: ReactNode }) {
+  return <div className={styles.dock}>{children}</div>;
+}
+
 export function Side({ children }: { children: ReactNode }) {
   return <aside className={styles.side}>{children}</aside>;
 }

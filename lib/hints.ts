@@ -81,11 +81,12 @@ export const HINTS: Record<string, HintDef> = {
     aim: "Get through all 44 cards alive. Clear three of the four in a room and the last one follows you into the next.",
     notes: [
       ["Hearts", "heal, but only the first in each room"],
-      ["Diamonds", "are weapons. They wear down as you use them."],
-      ["Spades & clubs", "are monsters"],
+      ["Diamonds", "are weapons. Each fight takes one off."],
+      ["Spades & clubs", "are monsters. A weapon blocks its own number and you take the rest."],
       ["Running", "sends the whole room to the bottom. Never twice in a row."],
     ],
-    tip: "Fight the weak ones bare-handed and save a good weapon.",
+    keys: [["1 to 4", "face that card"], ["Shift", "with a number, bare hands"], ["R", "run"]],
+    tip: "Fight the weak ones bare-handed and save a good weapon. Today's dungeon is the same for everyone.",
   },
   "games/loss-surface-golf": {
     aim: "Get the ball to the lowest point of each surface in as few shots as you can. A shot is a run of gradient descent, and you choose the optimizer.",
@@ -100,11 +101,11 @@ export const HINTS: Record<string, HintDef> = {
     tip: "Good evidence is evidence that would look very different if someone else did it. The price has nothing to do with it.",
   },
   "games/genetic-garden": {
-    aim: "Pick two plants, cross them, and breed what each commission asks for. Your starting plants don't count.",
+    aim: "Pick two plants, cross them, and breed what each order asks for. Your starting plants don't count.",
     notes: [
       ["Plum", "is dominant and can hide white"],
       ["Drought hardy", "needs two copies"],
-      ["Assay", "shows exactly what a plant can pass on"],
+      ["Assay", "shows exactly what a plant can pass on. With both parents done, each order shows its odds."],
     ],
     tip: "If a trait vanishes in the children, cross two of them. It may come back.",
   },

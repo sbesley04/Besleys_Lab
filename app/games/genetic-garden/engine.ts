@@ -15,20 +15,71 @@ export interface Plant {
   mutations?: number;
 }
 export interface Phenotype { color: "white" | "rose" | "plum"; height: number; petals: number; drought: boolean }
-export interface Contract { id: string; title: string; description: string; tier: 1 | 2; matches: (p: Phenotype) => boolean }
+type Color = Phenotype["color"];
+/** What a buyer wants. Anything left out, they don't mind. */
+export interface Order {
+  id: string;
+  title: string;
+  /** 2 is a harder one. */
+  tier: 1 | 2;
+  color?: Color;
+  petals?: [least: number, most: number];
+  height?: [least: number, most: number];
+  drought?: boolean;
+}
 
-// Commissions are filled by *crosses* only (see GeneticGarden's breed()). Some
-// starter plants already show a commissioned phenotype — the wording says
-// "breed" so a matching starter doesn't read as a commission that failed to
-// tick.
-export const CONTRACTS: Contract[] = [
-  { id: "plum-seven", tier: 1, title: "Plum Exhibition", description: "Breed a plum flower with at least seven petals.", matches: (p) => p.color === "plum" && p.petals >= 7 },
-  { id: "tall", tier: 1, title: "The Long Stem", description: "Breed a plant at least 1.75 units tall.", matches: (p) => p.height >= 1.75 },
-  { id: "dry-white", tier: 1, title: "Drought Moon", description: "Breed a white, drought-resistant flower.", matches: (p) => p.color === "white" && p.drought },
-  { id: "white-nine", tier: 2, title: "Ninefold Moon", description: "Breed a white flower with exactly nine petals.", matches: (p) => p.color === "white" && p.petals === 9 },
-  { id: "plum-survivor", tier: 2, title: "Plum Prairie", description: "Breed a tall (1.75+), drought-resistant plum flower.", matches: (p) => p.color === "plum" && p.height >= 1.75 && p.drought },
-  { id: "rose-balance", tier: 2, title: "Balanced Rose", description: "Breed a rose flower with eight petals, 1.40–1.80 tall.", matches: (p) => p.color === "rose" && p.petals === 8 && p.height >= 1.4 && p.height <= 1.8 },
+// Only a cross fills an order. Some starting plants already look the part, so
+// the page says "breed" and doesn't tick them off.
+export const CONTRACTS: Order[] = [
+  { id: "plum-seven", tier: 1, title: "Plum Exhibition", color: "plum", petals: [7, 9] },
+  { id: "tall", tier: 1, title: "The Long Stem", height: [1.75, 9] },
+  { id: "dry-white", tier: 1, title: "Drought Moon", color: "white", drought: true },
+  { id: "white-nine", tier: 2, title: "Ninefold Moon", color: "white", petals: [9, 9] },
+  { id: "plum-survivor", tier: 2, title: "Plum Prairie", color: "plum", height: [1.75, 9], drought: true },
+  { id: "rose-balance", tier: 2, title: "Balanced Rose", color: "rose", petals: [8, 8], height: [1.4, 1.8] },
 ];
+
+const within = (n: number, range?: [number, number]) => !range || (n >= range[0] - 1e-9 && n <= range[1] + 1e-9);
+export function fits(order: Order, p: Phenotype): boolean {
+  return (!order.color || order.color === p.color) && (order.drought === undefined || order.drought === p.drought) && within(p.petals, order.petals) && within(p.height, order.height);
+}
+
+const COLORS: Color[] = ["white", "rose", "plum"];
+const HEIGHTS: [string, [number, number]][] = [["short", [0, 1.1]], ["middling", [1.4, 1.8]], ["tall", [1.75, 9]]];
+
+/** An order the way it'd be written on a card. */
+export function wants(order: Order): string {
+  const size = HEIGHTS.find(([, r]) => r.join() === order.height?.join())?.[0];
+  const petals = order.petals && (order.petals[0] === order.petals[1] ? `exactly ${order.petals[0]} petals` : order.petals[1] >= 9 ? `${order.petals[0]} or more petals` : `${order.petals[1]} petals or fewer`);
+  const extra = [petals, order.drought && "drought hardy", order.drought === false && "thirsty"].filter(Boolean).join(", ");
+  const looks = [size, order.color].filter(Boolean).join(", ");
+  return `${looks ? `A ${looks} flower` : "Any flower"}${extra ? `, ${extra}` : ""}.`;
+}
+
+const BUYERS = ["The Chapel", "The Station Hotel", "A Wedding in June", "The Harbor Office", "The Quiet Library", "Miss Pell", "The County Fair", "The Lighthouse", "A Long Driveway", "The Tea Rooms", "Number Nine", "The Observatory", "A Christening", "The Night Nurse", "The Bandstand", "The Ferry"];
+
+/** Six orders nobody has seen before: three easy, three hard. Every allele is
+ *  somewhere in the starting beds, so any of them can be bred. */
+export function makeOrders(rng: () => number = Math.random): Order[] {
+  const pick = <T>(list: readonly T[]) => list[Math.floor(rng() * list.length)];
+  const names = BUYERS.map((n) => [rng(), n] as const).sort((a, b) => a[0] - b[0]).map(([, n]) => n);
+  const orders: Order[] = [];
+  const seen = new Set<string>();
+  while (orders.length < 6) {
+    const tier = orders.length < 3 ? 1 : 2;
+    const traits = ["color", "petals", "height", "drought"].map((t) => [rng(), t] as const).sort((a, b) => a[0] - b[0]).slice(0, tier === 1 ? 2 : 3).map(([, t]) => t);
+    const order: Order = { id: `order-${orders.length}`, title: names[orders.length], tier };
+    if (traits.includes("color")) order.color = pick(COLORS);
+    if (traits.includes("petals")) order.petals = tier === 2 ? pick([[8, 8], [9, 9], [5, 5]] as const).slice() as [number, number] : pick([[7, 9], [5, 6]] as const).slice() as [number, number];
+    if (traits.includes("height")) order.height = [...pick(HEIGHTS)[1]];
+    if (traits.includes("drought")) order.drought = tier === 2 || rng() < 0.6;
+    const key = wants(order);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    orders.push(order);
+  }
+  return orders;
+}
 
 export function phenotype(plant: Plant): Phenotype {
   const pigment = Math.max(...plant.genes.pigment);
@@ -89,7 +140,44 @@ export function genotypeLabel(plant: Plant): string {
   return `P:${p} · H:${v} · N:${petals} · ${drought}`;
 }
 
-export function matchingContracts(plant: Plant): string[] {
+export function matchingContracts(plant: Plant, orders: Order[] = CONTRACTS): string[] {
   const p = phenotype(plant);
-  return CONTRACTS.filter((c) => c.matches(p)).map((c) => c.id);
+  return orders.filter((c) => fits(c, p)).map((c) => c.id);
+}
+
+// --- odds ----------------------------------------------------------------------
+
+/** What a gene pair can hand down, and how likely each is, slips included. */
+function handDown(pair: readonly number[], rate: number): number[] {
+  const out = [0, 0, 0];
+  for (const allele of pair) {
+    out[allele] += (1 - rate) / 2;
+    out[Math.max(0, allele - 1)] += rate / 4;
+    out[Math.min(2, allele + 1)] += rate / 4;
+  }
+  return out;
+}
+
+/** How often each look turns up when these two are crossed: the Punnett square,
+ *  with every gene at once. */
+export function offspring(a: Plant, b: Plant, mutationRate = 0): { look: Phenotype; p: number }[] {
+  const both = (x: number[], y: number[]) => x.flatMap((p, i) => y.map((q, j) => [i, j, p * q] as const)).filter(([, , p]) => p > 0);
+  const colors = [0, 0, 0];
+  for (const [i, j, p] of both(handDown(a.genes.pigment, mutationRate), handDown(b.genes.pigment, mutationRate))) colors[Math.max(i, j)] += p;
+  const sums = (x: number[], y: number[]) => both(x, y).reduce((out, [i, j, p]) => { out[i + j] += p; return out; }, [0, 0, 0, 0, 0]);
+  const heights = sums(handDown(a.genes.vigor, mutationRate), handDown(b.genes.vigor, mutationRate));
+  const petals = sums(handDown(a.genes.petals, mutationRate), handDown(b.genes.petals, mutationRate));
+  const dry = (g: [boolean, boolean]) => g.reduce((n, x) => n + (x ? 1 - mutationRate : mutationRate) / 2, 0);
+  const hardy = dry(a.genes.drought) * dry(b.genes.drought);
+  const out: { look: Phenotype; p: number }[] = [];
+  colors.forEach((pc, c) => heights.forEach((ph, h) => petals.forEach((pn, n) => [hardy, 1 - hardy].forEach((pd, d) => {
+    const p = pc * ph * pn * pd;
+    if (p > 0) out.push({ p, look: { color: COLORS[c], height: 0.75 + h * 0.35, petals: 5 + n, drought: d === 0 } });
+  }))));
+  return out;
+}
+
+/** The chance that one cross of these two fills an order. */
+export function chanceOf(order: Order, looks: { look: Phenotype; p: number }[]): number {
+  return looks.reduce((sum, { look, p }) => sum + (fits(order, look) ? p : 0), 0);
 }

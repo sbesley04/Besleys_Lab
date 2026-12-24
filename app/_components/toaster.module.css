@@ -13,6 +13,13 @@
   pointer-events: none;
 }
 
+/* With room for it, on the left: a game keeps its numbers and its next move on
+   the right, and a win used to cover them. */
+@media (min-width: 861px) {
+  .stack { right: auto; left: max(1rem, env(safe-area-inset-left)); align-items: flex-start; }
+  .toast { --from: -24px; }
+}
+
 .toast {
   --preview-w: 46px;
   position: relative;
@@ -25,7 +32,7 @@
   animation: slide-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.15);
 }
 @keyframes slide-in {
-  from { opacity: 0; transform: translateX(24px) rotate(1.5deg); }
+  from { opacity: 0; transform: translateX(var(--from, 24px)); }
   to { opacity: 1; transform: none; }
 }
 

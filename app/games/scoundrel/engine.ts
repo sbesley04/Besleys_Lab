@@ -9,13 +9,18 @@ export interface DifficultyRules {
   maxHealth: number;
   tonicCap: number;
   monsterBonus: number;
+  /** What every armed fight takes off your weapon. */
+  wear: number;
   scoreMultiplier: number;
 }
 
+// Set by measurement: a player who thinks one room ahead gets out about 7 times
+// in 10 as an Apprentice, 4 as a Scoundrel, and 1 or 2 among the Damned. The
+// first version of these numbers couldn't be survived at all.
 export const DIFFICULTIES: Record<ScoundrelDifficulty, DifficultyRules> = {
-  apprentice: { label: "Apprentice", maxHealth: 24, tonicCap: 10, monsterBonus: 0, scoreMultiplier: 0.75 },
-  scoundrel: { label: "Scoundrel", maxHealth: 20, tonicCap: 7, monsterBonus: 1, scoreMultiplier: 1 },
-  damned: { label: "The Damned", maxHealth: 16, tonicCap: 5, monsterBonus: 2, scoreMultiplier: 1.5 },
+  apprentice: { label: "Apprentice", maxHealth: 60, tonicCap: 10, monsterBonus: 0, wear: 1, scoreMultiplier: 0.75 },
+  scoundrel: { label: "Scoundrel", maxHealth: 45, tonicCap: 10, monsterBonus: 0, wear: 1, scoreMultiplier: 1 },
+  damned: { label: "The Damned", maxHealth: 34, tonicCap: 10, monsterBonus: 0, wear: 1, scoreMultiplier: 1.5 },
 };
 
 export interface ScoundrelState {
@@ -82,6 +87,11 @@ export function createScoundrel(
   });
 }
 
+/** What a monster hits for. */
+export function monsterStrength(state: ScoundrelState, card: Card): number {
+  return cardPower(card) + DIFFICULTIES[state.difficulty].monsterBonus;
+}
+
 export function resolveCard(
   state: ScoundrelState,
   cardId: number,
@@ -98,10 +108,10 @@ export function resolveCard(
   let weapon = state.weapon;
   let damage = 0;
   if (kind === "monster") {
-    const monster = power + rules.monsterBonus;
+    const monster = monsterStrength(state, card);
     damage = combat === "weapon" ? Math.max(0, monster - weapon) : monster;
     health -= damage;
-    if (combat === "weapon" && weapon > 0) weapon = Math.max(0, weapon - Math.ceil(monster / 3));
+    if (combat === "weapon" && weapon > 0) weapon = Math.max(0, weapon - rules.wear);
   } else if (kind === "weapon") {
     weapon = power;
   } else if (!state.tonicUsedThisRoom) {
@@ -138,6 +148,20 @@ export function tonicHeal(state: ScoundrelState, card: Card): number {
 }
 
 export function scoundrelScore(state: ScoundrelState): number {
-  const base = state.cleared * 4 + Math.max(0, state.health) * 12 + state.weapon * 3 - state.damageTaken;
-  return Math.max(0, Math.round(base * DIFFICULTIES[state.difficulty].scoreMultiplier));
+  const rules = DIFFICULTIES[state.difficulty];
+  const health = (Math.max(0, state.health) / rules.maxHealth) * 240;
+  return Math.max(0, Math.round((state.cleared * 4 + health + state.weapon * 3) * rules.scoreMultiplier));
+}
+
+/** What the deck still holds, which anyone keeping count would know. */
+export function toCome(state: ScoundrelState) {
+  const kinds = { monster: [] as number[], weapon: [] as number[], tonic: [] as number[] };
+  for (const c of state.deck) kinds[cardKind(c)].push(cardPower(c));
+  return {
+    monsters: kinds.monster.length,
+    worst: Math.max(0, ...kinds.monster) + (kinds.monster.length ? DIFFICULTIES[state.difficulty].monsterBonus : 0),
+    weapons: kinds.weapon.length,
+    sharpest: Math.max(0, ...kinds.weapon),
+    tonics: kinds.tonic.length,
+  };
 }

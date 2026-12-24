@@ -1,86 +1,163 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
-import SaveSlot from "../_components/SaveSlot";
+import { useEffect, useMemo, useRef, useState } from "react";
+import Icon from "@/app/_components/Icon";
 import { postResult, recordPlayed, recordWin, unlock } from "@/lib/arcade";
-import styles from "../_components/newGame.module.css";
-import { CONTRACTS, crossPlants, genotypeLabel, matchingContracts, phenotype, starterPlants, type Plant } from "./engine";
+import { readKept, useKeep } from "@/lib/useKept";
+import { useRecord } from "@/lib/useRecord";
+import { Bar, Button, Choice, Dock, Ledger, Mat, Panel, Play, Side } from "../_components/Play";
+import SaveSlot from "../_components/SaveSlot";
+import { CONTRACTS, chanceOf, crossPlants, genotypeLabel, makeOrders, matchingContracts, offspring, phenotype, starterPlants, wants, type Order, type Plant } from "./engine";
+import Flower from "./Flower";
+import styles from "./garden.module.css";
 
-const BED_LIMIT = 14;
-interface GardenState { plants: Plant[]; selected: number[]; completed: string[]; crosses: number; nextId: number; assayed: number[]; research: number; mutationRate: number; stableRun?: boolean }
-const initialGarden = (): GardenState => ({ plants: starterPlants(), selected: [], completed: [], crosses: 0, nextId: 7, assayed: [], research: 6, mutationRate: 0.05, stableRun: true });
+// Cross two plants, see what comes up, and fill the order book. engine.ts has
+// the genetics; this is the bench and the beds.
+
+const BEDS = 14;
+const STARTERS = 6;
+const BOOKS = [
+  { value: "classic", label: "The catalog", title: "The same six orders every time" },
+  { value: "new", label: "New orders", title: "Six orders written just now" },
+];
+const SLIPS = [
+  { value: 0, label: "Never", title: "Children get exactly what their parents pass on" },
+  { value: 0.05, label: "Sometimes", title: "One gene in twenty changes on the way" },
+  { value: 0.12, label: "Often", title: "One gene in eight changes on the way" },
+];
+
+interface GardenState {
+  plants: Plant[]; selected: number[]; completed: string[]; crosses: number; nextId: number; assayed: number[]; research: number; mutationRate: number;
+  stableRun?: boolean;
+  /** Left out for the catalogue, which is what every older save holds. */
+  orders?: Order[];
+}
+const fresh = (orders?: Order[], mutationRate = 0.05): GardenState => ({ plants: starterPlants(), selected: [], completed: [], crosses: 0, nextId: STARTERS + 1, assayed: [], research: 6, mutationRate, stableRun: true, orders });
+const isGardenState = (v: unknown): v is GardenState => {
+  const s = v as GardenState;
+  return !!s && typeof s === "object" && Array.isArray(s.plants) && Array.isArray(s.completed) && Array.isArray(s.assayed) && Array.isArray(s.selected) && typeof s.nextId === "number" && typeof s.mutationRate === "number" && (s.orders === undefined || Array.isArray(s.orders));
+};
+const pct = (p: number) => (p === 0 ? "no chance" : p < 0.01 ? "under 1%" : `${Math.round(p * 100)}%`);
 
 export default function GeneticGarden() {
-  const [garden, setGarden] = useState<GardenState>(initialGarden);
-  const gardenRef = useRef(garden);
+  const [garden, setGarden] = useState<GardenState>(() => fresh());
+  const [ready, setReady] = useState(false);
+  const orders = garden.orders ?? CONTRACTS;
+  const mode = garden.orders ? "orders" : "advanced-catalogue";
+  const best = useRecord("genetic-garden", mode, "few");
+  const done = garden.completed.length === orders.length;
   const reported = useRef(false);
-  gardenRef.current = garden;
-  useEffect(() => recordPlayed("genetic-garden"), []);
 
-  function select(id: number) {
-    setGarden((g) => g.selected.includes(id) ? { ...g, selected: g.selected.filter((n) => n !== id) } : { ...g, selected: [...g.selected.slice(-1), id] });
-  }
-  function breed() {
-    const g = gardenRef.current;
-    if (g.selected.length !== 2 || g.plants.length >= BED_LIMIT) return;
-    const a = g.plants.find((p) => p.id === g.selected[0]); const b = g.plants.find((p) => p.id === g.selected[1]);
-    if (!a || !b) return;
-    const child = crossPlants(a, b, g.nextId, Math.random, g.mutationRate);
-    const completed = [...new Set([...g.completed, ...matchingContracts(child)])];
-    const next = { ...g, plants: [...g.plants, child], selected: [child.id], completed, crosses: g.crosses + 1, nextId: g.nextId + 1, stableRun: (g.stableRun ?? false) && g.mutationRate === 0 };
+  useEffect(() => {
+    recordPlayed("genetic-garden");
+    const kept = readKept("genetic-garden", isGardenState);
+    if (kept) setGarden(kept);
+    setReady(true);
+  }, []);
+  useKeep("genetic-garden", () => (!ready ? undefined : done || garden.crosses === 0 ? null : garden));
+
+  const chosen = garden.selected.map((id) => garden.plants.find((p) => p.id === id)).filter((p): p is Plant => !!p);
+  const known = (p: Plant) => garden.assayed.includes(p.id);
+  const pair = chosen.length === 2;
+  const full = garden.plants.length >= BEDS;
+  const odds = useMemo(() => (pair && chosen.every((p) => garden.assayed.includes(p.id)) ? offspring(chosen[0], chosen[1], garden.mutationRate) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [garden.selected, garden.assayed, garden.mutationRate]);
+
+  const start = (to: string) => { reported.current = false; setGarden(fresh(to === "new" ? makeOrders() : undefined, garden.mutationRate)); };
+  const select = (id: number) => setGarden((g) => ({ ...g, selected: g.selected.includes(id) ? g.selected.filter((n) => n !== id) : [...g.selected.slice(-1), id] }));
+
+  function cross() {
+    if (!pair || full) return;
+    const child = crossPlants(chosen[0], chosen[1], garden.nextId, Math.random, garden.mutationRate);
+    const completed = [...new Set([...garden.completed, ...matchingContracts(child, orders)])];
+    const next: GardenState = { ...garden, plants: [...garden.plants, child], completed, crosses: garden.crosses + 1, nextId: garden.nextId + 1, stableRun: (garden.stableRun ?? false) && garden.mutationRate === 0 };
     setGarden(next);
-    if (completed.length === CONTRACTS.length && !reported.current) {
-      reported.current = true; recordWin("genetic-garden"); unlock("garden-catalogue");
+    if (completed.length < orders.length || reported.current) return;
+    reported.current = true;
+    recordWin("genetic-garden");
+    if (!garden.orders) {
+      unlock("garden-catalogue");
       if (next.stableRun) unlock("garden-stable");
-      postResult({ game: "genetic-garden", event: "win", mode: "advanced-catalogue", score: Math.max(0, 2000 - next.crosses * 35 + g.research * 20), moves: next.crosses, meta: { mutationRate: g.mutationRate } });
     }
+    postResult({ game: "genetic-garden", event: "win", mode, score: Math.max(0, 2000 - next.crosses * 35 + next.research * 20), moves: next.crosses, meta: { mutationRate: next.mutationRate } });
+    best.offer(next.crosses);
   }
-  function assay() {
-    setGarden((g) => {
-      const id = g.selected[0];
-      if (g.selected.length !== 1 || g.research <= 0 || g.assayed.includes(id)) return g;
-      return { ...g, assayed: [...g.assayed, id], research: g.research - 1 };
-    });
-  }
-  function compost() {
-    setGarden((g) => {
-      const removable = g.selected.filter((id) => id > 6);
-      if (removable.length === 0) return g;
-      return { ...g, plants: g.plants.filter((p) => !removable.includes(p.id)), selected: [], assayed: g.assayed.filter((id) => !removable.includes(id)) };
-    });
-  }
-  function restart() { reported.current = false; setGarden(initialGarden()); }
-  const oneSelected = garden.selected.length === 1 ? garden.plants.find((p) => p.id === garden.selected[0]) : null;
-  const selectionMessage = garden.selected.length === 0 ? "Choose two parent plants." : garden.selected.length === 1 ? "Choose one more parent plant." : "Parents selected; ready to cross.";
+
+  const assay = (id: number) => setGarden((g) => (g.research <= 0 || g.assayed.includes(id) ? g : { ...g, assayed: [...g.assayed, id], research: g.research - 1 }));
+  const pull = (id: number) => setGarden((g) => ({ ...g, plants: g.plants.filter((p) => p.id !== id), selected: g.selected.filter((n) => n !== id), assayed: g.assayed.filter((n) => n !== id) }));
+
+  const bench = chosen.length === 0 ? "Pick two plants to cross." : chosen.length === 1 ? `${chosen[0].name}, and one more.` : `${chosen[0].name} with ${chosen[1].name}.`;
 
   return (
-    <div className={styles.stack}>
-      <div className={styles.spread}>
-        <div><p className={styles.kicker}>Breeding bench · {garden.plants.length}/{BED_LIMIT} beds</p><p className={styles.stat}>{garden.completed.length} / {CONTRACTS.length} commissions</p></div>
-        <div><div className={styles.row}><button className={`${styles.button} ${styles.primary}`} disabled={garden.selected.length !== 2 || garden.plants.length >= BED_LIMIT} onClick={breed}>Cross selected</button><button className={styles.button} disabled={!oneSelected || garden.assayed.includes(oneSelected.id) || garden.research <= 0} onClick={assay}>Assay · 1 point</button><button className={styles.button} disabled={!garden.selected.some((id) => id > 6)} onClick={compost}>Compost selected</button><button className={styles.button} onClick={restart}>↻ New garden</button></div><p className={styles.selectionStatus} role="status" aria-live="polite">{selectionMessage}</p></div>
-      </div>
-      {garden.plants.length >= BED_LIMIT ? <div className={styles.banner} role="status"><h2>Every propagation bed is occupied.</h2><p className={styles.help}>Select one or two non-starter crosses to compost before breeding again.</p></div> : null}
-      {garden.completed.length === CONTRACTS.length ? <div className={styles.banner} role="status"><h2>The advanced seed catalogue is complete.</h2><p className={styles.help}>Six phenotypes bred in {garden.crosses} crosses with {garden.research} research points remaining.</p></div> : null}
-      <div className={styles.layout}>
-        <section className={styles.garden} aria-label="Genetic garden">{garden.plants.map((plant) => <PlantCard key={plant.id} plant={plant} selected={garden.selected.includes(plant.id)} assayed={garden.assayed.includes(plant.id)} onClick={() => select(plant.id)} />)}</section>
-        <aside className={styles.sidebar}>
-          <div className={styles.panel}><p className={styles.kicker}>Research</p><p className={styles.stat}>{garden.research} assay points</p><label className={styles.control}>Mutation pressure<select className={styles.select} value={garden.mutationRate} onChange={(e) => setGarden((g) => ({ ...g, mutationRate: Number(e.target.value) }))}><option value="0">Stable · 0%</option><option value="0.05">Field · 5%</option><option value="0.12">Wild · 12%</option></select></label>{oneSelected && garden.assayed.includes(oneSelected.id) ? <p className={styles.genome}><strong>{oneSelected.name}</strong><br />{genotypeLabel(oneSelected)}{oneSelected.parents ? <><br />parents #{oneSelected.parents.join(" × #")}</> : null}{oneSelected.mutations ? <><br />{oneSelected.mutations} mutation{oneSelected.mutations === 1 ? "" : "s"}</> : null}</p> : <p className={styles.help}>Phenotypes are visible; genotypes are hidden until assayed.</p>}</div>
-          <div className={`${styles.panel} ${styles.contracts}`}><p className={styles.kicker}>Commissions</p>{CONTRACTS.map((contract) => <div key={contract.id} className={`${styles.contract} ${garden.completed.includes(contract.id) ? styles.contractDone : ""}`}><strong>{garden.completed.includes(contract.id) ? "✓ " : contract.tier === 2 ? "◆ " : ""}{contract.title}</strong><div>{contract.description}</div></div>)}</div>
-          <div className={styles.panel}><p className={styles.kicker}>Crosses</p><p className={styles.stat}>{garden.crosses}</p></div>
-          <SaveSlot<GardenState> game="genetic-garden" getState={() => gardenRef.current} onLoad={(s) => { reported.current = s.completed.length === CONTRACTS.length; setGarden({ ...s, stableRun: s.stableRun ?? false }); }} validate={isGardenState} />
-        </aside>
-      </div>
-    </div>
+    <Play>
+      <Bar>
+        <Choice label="Orders" options={BOOKS} value={garden.orders ? "new" : "classic"} onChange={start} />
+        <Choice label="Mutations" show options={SLIPS} value={garden.mutationRate} onChange={(mutationRate) => setGarden((g) => ({ ...g, mutationRate }))} />
+        <Button icon="again" onClick={() => start(garden.orders ? "new" : "classic")}>Start over</Button>
+      </Bar>
+
+      <Mat wide caption={`${garden.plants.length} of ${BEDS} beds planted`} style={{ alignContent: "start" }}>
+        <ul className={styles.beds}>
+          {garden.plants.map((plant) => {
+            const look = phenotype(plant);
+            const filled = plant.generation > 0 ? orders.filter((o) => matchingContracts(plant, [o]).length) : [];
+            return (
+              <li key={plant.id} className={styles.bed} data-new={plant.generation > 0 || undefined}>
+                <button type="button" aria-pressed={garden.selected.includes(plant.id)} onClick={() => select(plant.id)}>
+                  <Flower look={look} id={plant.id} />
+                  <strong>{plant.name}</strong>
+                  <span>{look.color}, {look.petals} petals</span>
+                  <span>{look.height.toFixed(2)} tall, {look.drought ? "hardy" : "thirsty"}</span>
+                  {known(plant) && <code>{genotypeLabel(plant)}</code>}
+                </button>
+                {filled.length > 0 && <em title={filled.map((o) => o.title).join(", ")}><Icon name="check" label={`Fills ${filled.map((o) => o.title).join(" and ")}`} /></em>}
+                {plant.id > STARTERS && <button type="button" className={styles.pull} onClick={() => pull(plant.id)} aria-label={`Dig up ${plant.name}`} title="Dig it up"><Icon name="cross" /></button>}
+              </li>
+            );
+          })}
+        </ul>
+        <Dock>
+          <span>{full ? "Every bed is taken. Dig something up." : bench}</span>
+          <Button kind="primary" icon="flower" disabled={!pair || full} onClick={cross}>Cross them</Button>
+        </Dock>
+      </Mat>
+
+      <Side>
+        {done && (
+          <Panel title="Every order filled">
+            <p className={styles.says} role="status">{garden.crosses} crosses. {best.best === garden.crosses ? "That's your best." : `Your best is ${best.best}.`}</p>
+            <Button kind="primary" onClick={() => start("new")}>Take new orders</Button>
+          </Panel>
+        )}
+        <Panel title="On the bench">
+          <p className={styles.says} role="status">{bench}</p>
+          <Button kind="primary" icon="flower" disabled={!pair || full} onClick={cross}>Cross them</Button>
+          {full && <p className={styles.says}>Every bed is taken. Dig something up first.</p>}
+          {chosen.filter((p) => !known(p)).map((p) => <Button key={p.id} disabled={garden.research <= 0} onClick={() => assay(p.id)}>Assay {p.name}</Button>)}
+          <Ledger rows={[["Assays left", garden.research], ["Crosses", garden.crosses], ["Fewest", best.best ?? "–"]]} />
+        </Panel>
+        <Panel title="Orders">
+          <ul className={styles.orders}>
+            {orders.map((order) => {
+              const filled = garden.completed.includes(order.id);
+              const p = odds && !filled ? chanceOf(order, odds) : null;
+              return (
+                <li key={order.id} data-done={filled || undefined}>
+                  <strong>{order.title}</strong>
+                  <span>{wants(order)}</span>
+                  {filled ? <b><Icon name="check" label="Filled" /></b> : p !== null && <b data-likely={p > 0 || undefined}>{pct(p)}</b>}
+                </li>
+              );
+            })}
+          </ul>
+          <p className={styles.says}>{odds ? "The figures are the chance that one cross fills each order." : "Assay both plants on the bench to see the odds."}</p>
+        </Panel>
+        <Panel>
+          <SaveSlot<GardenState> game="genetic-garden" getState={() => garden} validate={isGardenState}
+            onLoad={(s) => { reported.current = s.completed.length === (s.orders ?? CONTRACTS).length; setGarden({ ...s, stableRun: s.stableRun ?? false }); }} />
+        </Panel>
+      </Side>
+    </Play>
   );
 }
-
-function PlantCard({ plant, selected, assayed, onClick }: { plant: Plant; selected: boolean; assayed: boolean; onClick: () => void }) {
-  const p = phenotype(plant);
-  // Height 0.75–2.15 maps to an 18–68px stem, and the head rides on top of it
-  // (it used to sit at a fixed spot while only the stem scaled, so a tall
-  // plant's stem ran up through its own flower).
-  const stem = Math.round(18 + ((p.height - 0.75) / 1.4) * 50);
-  return <button className={`${styles.plant} ${selected ? styles.plantSelected : ""}`} onClick={onClick} aria-pressed={selected}><span className={styles.flower} aria-hidden="true" style={{ "--stem": `${stem}px` } as CSSProperties}><span className={styles.stem} /><span className={`${styles.flowerHead} ${styles[p.color]}`}>{Array.from({ length: p.petals }, (_, index) => <span key={index} className={styles.petal} style={{ "--petal-angle": `${(360 * index) / p.petals}deg` } as CSSProperties} />)}<span className={styles.flowerCore} /></span></span><span className={styles.plantName}>{plant.name} · F{plant.generation}</span><span className={styles.traits}>{p.color} · {p.petals} petals<br />height {p.height.toFixed(2)} · {p.drought ? "drought hardy" : "needs water"}<br />{assayed ? genotypeLabel(plant) : "genotype unassayed"}</span></button>;
-}
-
-const isGardenState = (v: unknown): v is GardenState => { const s = v as GardenState; return !!s && typeof s === "object" && Array.isArray(s.plants) && Array.isArray(s.completed) && Array.isArray(s.assayed) && typeof s.nextId === "number" && typeof s.mutationRate === "number"; };

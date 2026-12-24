@@ -1,0 +1,67 @@
+/* Genetic Garden: specimens on cards, the way an herbarium keeps them. */
+
+.beds { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 0.8rem; width: 100%; margin: 0; padding: 0; list-style: none; }
+.bed { position: relative; }
+.bed > button:first-child {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  align-content: start;
+  justify-items: center;
+  padding: 0.5rem 0.5rem 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--ink) 24%, transparent);
+  background: var(--print);
+  box-shadow: var(--shadow-rest);
+  color: var(--ink);
+  cursor: pointer;
+  font: 0.8rem/1.45 var(--font-body);
+}
+.bed > button:first-child:hover { border-color: var(--accent); }
+.bed > button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent), var(--shadow-rest); }
+.bed button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.bed strong { font: italic 600 1.02rem/1.3 var(--font-display); }
+.bed span { color: var(--ink-soft); }
+.bed code { margin-top: 0.25rem; color: var(--accent-warm); font: 600 0.68rem/1.4 var(--font-mono); }
+.bed em { position: absolute; top: 0.4rem; left: 0.4rem; display: grid; width: 24px; height: 24px; place-items: center; border-radius: 50%; background: var(--accent-warm); color: var(--paper); font-style: normal; }
+.pull { position: absolute; top: 0; right: 0; display: grid; width: 40px; height: 40px; place-items: center; padding: 0; border: 0; background: none; color: var(--ink-soft); cursor: pointer; opacity: 0.7; }
+.pull:hover { color: var(--danger); opacity: 1; }
+
+/* Flower colors are data, like a chart series: a rose is rose on every paper. */
+.flower { width: 100%; max-width: 132px; height: auto; overflow: visible; }
+.flower[data-color="white"] { --petal: #fbf7ec; --petal-line: #a49a80; }
+.flower[data-color="rose"] { --petal: #dd8f97; --petal-line: #9a4a57; }
+.flower[data-color="plum"] { --petal: #85528f; --petal-line: #4c2857; }
+.soil { fill: none; stroke: color-mix(in srgb, var(--ink) 45%, transparent); stroke-width: 1.2; stroke-dasharray: 5 2 1 2; }
+.stem { fill: none; stroke: #54713c; stroke-width: 2.6; stroke-linecap: round; }
+.leaf { fill: #7c9a5a; stroke: #45602f; stroke-width: 0.9; }
+.thick { fill: #8aa79a; stroke: #4b6a62; stroke-width: 0.9; }
+.petal { fill: var(--petal); stroke: var(--petal-line); stroke-width: 0.9; stroke-linejoin: round; }
+.vein { fill: none; stroke: rgba(30, 24, 16, 0.28); stroke-width: 0.6; }
+.eye { fill: #d9a441; stroke: #7d5a1c; stroke-width: 0.9; }
+.dot { fill: #7d5a1c; }
+
+/* A new one comes up out of the ground. */
+.bed[data-new] .flower { animation: grow 700ms cubic-bezier(0.25, 0.8, 0.3, 1) backwards; transform-origin: 50% 93%; }
+@keyframes grow { from { transform: scale(0.25, 0); } 60% { transform: scale(0.8, 1.04); } }
+
+.orders { display: grid; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
+.orders li { display: grid; grid-template-columns: 1fr auto; gap: 0.05rem 0.6rem; padding: 0.5rem 0 0.5rem 0.7rem; border-left: 3px solid color-mix(in srgb, var(--ink) 22%, transparent); font-size: 0.84rem; line-height: 1.4; }
+.orders strong { font: 600 0.95rem/1.3 var(--font-display); }
+.orders span { grid-column: 1; color: var(--ink-soft); }
+.orders b { grid-area: 1 / 2 / 3; align-self: center; color: var(--ink-soft); font-weight: 400; font-variant-numeric: tabular-nums; }
+.orders b[data-likely] { color: var(--accent-warm); font-weight: 700; }
+.orders [data-done] { border-color: var(--accent-warm); }
+.orders [data-done] b { color: var(--accent-warm); }
+.says { margin: 0; color: var(--ink-soft); font-size: 0.88rem; line-height: 1.5; }
+
+@media (max-width: 520px) { .beds { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.4rem; } .bed > button:first-child { padding: 0.3rem 0.2rem 0.5rem; font-size: 0.72rem; } .bed strong { font-size: 0.88rem; } }
+@media (prefers-reduced-motion: reduce) { .bed[data-new] .flower { animation: none; } }
+
+:global(:root[data-egg="tron"]) .flower { --stem: #00b8d4; }
+:global(:root[data-egg="tron"]) .flower[data-color="white"] { --petal: #eaf9ff; --petal-line: #7df9ff; }
+:global(:root[data-egg="tron"]) .flower[data-color="rose"] { --petal: #ff3ca0; --petal-line: #ff9ccf; }
+:global(:root[data-egg="tron"]) .flower[data-color="plum"] { --petal: #8d4fd6; --petal-line: #d3a8ff; }
+:global(:root[data-egg="tron"]) .stem { stroke: #00b8d4; }
+:global(:root[data-egg="tron"]) .leaf { fill: #06303a; stroke: #00b8d4; }
+:global(:root[data-egg="tron"]) .thick { fill: #0c2440; stroke: #5aa9ff; }
+:global(:root[data-egg="tron"]) .bed > button:first-child { background: rgba(6, 18, 26, 0.7); }

@@ -89,8 +89,8 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { key: "golf-grant", game: "loss-surface-golf", icon: "target", title: "Grant Approved", desc: "Complete the course under Grant Review constraints." },
   { key: "bayes-frugal", game: "bayesian-detective", icon: "magnifier", title: "Probable Cause", desc: "Close a case with at least 50 inquiry points remaining." },
   { key: "bayes-cold", game: "bayesian-detective", icon: "snowflake", title: "Cold Case", desc: "Close a case with sealed priors and the cold-case budget." },
-  { key: "garden-catalogue", game: "genetic-garden", icon: "flower", title: "True Breeder", desc: "Complete every commission in the seed catalogue." },
-  { key: "garden-stable", game: "genetic-garden", icon: "sprout", title: "No Happy Accidents", desc: "Complete the advanced catalogue with mutation pressure disabled." },
+  { key: "garden-catalogue", game: "genetic-garden", icon: "flower", title: "True Breeder", desc: "Complete every commission in the seed catalog." },
+  { key: "garden-stable", game: "genetic-garden", icon: "sprout", title: "No Happy Accidents", desc: "Complete the seed catalog with mutations set to never." },
 
   // --- Casino & prize counter ---
   { key: "cas-first-spin", game: "casino", icon: "lever", title: "Pull the Lever", desc: "Spin the slot machine." },

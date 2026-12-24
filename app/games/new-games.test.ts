@@ -1,8 +1,8 @@
-import { createScoundrel, fleeRoom, makeDungeon, resolveCard, tonicHeal, type ScoundrelState } from "./scoundrel/engine.ts";
+import { cardKind, createScoundrel, fleeRoom, makeDungeon, resolveCard, scoundrelScore, toCome, tonicHeal, type CombatChoice, type ScoundrelDifficulty, type ScoundrelState } from "./scoundrel/engine.ts";
 import { initialCycleState, startNextRound, tickCycle, turnCycle, turnRival, type CycleState } from "./light-cycle/engine.ts";
 import { COURSES, aim, createGolf, golfScore, holeBudget, holeTolerance, nextHole, takeShot, type Course, type GolfDifficulty } from "./loss-surface-golf/engine.ts";
 import { CASES, DETECTIVE_MODES, chance, clueCost, initialBeliefs, makeCase, updateBeliefs } from "./bayesian-detective/engine.ts";
-import { CONTRACTS, crossPlants, matchingContracts, phenotype, starterPlants } from "./genetic-garden/engine.ts";
+import { CONTRACTS, chanceOf, crossPlants, fits, makeOrders, matchingContracts, offspring, phenotype, starterPlants, wants } from "./genetic-garden/engine.ts";
 
 let fail = 0;
 const ok = (condition: boolean, name: string) => { if (!condition) { fail++; console.log("FAIL:", name); } };
@@ -36,7 +36,42 @@ ok(lastCard.roomsEntered === 9 && lastCard.tonicUsedThisRoom, "scoundrel's final
 ok(resolveCard(lastCard, 114, "bare").status === "won", "scoundrel is won when the last card is cleared");
 const monster: ScoundrelState = { ...sc, weapon: 10, room: [{ id: 103, suit: 0, rank: 2, faceUp: true }], deck: [] };
 ok(resolveCard(monster, 103, "bare").weapon === 10, "scoundrel bare-handed combat preserves weapon durability");
-ok(createScoundrel(seeded(3), "damned").health === 16, "scoundrel difficulty changes starting health");
+ok(createScoundrel(seeded(3), "damned").health < createScoundrel(seeded(3), "apprentice").health, "scoundrel difficulty changes starting health");
+ok(resolveCard({ ...monster, weapon: 5 }, 103).weapon === 4, "a fight takes one off the weapon");
+{
+  const all = toCome({ ...sc, deck: makeDungeon(seeded(5)) });
+  ok(all.monsters === 26 && all.weapons === 9 && all.tonics === 9 && all.worst === 14 && all.sharpest === 10, "still to come counts the whole deck");
+  const none = toCome({ ...sc, deck: [] });
+  ok(none.monsters + none.worst + none.weapons + none.sharpest + none.tonics === 0, "and an empty one");
+}
+{
+  // Someone who only thinks one room ahead has to be able to get out, and more
+  // often on the easy setting. Nobody could, for a while.
+  const worth = (s: ScoundrelState) => (s.status === "won" ? 1e4 : s.status === "lost" ? -1e4 : 0) + s.health + s.weapon * s.weapon * 0.18;
+  const escapes = (difficulty: ScoundrelDifficulty, runs: number) => {
+    const rng = seeded(77);
+    let out = 0;
+    for (let k = 0; k < runs; k++) {
+      let s = createScoundrel(rng, difficulty);
+      while (s.status === "playing") {
+        let top: { v: number; s: ScoundrelState } | null = null;
+        const look = (t: ScoundrelState) => {
+          if (t.status !== "playing" || t.roomsEntered !== s.roomsEntered) { if (!top || worth(t) > top.v) top = { v: worth(t), s: t }; return; }
+          for (const c of t.room) for (const how of (cardKind(c) === "monster" && t.weapon ? ["weapon", "bare"] : ["weapon"]) as CombatChoice[]) look(resolveCard(t, c.id, how));
+        };
+        look(s);
+        const best = top as unknown as { v: number; s: ScoundrelState };
+        const ran = best.v < worth(s) - 24 ? fleeRoom(s) : s;
+        s = ran === s ? best.s : ran;
+      }
+      if (s.status === "won") { out++; ok(scoundrelScore(s) > 0, "an escape scores"); }
+    }
+    return out / runs;
+  };
+  const [easy, mid, hard] = [escapes("apprentice", 60), escapes("scoundrel", 60), escapes("damned", 60)];
+  console.log(`  scoundrel escapes: ${easy.toFixed(2)}, ${mid.toFixed(2)}, ${hard.toFixed(2)}`);
+  ok(easy > 0.5 && mid > 0.2 && hard > 0.02 && easy > mid && mid > hard, "the dungeon can be survived, and gets harder");
+}
 
 // Light-cycle simultaneous collision rules
 let cycle = { ...initialCycleState(), status: "running" as const };
@@ -155,6 +190,25 @@ ok(phenotype(child).drought, "garden recessive drought trait requires two allele
 ok(matchingContracts(child).includes("dry-white"), "garden detects completed phenotype contract");
 const mutant = crossPlants(starters[0], starters[3], 8, () => 0, 1);
 ok((mutant.mutations ?? 0) > 0, "garden mutation pressure alters inherited alleles");
+{
+  // The odds it prints against ten thousand real crosses, slips and all.
+  const rng = seeded(4);
+  for (const [i, j, rate] of [[2, 4, 0], [0, 4, 0.05], [1, 2, 0.12]] as const) {
+    const looks = offspring(starters[i], starters[j], rate);
+    ok(Math.abs(looks.reduce((n, l) => n + l.p, 0) - 1) < 1e-9, "the odds add up to one");
+    const hits = new Map(CONTRACTS.map((c) => [c.id, 0]));
+    for (let n = 0; n < 10000; n++) for (const id of matchingContracts(crossPlants(starters[i], starters[j], 9, rng, rate))) hits.set(id, hits.get(id)! + 1);
+    for (const c of CONTRACTS) ok(Math.abs(chanceOf(c, looks) - hits.get(c.id)! / 10000) < 0.02, `odds for ${c.id} at ${rate}: ${chanceOf(c, looks).toFixed(3)} against ${hits.get(c.id)! / 10000}`);
+  }
+  // Any order it writes can be grown, from the plants you start with.
+  const every = [0, 1, 2].flatMap((c) => [0, 1, 2, 3, 4].flatMap((h) => [0, 1, 2, 3, 4].flatMap((n) => [true, false].map((drought) => ({ color: (["white", "rose", "plum"] as const)[c], height: 0.75 + h * 0.35, petals: 5 + n, drought })))));
+  for (let k = 0; k < 200; k++) {
+    const orders = makeOrders(rng);
+    ok(orders.length === 6 && new Set(orders.map(wants)).size === 6 && new Set(orders.map((o) => o.title)).size === 6, "six different orders");
+    ok(orders.every((o) => every.some((look) => fits(o, look))), "each of them possible");
+  }
+  ok(wants(CONTRACTS[4]) === "A tall, plum flower, drought hardy." && wants(CONTRACTS[1]) === "A tall flower.", "orders read like sentences");
+}
 ok(CONTRACTS.length === 6 && matchingContracts(starters[4]).includes("plum-seven"), "advanced garden commissions extend the starter genetics");
 
 console.log(fail === 0 ? "\nALL NEW GAME ENGINE TESTS PASSED" : `\n${fail} failed`);

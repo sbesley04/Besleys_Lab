@@ -1,158 +1,240 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import styles from "../_components/newGame.module.css";
-import SaveSlot from "../_components/SaveSlot";
-import { postResult, recordPlayed, recordWin, unlock } from "@/lib/arcade";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { summonZote } from "@/app/_components/eggs/ZoteHeckler";
 import Icon from "@/app/_components/Icon";
 import type { IconName } from "@/app/_components/icons";
+import { postResult, recordPlayed, recordWin, unlock } from "@/lib/arcade";
 import { useDeck, useFelt } from "@/lib/useGear";
-import PlayingCard, { deckVars } from "../_components/PlayingCard";
+import { forThePage } from "@/lib/useHeldKeys";
+import { readKept, useKeep } from "@/lib/useKept";
+import { useRecord } from "@/lib/useRecord";
+import CopyLine from "../_components/CopyLine";
+import GearPicker from "../_components/GearPicker";
+import { Bar, Button, Choice, Ledger, Mat, Meter, Panel, Play, Side } from "../_components/Play";
+import PlayingCard, { CardBack, deckVars } from "../_components/PlayingCard";
+import SaveSlot from "../_components/SaveSlot";
 import { RANK_GLYPHS, SUIT_GLYPHS, type Card } from "../solitaire/engine";
-import {
-  DIFFICULTIES, cardKind, cardPower, createScoundrel, fleeRoom, resolveCard, scoundrelScore, tonicHeal,
-  type CombatChoice, type ScoundrelDifficulty, type ScoundrelState,
-} from "./engine";
+import { dailySeed, seededRng, todayString } from "../sudoku/engine";
+import { DIFFICULTIES, cardKind, cardPower, createScoundrel, fleeRoom, monsterStrength, resolveCard, scoundrelScore, toCome, tonicHeal, type CombatChoice, type ScoundrelDifficulty, type ScoundrelState } from "./engine";
+import styles from "./scoundrel.module.css";
+
+// A dungeon in a deck of cards. The rules are in engine.ts. This lays out the
+// room, says what each choice will cost before you make it, and what it cost.
 
 const SUIT_NAMES = ["spades", "hearts", "diamonds", "clubs"];
-const KIND_ICON: Record<ReturnType<typeof cardKind>, IconName> = { monster: "skull", weapon: "swords", tonic: "flask" };
+const ICONS: Record<ReturnType<typeof cardKind>, IconName> = { monster: "skull", weapon: "swords", tonic: "flask" };
+const RULES = (Object.keys(DIFFICULTIES) as ScoundrelDifficulty[]).map((value) => ({
+  value, label: DIFFICULTIES[value].label,
+  title: `You start with ${DIFFICULTIES[value].maxHealth} health`,
+}));
+const DUNGEONS = [{ value: "new", label: "New dungeon" }, { value: "today", label: "Today's", title: "The same cards for everyone today" }];
 
-function fixedRng() {
-  let s = 0x5c0d;
-  return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32);
+interface Run {
+  state: ScoundrelState;
+  /** Which card lies where. They keep their places as the others go. */
+  slots: (number | null)[];
+  /** What happened at each empty place. */
+  left: (string | null)[];
+  /** The date, on the daily one. */
+  day?: string;
 }
 
-const shortName = (card: Card) => `${RANK_GLYPHS[card.rank]}${SUIT_GLYPHS[card.suit]}`;
-
-/** One line of feedback for the move just made — the dungeon otherwise gives
- *  no sign of what a click actually cost. */
-function describe(before: ScoundrelState, after: ScoundrelState, card: Card, choice: CombatChoice): string {
-  const kind = cardKind(card);
-  if (kind === "weapon") return `Equipped the ${shortName(card)} — durability ${after.weapon}.`;
-  if (kind === "tonic") {
-    const healed = after.health - before.health;
-    return healed > 0
-      ? `Drank the ${shortName(card)}: +${healed} health.`
-      : `Discarded the ${shortName(card)} — ${before.tonicUsedThisRoom ? "this room’s tonic is already spent" : "health was already full"}.`;
-  }
-  const lost = before.health - after.health;
-  const how = choice === "weapon" ? "with your weapon" : "bare-handed";
-  const worn = choice === "weapon" && before.weapon > 0 ? ` Weapon ${before.weapon} → ${after.weapon}.` : "";
-  return `Fought the ${shortName(card)} ${how}: ${lost > 0 ? `−${lost} health` : "no damage"}.${worn}`;
+function begin(difficulty: ScoundrelDifficulty, day?: string, rng: () => number = day ? seededRng(dailySeed(`scoundrel ${day}`)) : Math.random): Run {
+  const state = createScoundrel(rng, difficulty);
+  return { state, slots: state.room.map((c) => c.id), left: [null, null, null, null], day };
 }
 
-export default function Scoundrel() {
-  const [state, setState] = useState<ScoundrelState>(() => createScoundrel(fixedRng()));
-  const [difficulty, setDifficulty] = useState<ScoundrelDifficulty>("scoundrel");
-  const [log, setLog] = useState<string | null>(null);
-  const stateRef = useRef(state);
-  const reported = useRef(false);
-  stateRef.current = state;
-  const rules = DIFFICULTIES[state.difficulty];
-  const deck = useDeck();
-  const felt = useFelt();
-
-  useEffect(() => { recordPlayed("scoundrel"); setState(createScoundrel()); }, []);
-  useEffect(() => {
-    if (state.status === "playing" || reported.current) return;
-    reported.current = true;
-    if (state.status === "won") {
-      recordWin("scoundrel", state.difficulty); unlock("scd-escape");
-      if (state.difficulty === "damned") unlock("scd-damned");
-      postResult({ game: "scoundrel", event: "win", mode: state.difficulty, score: scoundrelScore(state), moves: state.cleared, meta: { damage: state.damageTaken, rooms: state.roomsEntered } });
-    } else if (state.roomsEntered <= 3) {
-      summonZote("general"); // dying in the first few rooms is exactly his business
-    }
-  }, [state]);
-
-  function restart(nextDifficulty = difficulty) {
-    reported.current = false; setDifficulty(nextDifficulty); setLog(null); setState(createScoundrel(Math.random, nextDifficulty));
-  }
-
-  function resolve(card: Card, choice: CombatChoice) {
-    const next = resolveCard(state, card.id, choice);
-    if (next === state) return;
-    setLog(describe(state, next, card, choice));
-    setState(next);
-  }
-
-  function flee() {
-    const next = fleeRoom(state);
-    if (next === state) return;
-    setLog("You slipped out — those four cards wait at the bottom of the dungeon.");
-    setState(next);
-  }
-
-  const remaining = state.deck.length + state.room.length;
-
-  return (
-    <div className={styles.stack}>
-      <div className={styles.spread}>
-        <div className={styles.row}>
-          <label className={styles.control}>Difficulty<select className={styles.select} value={difficulty} onChange={(e) => restart(e.target.value as ScoundrelDifficulty)}>{(Object.keys(DIFFICULTIES) as ScoundrelDifficulty[]).map((key) => <option value={key} key={key}>{DIFFICULTIES[key].label}</option>)}</select></label>
-          <button className={styles.button} onClick={() => restart()}><Icon name="again" /> New dungeon</button>
-        </div>
-      </div>
-      {state.status !== "playing" ? (
-        <div className={styles.banner} role={state.status === "lost" ? "alert" : "status"}>
-          <h2>{state.status === "won" ? "You escaped the dungeon." : "The dungeon claimed another scoundrel."}</h2>
-          <p className={styles.help}>Score {scoundrelScore(state)} · {state.monstersDefeated} monsters · {state.damageTaken} damage · {state.status === "won" ? `${state.roomsEntered} rooms` : `fell in room ${state.roomsEntered} with ${remaining} cards left`}.</p>
-          <button className={`${styles.button} ${styles.primary}`} style={{ marginTop: "0.6rem" }} onClick={() => restart()}>Descend again</button>
-        </div>
-      ) : null}
-      <div className={styles.layout}>
-        <section className={styles.dungeon} data-felt={felt || undefined} style={deckVars(deck)} aria-label={`Dungeon room ${state.roomsEntered}`}>
-          <div className={styles.room}>
-            {state.room.map((card) => <DungeonCard key={card.id} card={card} weapon={state.weapon} heal={tonicHeal(state, card)} tonicSpent={state.tonicUsedThisRoom} inactive={state.status !== "playing"} monsterBonus={rules.monsterBonus} onResolve={(choice) => resolve(card, choice)} />)}
-          </div>
-          <p className={styles.dungeonLog} role="status" aria-live="polite">{log ?? "A new room. Face the cards in any order — when one is left, the next room deals in around it."}</p>
-        </section>
-        <aside className={styles.sidebar}>
-          <div className={styles.panel}><p className={styles.kicker}>Health · {rules.label}</p><p className={styles.stat}>{Math.max(0, state.health)} / {rules.maxHealth}</p><div className={styles.meter} role="progressbar" aria-label="Health" aria-valuemin={0} aria-valuemax={rules.maxHealth} aria-valuenow={Math.max(0, state.health)}><span style={{ width: `${Math.max(0, state.health / rules.maxHealth) * 100}%` }} /></div></div>
-          <div className={styles.panel}><p className={styles.kicker}>Weapon durability</p><p className={styles.stat}>{state.weapon || "Bare hands"}</p><p className={styles.help}>Armed fights reduce durability by one-third of the monster’s strength.</p></div>
-          <div className={styles.panel}><p className={styles.kicker}>Depth</p><p className={styles.stat}>Room {state.roomsEntered}</p><p className={styles.help}>{remaining} cards remain · tonic {state.tonicUsedThisRoom ? "spent" : "ready"}</p></div>
-          <button className={styles.button} disabled={state.fledLastRoom || state.room.length < 4 || state.status !== "playing"} onClick={flee}>Run from this room</button>
-          <p className={styles.help}>{state.fledLastRoom ? "You must clear a card before fleeing again." : state.room.length < 4 ? "You can only flee a room you haven’t touched yet." : "Fleeing sends all four cards to the bottom of the dungeon."}</p>
-          <SaveSlot<ScoundrelState> game="scoundrel" getState={() => stateRef.current} onLoad={(s) => { reported.current = s.status !== "playing"; setDifficulty(s.difficulty); setLog(null); setState(s); }} validate={isScoundrelState} />
-        </aside>
-      </div>
-    </div>
-  );
+/** Keep the cards that are still there where they were, and deal into the gaps. */
+function lay(run: Run, state: ScoundrelState, note?: { slot: number; text: string }): Run {
+  const dealt = state.roomsEntered !== run.state.roomsEntered || state.fledLastRoom !== run.state.fledLastRoom;
+  const here = new Set(state.room.map((c) => c.id));
+  const slots = run.slots.map((id) => (id !== null && here.has(id) ? id : null));
+  const fresh = state.room.map((c) => c.id).filter((id) => !slots.includes(id));
+  const left = dealt ? [null, null, null, null] : run.left.slice();
+  if (note && !dealt) left[note.slot] = note.text;
+  for (let i = 0; i < 4 && fresh.length; i++) if (slots[i] === null) slots[i] = fresh.shift()!;
+  return { ...run, state, slots, left };
 }
 
-function DungeonCard({ card, weapon, heal, tonicSpent, inactive, monsterBonus, onResolve }: { card: Card; weapon: number; heal: number; tonicSpent: boolean; inactive: boolean; monsterBonus: number; onResolve: (choice: CombatChoice) => void }) {
-  const kind = cardKind(card);
-  const power = cardPower(card);
-  const strength = kind === "monster" ? power + monsterBonus : power;
-  const cardName = `${RANK_GLYPHS[card.rank]} of ${SUIT_NAMES[card.suit]}`;
-  // The card is the art; what it means in the dungeon goes on a tag under it.
-  const face = <PlayingCard suit={card.suit} rank={card.rank} />;
-  const tag = <p className={styles.cardTag} aria-hidden><Icon name={KIND_ICON[kind]} /><strong>{strength}</strong><span>{kind}</span></p>;
-  if (kind !== "monster") {
-    const discard = kind === "tonic" && heal === 0;
-    const note = kind === "weapon" ? "Equip weapon" : discard ? (tonicSpent ? "Discard · tonic spent" : "Discard · health full") : `Restore ${heal} health`;
-    return (
-      <div className={styles.cardSlot}>
-        <button className={`${styles.playingCard} ${discard ? styles.cardSpent : ""}`} disabled={inactive} onClick={() => onResolve("weapon")} aria-label={`${cardName}, ${kind} ${power}. ${note}.`}>{face}</button>
-        {tag}
-        <small className={styles.cardNote}>{note}</small>
-      </div>
-    );
-  }
-  return (
-    <div className={styles.cardSlot}>
-      <div className={styles.playingCard} role="img" aria-label={`${cardName}, monster strength ${strength}`}>{face}</div>
-      {tag}
-      <div className={styles.cardActions}>
-        <button className={styles.smallButton} onClick={() => onResolve("weapon")} disabled={inactive || weapon <= 0} aria-label={`Fight ${cardName} with weapon; take ${Math.max(0, strength - weapon)} damage`}>Weapon · {Math.max(0, strength - weapon)} dmg</button>
-        <button className={styles.smallButton} onClick={() => onResolve("bare")} disabled={inactive} aria-label={`Fight ${cardName} bare-handed; take ${strength} damage`}>Bare · {strength} dmg</button>
-      </div>
-    </div>
-  );
+function outcome(before: ScoundrelState, after: ScoundrelState, card: Card): string {
+  const change = after.health - before.health;
+  if (cardKind(card) === "weapon") return `Armed: ${after.weapon}`;
+  if (cardKind(card) === "tonic") return change > 0 ? `${change} healed` : "Poured away";
+  return change < 0 ? `${-change} lost` : "Not a scratch";
 }
 
-function isScoundrelState(v: unknown): v is ScoundrelState {
+const isScoundrelState = (v: unknown): v is ScoundrelState => {
   const s = v as ScoundrelState;
   return !!s && typeof s === "object" && Array.isArray(s.deck) && Array.isArray(s.room) && typeof s.health === "number" && s.difficulty in DIFFICULTIES && typeof s.tonicUsedThisRoom === "boolean";
+};
+const isRun = (v: unknown): v is Run => {
+  const r = v as Run;
+  return !!r && isScoundrelState(r.state) && Array.isArray(r.slots) && Array.isArray(r.left) && r.state.room.every((c) => r.slots.includes(c.id));
+};
+
+export default function Scoundrel() {
+  const deck = useDeck();
+  const felt = useFelt();
+  const [run, setRun] = useState<Run>(() => begin("scoundrel", undefined, seededRng(0x5c0d)));
+  const [ready, setReady] = useState(false);
+  const [record, setRecord] = useState(false);
+  const { state, day } = run;
+  const rules = DIFFICULTIES[state.difficulty];
+  const over = state.status !== "playing";
+  const best = useRecord("scoundrel", state.difficulty, "high");
+  const reported = useRef<ScoundrelState | null>(null);
+  const left = useMemo(() => toCome(state), [state]);
+  const remaining = state.deck.length + state.room.length;
+  const canRun = !over && !state.fledLastRoom && state.room.length === 4;
+
+  const start = (difficulty = state.difficulty, today = !!day) => { setRecord(false); setRun(begin(difficulty, today ? todayString() : undefined)); };
+
+  useEffect(() => {
+    recordPlayed("scoundrel");
+    setRun(readKept("scoundrel", isRun) ?? begin("scoundrel"));
+    setReady(true);
+  }, []);
+  useKeep("scoundrel", () => (!ready ? undefined : over || state.cleared + state.roomsEntered < 2 ? null : run));
+
+  useEffect(() => {
+    if (state.status === "playing" || reported.current === state) return;
+    reported.current = state;
+    if (state.status === "lost") {
+      if (state.roomsEntered <= 3) summonZote("general"); // dying this early is exactly his business
+      return;
+    }
+    recordWin("scoundrel", state.difficulty);
+    unlock("scd-escape");
+    if (state.difficulty === "damned") unlock("scd-damned");
+    postResult({ game: "scoundrel", event: "win", mode: state.difficulty, score: scoundrelScore(state), moves: state.cleared, meta: { damage: state.damageTaken, rooms: state.roomsEntered, daily: !!day } });
+    setRecord(best.offer(scoundrelScore(state)));
+  }, [state, day, best]);
+
+  function face(card: Card, choice: CombatChoice) {
+    const next = resolveCard(state, card.id, choice);
+    if (next !== state) setRun(lay(run, next, { slot: run.slots.indexOf(card.id), text: outcome(state, next, card) }));
+  }
+  const flee = () => { if (canRun) setRun(lay({ ...run, slots: [null, null, null, null] }, fleeRoom(state))); };
+
+  const keys = useRef<(e: KeyboardEvent) => void>(() => {});
+  useEffect(() => {
+    keys.current = (e) => {
+      if (forThePage(e) || over) return;
+      const n = Number(e.code.replace("Digit", "")) - 1;
+      const card = state.room.find((c) => c.id === run.slots[n]);
+      if (card) { e.preventDefault(); face(card, e.shiftKey || state.weapon === 0 ? "bare" : "weapon"); }
+      else if (e.key.toLowerCase() === "r") flee();
+    };
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => keys.current(e);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const points = scoundrelScore(state);
+
+  return (
+    <Play>
+      <Bar>
+        <Choice label="Dungeon" options={DUNGEONS} value={day ? "today" : "new"} onChange={(v) => start(state.difficulty, v === "today")} />
+        <Choice label="Difficulty" options={RULES} value={state.difficulty} onChange={(d) => start(d)} />
+        <Button icon="again" onClick={() => start()}>Start over</Button>
+      </Bar>
+
+      <Mat wide felt={felt}>
+        <div className={styles.depth} role="img" aria-label={`${44 - remaining} of 44 cards behind you`}>
+          {Array.from({ length: 44 }, (_, i) => <i key={i} data-done={i < 44 - remaining || undefined} />)}
+        </div>
+        <div className={styles.vitals}>
+          <span>Health <b>{Math.max(0, state.health)}</b></span><span>Weapon <b>{state.weapon || "none"}</b></span>
+          <Button onClick={flee} disabled={!canRun}>Run</Button>
+        </div>
+        <div className={styles.table}>
+          <ol className={styles.room} style={deckVars(deck)} aria-label={`Room ${state.roomsEntered}`}>
+            {run.slots.map((id, i) => {
+              const card = state.room.find((c) => c.id === id);
+              return (
+                <li key={i} className={styles.slot}>
+                  {card ? <Fight key={card.id} card={card} state={state} place={i} onFace={(choice) => face(card, choice)} />
+                    : <div className={styles.gone}><span>{run.left[i]}</span></div>}
+                </li>
+              );
+            })}
+          </ol>
+          {over && (
+            <div className={styles.end} role="status">
+              <h2>{state.status === "won" ? "You got out" : `You died in room ${state.roomsEntered}`}</h2>
+              <p>{state.status === "won" ? `${points} points, with ${state.health} health to spare.${record ? " Your best yet." : ""}` : `${state.monstersDefeated} monsters down, ${remaining} cards to go.`}</p>
+              {day && <CopyLine line={`Scoundrel, ${new Date(`${day}T12:00:00`).toLocaleDateString("en-US", { month: "long", day: "numeric" })}: ${state.status === "won" ? `out with ${state.health} health, ${points} points` : `died in room ${state.roomsEntered}, ${remaining} cards short`}.`} />}
+              <Button kind="primary" onClick={() => start(state.difficulty, false)}>Go down again</Button>
+            </div>
+          )}
+        </div>
+      </Mat>
+
+      <Side>
+        <div className={styles.beside}><Panel>
+          <Ledger rows={[["Health", `${Math.max(0, state.health)} of ${rules.maxHealth}`]]} />
+          <Meter label="Health" value={state.health / rules.maxHealth} tone={state.health <= rules.maxHealth * 0.3 ? "danger" : undefined} />
+          <Ledger rows={[["Weapon", state.weapon || "None"]]} />
+          <Meter label="Weapon" value={state.weapon / 10} />
+          <Button onClick={flee} disabled={!canRun}>Run</Button>
+          {!over && !canRun && <p className={styles.says}>{state.fledLastRoom ? "You ran from the last one. You have to face this." : "You've started. You can't run now."}</p>}
+        </Panel></div>
+        <Panel title="Still to come">
+          <Ledger rows={[
+            ["Monsters", left.monsters ? `${left.monsters}, up to ${left.worst}` : "None"],
+            ["Weapons", left.weapons ? `${left.weapons}, up to ${left.sharpest}` : "None"],
+            ["Tonics", left.tonics || "None"],
+          ]} />
+        </Panel>
+        <Panel>
+          <Ledger rows={[["Room", state.roomsEntered], ["Best escape", best.best ?? "–"]]} />
+        </Panel>
+        <GearPicker slot="deck" />
+        <Panel>
+          <SaveSlot<ScoundrelState> game="scoundrel" getState={() => state} validate={isScoundrelState}
+            onLoad={(s) => { if (s.status !== "playing") reported.current = s; setRun({ state: s, slots: [0, 1, 2, 3].map((i) => s.room[i]?.id ?? null), left: [null, null, null, null] }); }} />
+        </Panel>
+      </Side>
+    </Play>
+  );
+}
+
+function Fight({ card, state, place, onFace }: { card: Card; state: ScoundrelState; place: number; onFace: (choice: CombatChoice) => void }) {
+  const kind = cardKind(card);
+  const name = `${RANK_GLYPHS[card.rank]} of ${SUIT_NAMES[card.suit]}`;
+  const over = state.status !== "playing";
+  const strength = kind === "monster" ? monsterStrength(state, card) : cardPower(card);
+  const armed = Math.max(0, strength - state.weapon);
+  const heal = tonicHeal(state, card);
+  const cost = (n: number) => (n === 0 ? "no damage" : n >= state.health ? "you die" : `lose ${n}`);
+
+  return (
+    <>
+      <div className={styles.card} style={{ animationDelay: `${place * 60}ms` }} role="img" aria-label={`${name}, a ${kind}, strength ${strength}`}>
+        <div className={styles.front}><PlayingCard suit={card.suit} rank={card.rank} /></div>
+        <div className={styles.behind}><CardBack /></div>
+      </div>
+      <p className={styles.tag} aria-hidden><Icon name={ICONS[kind]} /><strong>{strength}</strong> {SUIT_GLYPHS[card.suit]} {kind}</p>
+      <div className={styles.acts}>
+        {kind === "monster" ? (
+          <>
+            <Button disabled={over || state.weapon === 0} onClick={() => onFace("weapon")} data-fatal={(state.weapon > 0 && armed >= state.health) || undefined} aria-label={`Fight the ${name} with your weapon: ${cost(armed)}`}>
+              <span>Weapon</span> <small>{state.weapon ? cost(armed) : "none"}</small>
+            </Button>
+            <Button disabled={over} onClick={() => onFace("bare")} data-fatal={strength >= state.health || undefined} aria-label={`Fight the ${name} bare-handed: ${cost(strength)}`}>
+              <span>Bare hands</span> <small>{cost(strength)}</small>
+            </Button>
+          </>
+        ) : kind === "weapon" ? (
+          <Button disabled={over} onClick={() => onFace("weapon")} aria-label={`Take the ${name} as your weapon`}><span>Take it</span> <small>{state.weapon ? `${state.weapon} to ${strength}` : `strength ${strength}`}</small></Button>
+        ) : (
+          <Button disabled={over} onClick={() => onFace("weapon")} aria-label={`Use the ${name}: ${heal ? `heal ${heal}` : "no effect"}`}><span>{heal ? "Drink" : "Pour away"}</span> <small>{heal ? `heal ${heal}` : state.tonicUsedThisRoom ? "one a room" : "you're well"}</small></Button>
+        )}
+      </div>
+    </>
+  );
 }
