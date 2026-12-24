@@ -63,9 +63,11 @@ app/
   page.tsx         home: hero, selected work, writing, the machine's line, pictures
   terminal/        the one nav tab for blog, lab, games, and library
   lab/             ML demos, one folder each, listed in registry.ts
+    _components/   Plot, PointPlot, Field, Terrain, Transport, Exercises
   games/           the arcade, one folder per game, listed in registry.ts
     _room/         the game room at /games
-    _components/   GameFrame, PlayingCard, NextUnlock, SaveSlot, WalletBar
+    _components/   Play (the table every game and demo sits on), GameFrame,
+                   PlayingCard, SaveSlot, GearPicker, CopyLine, WalletBar
     casino/ prizes/ collection/   slot machine, prize counter, everything unlocked
   blog/ backroom/  the two blogs (the second is drawn only on the Grid)
   library/         the bookshelf
@@ -98,15 +100,33 @@ things, build the registry instead.
 
 **Tokens, not colors.** Every color, font, and shadow is a CSS variable from
 `app/globals.css`; that's what lets nine themes and the Grid work without touching
-components. Exceptions: data-series colors in `app/lab/_components/plot.ts`, and
-artwork.
+components. Data has six of its own, `--data-blue` through `--data-teal`, which
+are lighter on dark paper. Artwork is the only exception.
+
+**One table.** Every game and demo is laid out with the pieces in
+`app/games/_components/Play.tsx`, so somebody who knows one knows where things are
+in the next: a bar of options across the top, the board on a mat, and a column of
+numbers beside it. Look there before writing CSS.
+
+| Piece | For |
+|---|---|
+| `Bar`, `Choice`, `Button`, `Slider` | options and controls |
+| `Mat`, `Plate`, `Veil` | the board, its frame, and what covers it between games |
+| `Side`, `Panel`, `Ledger`, `Meter` | the column beside it |
+| `Dock` | on a phone the column is below the board, so what you need while looking at the board rides along the bottom. Its first child is a line of text |
+| `Pad`, `TouchKeys` | thumbs. `useSwipe` reads swipes on the board |
+
+**Shared hooks**, all in `lib/`: `useSheet` draws on a canvas in the theme's inks
+and redraws when the theme changes; `useRecord` keeps a personal best; `useResults`
+reads past games; `useKept` picks up an unfinished game; `useHeldKeys` repeats a
+held key; `useStopwatch` is the clock.
 
 ### Adding a game
 
 1. Add it to `app/games/registry.ts` and make `app/games/<slug>/` with
    `engine.ts`, `engine.test.ts`, `<Name>.tsx`, `<name>.module.css`, and `page.tsx`
-   wrapped in `GameFrame`. Its drawer in the room and its terminal entry appear by
-   themselves.
+   wrapped in `GameFrame`, with `gamePage(slug)` for its metadata. Its drawer in the
+   room and its terminal entry appear by themselves.
 2. Call `recordPlayed(slug)` on mount, `recordWin(slug, mode)` on a win, and
    `postResult(...)` when it ends. Use `<SaveSlot>` if there's a state worth keeping.
 3. Say what a win pays in `WIN_PAY` (`lib/wallet.ts`) and which group it counts
@@ -114,8 +134,25 @@ artwork.
 4. Write its hint in `lib/hints.ts`. Tests fail without one.
 5. Add achievements to `lib/achievements.ts` and the slug to `LAB_RAT_SLUGS`.
 
-A lab demo is the same shape with `LabFrame`, `useDemoVisit(slug)`, and
-`LAB_DEMO_SLUGS`.
+**A puzzle of the day** is the same for everyone: seed the engine with
+`seededRng(dailySeed(...))` from `app/games/sudoku/engine.ts`, and offer the result
+with `<CopyLine>`, which prints exactly what it copies. Sudoku, Minesweeper,
+Scoundrel, Detective, and Hunger Games have one.
+
+### Adding a lab demo
+
+The same shape as a game, with `LabFrame`, `useDemoVisit(slug)`, `LAB_DEMO_SLUGS`,
+and tests in `app/lab/_engines.test.ts`. Then:
+
+- Draw with `Plot` (axes that fit the space), `PointPlot` (points you can add, drag,
+  and throw away, by mouse, thumb, or keyboard), and `Field` (color behind them).
+  `Transport` is run, step, and reset, with Space and S.
+- Give it three `<Exercises>`. Each is something to do, ticks itself off when it's
+  true, and only then says what you just saw. They're the lesson, so there's no
+  other explaining on the page.
+- **Measure before you claim.** Everything an exercise or a caption says has to be
+  something the engine really does, over many seeds, with a test that says so. The
+  old schedules demo said a constant rate orbits forever. Without noise it doesn't.
 
 ### Adding a deck, board, or prize
 
@@ -184,7 +221,10 @@ featured project. It trains in the browser on every published main-blog post.
   has read it. It must never see drafts or the back room.
 - `lib/prose.ts` strips code, tables, links, and headings first, so it learns
   sentences and not markup.
+- It drops reference lists and citations as well.
 - It never quotes more than eight words in a row from one post.
+- Changing a word keeps everything before it and writes the rest again, through
+  `writePost({ opening })`.
 - With too few posts it also reads a page of practice notes, and says so.
 
 ## The terminal and the two blogs
@@ -245,14 +285,14 @@ Don't remove these by accident.
 ## Learned the hard way
 
 - **Random content needs a fixed seed on the server** and a real one after mount,
-  or hydration breaks.
+  or hydration breaks. So does a long decimal in an inline style: round it.
 - **Never set state inside a state updater.** Strict mode runs updaters twice, and
   it once double-counted epochs. Keep values that move together in one object.
 - **Freeze the clock when a game ends,** or the win banner reads 0:00.
-- **Clip SVG overlays.** `.plotSvg` lets axis labels overflow, so everything else
-  drawn on it needs a clip path.
-- **More than about 1,000 marks go on a canvas.** One demo shipped 1 MB of
-  `<rect>`s.
+- **More than about 1,000 marks go on a canvas**, through `useSheet`. One demo
+  shipped 1 MB of `<rect>`s.
+- **Never call a parent's `setState` while a child renders.** Work the value out
+  where it's needed, or do it in an effect.
 - **Overriding a positioned layer?** Check which `inset` the base rule set. An
   over-constrained box silently ignores `bottom`.
 - **Ambient motion** is transform and opacity only, pauses under `html.bl-idle`,
@@ -281,8 +321,8 @@ Prefer a link between two things that exist over a sixth thing.
 2. **Give the machine a sibling.** A tiny attention model, trained in the browser on
    the same posts, writing beside the Markov chain. Same corpus, same page layout,
    and the difference between them is the lesson.
-3. **A reason to come back tomorrow.** One shared puzzle a day (the same deal, board,
-   or grid for everyone, seeded by the date) and a line you can copy to a friend. No
+3. **A reason to come back tomorrow.** Five games have a puzzle of the day now. Put
+   today's in one place, on the room's table, so there's somewhere to look first. No
    streak guilt and no notifications.
 4. **Let the room keep going.** Seasons outside the window, new decks as good sources
    turn up, a shelf for things found on the Grid. Each has to come from something

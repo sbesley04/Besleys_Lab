@@ -333,3 +333,9 @@
   border-radius: 999px;
   color: var(--ink-soft);
 }
+
+/* The Grid's wordmark is wider than the paper one. */
+@media (max-width: 430px) {
+  :global(:root[data-egg="tron"]) .navToggle { gap: 0.3rem; padding-inline: 0.45rem; }
+  :global(:root[data-egg="tron"]) .toggleSection { padding-left: 0.3rem; }
+}

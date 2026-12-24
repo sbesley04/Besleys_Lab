@@ -216,8 +216,9 @@
   .bar > :last-child:not(:only-child) { margin-left: 0; }
 }
 @media (max-width: 520px) {
-  /* The board gets the whole width of the phone. */
-  .mat { margin-inline: -0.85rem; padding-inline: 0.5rem; border-inline: 0; border-radius: 0; }
+  /* The board gets the whole width of the phone. Cards can fly in from the side
+     without the page growing to fit them. */
+  .mat { margin-inline: -0.85rem; padding-inline: 0.5rem; border-inline: 0; border-radius: 0; overflow-x: clip; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -158,3 +158,8 @@
 :global(:root[data-egg="tron"]) .L { --block: #ff7a1a; }
 :global(:root[data-egg="tron"]) .small { border-color: rgba(125, 249, 255, 0.28); background: rgba(6, 18, 26, 0.55); }
 :global(:root[data-egg="tron"]) .clear b { background: #03060a; }
+/* The Grid's letters are wide, and this strip has to fit a phone. */
+@media (max-width: 520px) {
+  :global(:root[data-egg="tron"]) .hold > span,
+  :global(:root[data-egg="tron"]) .next > span { font-size: 0.6rem; font-style: normal; }
+}

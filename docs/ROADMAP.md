@@ -18,6 +18,18 @@ the direction it's heading; this is the list to work from.
 
 The design is in `docs/superpowers/specs/2026-12-24-antique-overhaul-design.md`.
 
+### Then every game and demo was rebuilt
+
+- They share one table, so controls are in the same place everywhere and phones get
+  a bar with what matters while you're looking at the board.
+- New ways to play: hold and a 40-line sprint in Tetris, gardens in Snake, undo and
+  5×5 in 2048, boards that never need a guess in Minesweeper, winnable deals in
+  Solitaire, a back four in Golf, a new case every time in Detective, a friend on
+  the same keyboard in Light-Cycle, and a tribute to back in Hunger Games.
+- Five games have a puzzle of the day, with a line to copy.
+- Every demo has three exercises that tick themselves off, and only then say what
+  you saw.
+
 ## Next
 
 1. **Publish a few posts.** The Markov machine gets better with each one. Until it
