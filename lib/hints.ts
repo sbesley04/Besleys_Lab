@@ -18,7 +18,7 @@ export interface HintDef {
 
 export const HINTS: Record<string, HintDef> = {
   "games/hunger-games": {
-    aim: "Build a cast, start the simulation, and watch until one tribute is left. A tribute with your username counts as you.",
+    aim: "Build a cast, start the simulation, and watch until one tribute is left. Sign in, and a tribute with your name counts as you.",
     notes: [
       ["Killer instinct", "picks fights"],
       ["Survival", "finds caches and dodges hazards"],

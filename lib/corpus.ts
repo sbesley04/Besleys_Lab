@@ -24,29 +24,41 @@ const readPosts = unstable_cache(async (): Promise<Source[]> => {
     orderBy: { publishedAt: "desc" },
     take: 200,
   });
+  const read: Source[] = [];
   let room = MAX_CHARS;
-  return posts
-    .map((p) => ({ slug: p.slug, title: p.title, text: cleanMarkdown(p.body) }))
-    .filter((p) => p.text && (room -= p.text.length) > 0);
+  for (const { slug, title, body } of posts) {
+    const text = cleanMarkdown(body).slice(0, room);
+    if (!text) continue;
+    read.push({ slug, title, text });
+    room -= text.length;
+  }
+  return read;
 }, ["markov-corpus"], { tags: [TAG], revalidate: 300 });
+
+function padded(posts: Source[]): Source[] {
+  const words = posts.reduce((n, p) => n + p.text.split(" ").length, 0);
+  return words < MIN_WORDS ? [...posts, FALLBACK] : posts;
+}
 
 export async function getCorpus(): Promise<Source[]> {
   // A failed read isn't cached, so the next visit tries again.
-  const posts = await readPosts().catch(() => []);
-  const words = posts.reduce((n, p) => n + p.text.split(" ").length, 0);
-  return words < MIN_WORDS ? [...posts, FALLBACK] : posts;
+  return padded(await readPosts().catch(() => []));
 }
 
 export interface MachineLines {
   lines: string[];
   /** Real posts read. */
   posts: number;
+  /** There wasn't enough in them, so it read the practice notes too. */
+  practice: boolean;
 }
 
 /** A few things the machine came up with, for the home page. Written afresh
- *  whenever a post changes, and every hour regardless. */
+ *  whenever a post changes, and every hour regardless. Throws if the posts
+ *  can't be read, so that a bad minute isn't kept for an hour. */
 export const getMachineLines = unstable_cache(async (): Promise<MachineLines> => {
-  const sources = await getCorpus();
+  const posts = await readPosts();
+  const sources = padded(posts);
   const model = train(sources, 2);
   const lines = new Set<string>();
   for (let tries = 0; tries < 200 && lines.size < 8; tries++) {
@@ -54,7 +66,7 @@ export const getMachineLines = unstable_cache(async (): Promise<MachineLines> =>
     const length = words.filter((w) => !isPunctuation(w.text)).length;
     if (length >= 8 && length <= 22) lines.add(join(words));
   }
-  return { lines: [...lines], posts: sources.filter((s) => s.slug !== null).length };
+  return { lines: [...lines], posts: posts.length, practice: sources.length > posts.length };
 }, ["markov-lines"], { tags: [TAG], revalidate: 3600 });
 
 export function forgetCorpus() {

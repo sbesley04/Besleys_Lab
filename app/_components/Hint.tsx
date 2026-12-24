@@ -33,6 +33,7 @@ export default function Hint({ children }: { children: React.ReactNode }) {
   const panel = useId();
   const [open, setOpen] = useState(true);
   const decided = useRef("");
+  const ask = useRef<HTMLButtonElement>(null);
 
   useLayoutEffect(() => {
     if (!hint || decided.current === id) return;
@@ -49,7 +50,7 @@ export default function Hint({ children }: { children: React.ReactNode }) {
     <>
       <div className={styles.row}>
         {children}
-        <button type="button" className={styles.ask} aria-expanded={open} aria-controls={panel} onClick={() => setOpen(!open)}>
+        <button ref={ask} type="button" className={styles.ask} aria-expanded={open} aria-controls={panel} onClick={() => setOpen(!open)}>
           <span aria-hidden>?</span>
           <span className={styles.srOnly}>How this works</span>
         </button>
@@ -62,7 +63,7 @@ export default function Hint({ children }: { children: React.ReactNode }) {
             {hint.keys && <dl className={`${styles.rows} ${styles.keys}`}>{hint.keys.map(row)}</dl>}
             {hint.notes && <dl className={styles.rows}>{hint.notes.map(row)}</dl>}
             {hint.tip && <p className={styles.tip}>{hint.tip}</p>}
-            <button type="button" className={styles.close} onClick={() => setOpen(false)}>Got it</button>
+            <button type="button" className={styles.close} onClick={() => { setOpen(false); ask.current?.focus({ preventScroll: true }); }}>Got it</button>
           </div>
         </div>
       </div>

@@ -7,7 +7,7 @@ import {
 } from "../app/games/casino/slots.ts";
 import {
   newWallet, normalizeWallet, accrue, applyAction, parseClientAction, dayKey, msToNextToken,
-  winPay, payFor, equippedIn, needsBackfill, mergeWins, neonText, canShear,
+  winPay, payFor, equippedIn, needsBackfill, mergeWins, neonText, canShear, canClaimDaily,
   STARTING_BALANCE, RATE_PER_HOUR, CAP_HOURS, DAILY_BONUS, ACHIEVEMENT_BONUS, REPEAT_SHARE, HOPPER_REPEAT_SHARE,
   MAX_PAID_REPEATS, DUPLICATE_REFUND, FLEECE_PAY, DEFAULT_NEON, MAX_NEON_CHARS, type Wallet, type WalletAction,
 } from "./wallet.ts";
@@ -205,7 +205,8 @@ ok(winPay("tetris") > RATE_PER_HOUR * 4, "one win beats hours of waiting");
     stats: { earned: 900, wagered: 50, won: 20, spent: 139, spins: 5, biggestWin: 20 },
   };
   const n = normalizeWallet(old, T0 + 1);
-  ok(n.balance === 731 && n.dailyOn === "2026-09-22" && n.accruedAt === T0, "an old wallet keeps its money and its clock");
+  ok(n.balance === 731 + 400 && n.dailyOn === "2026-09-22" && n.accruedAt === T0, "an old wallet keeps its money and its clock, and gets the coin hopper's price back");
+  ok(normalizeWallet(n, T0 + 1).balance === n.balance && n.owned["coin-hopper"] === 1, "once, and keeps the hopper");
   ok(n.owned["lava-lamp"] === 1 && n.owned["capsule:d20"] === 2 && n.stats.spins === 5, "and everything it owned");
   ok(payFor(n, "tetris", undefined, TODAY) < winPay("tetris"), "games already won today still count as repeats");
   ok(n.wins.tetris === 1 && n.wins.sudoku === 1, "and as wins");
@@ -224,6 +225,22 @@ ok(winPay("tetris") > RATE_PER_HOUR * 4, "one win beats hours of waiting");
 {
   const r = applyAction(w, { type: "achievements", count: 3 }, TODAY, rng);
   ok(r.ok && r.wallet.balance === STARTING_BALANCE + 3 * ACHIEVEMENT_BONUS, "achievements pay per unlock");
+}
+
+// Days: the browser says what time zone it's in, so it can't be trusted to go back.
+{
+  let cur: Wallet = { ...w, balance: 0 };
+  let paid = 0;
+  for (let i = 0; i < 60; i++) {
+    const day = i % 2 ? "2026-09-22" : "2026-09-24";
+    for (const action of [{ type: "daily" }, { type: "win", game: "tetris" }] as const) {
+      const res = applyAction(cur, action, day, rng);
+      if (res.ok) { paid += res.wallet.balance - cur.balance; cur = res.wallet; }
+    }
+  }
+  ok(paid < DAILY_BONUS + winPay("tetris") * 5, "switching time zones doesn't make new days");
+  ok(cur.winDay === "2026-09-24" && canClaimDaily(cur, "2026-09-25"), "and tomorrow still comes");
+  ok(canClaimDaily({ ...w, dailyOn: "2031-01-01" }, "2026-09-23"), "a clock that was years ahead doesn't lock anyone out");
 }
 
 // Spins: balance is conserved exactly (balance' = balance - bet + payout).

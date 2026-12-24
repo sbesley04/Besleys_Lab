@@ -134,7 +134,7 @@ export default function LossSurfaceGolf() {
           </div>
           <div className={`${styles.panel} ${styles.scorecard}`}><p className={styles.kicker}>Scorecard</p>{HOLES.map((h, i) => <div className={styles.scoreRow} key={h.key}><span>{i + 1}. {h.name}</span><span>par {h.par}</span><strong>{game.strokes[i] ?? (i === game.hole ? game.currentStrokes : "—")}</strong></div>)}</div>
           <p className={styles.help}>{surface.note}</p>
-          <SaveSlot<GolfState> game="loss-surface-golf" getState={() => gameRef.current} onLoad={(s) => { reported.current = false; setDifficulty(s.difficulty); setGame(s); }} validate={isGolfState} />
+          <SaveSlot<GolfState> game="loss-surface-golf" getState={() => gameRef.current} onLoad={(s) => { reported.current = s.status === "complete"; setDifficulty(s.difficulty); setGame(s); }} validate={isGolfState} />
         </aside>
       </div>
     </div>

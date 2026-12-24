@@ -43,6 +43,10 @@ const tz = () => -new Date().getTimezoneOffset();
  *  doesn't start blank. */
 let latest: { signedIn: boolean; wallet: Wallet } | null = null;
 
+/** What useGear() reads when there's no storage to keep it in. */
+let gearHere: string | null = null;
+export const gearInMemory = () => gearHere;
+
 function broadcast(wallet: Wallet) {
   if (latest) latest = { ...latest, wallet };
   const gear: Gear = {
@@ -51,10 +55,11 @@ function broadcast(wallet: Wallet) {
     tetris: equippedIn(wallet, "tetris"),
     felt: owns(wallet, "rug"),
   };
+  gearHere = JSON.stringify(gear);
   try {
-    localStorage.setItem(LS_GEAR, JSON.stringify(gear));
+    localStorage.setItem(LS_GEAR, gearHere);
   } catch {
-    /* storage blocked: gear just arrives with the wallet instead */
+    /* storage blocked: it lasts as long as the page */
   }
   window.dispatchEvent(new CustomEvent(WALLET_EVENT, { detail: { wallet } }));
 }

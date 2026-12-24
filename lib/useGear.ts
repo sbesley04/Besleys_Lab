@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 import { DEFAULT_DECK, GRID_DECK, deckById, type Deck } from "@/lib/decks";
 import { DEFAULT_BOARD, boardById, type Board, type BoardGame } from "@/lib/boards";
 import { useOnGrid } from "@/lib/grid";
-import { LS_GEAR, WALLET_EVENT, type Gear } from "@/lib/walletClient";
+import { LS_GEAR, WALLET_EVENT, gearInMemory, type Gear } from "@/lib/walletClient";
 
 // The deck, boards, and tablecloth in use, for the games. Every wallet update
 // copies them to localStorage, and this reads the copy, so a game is dressed
@@ -19,8 +19,9 @@ function read(): Gear {
   try {
     next = localStorage.getItem(LS_GEAR);
   } catch {
-    /* storage blocked: the plain set */
+    /* storage blocked */
   }
+  next ??= gearInMemory();
   if (next !== raw) {
     raw = next;
     try {

@@ -121,12 +121,17 @@ function pick(options: Map<string, number>, rng: () => number): string {
   return last;
 }
 
-/** How many of the last words stand in a row in something it read. */
+/** How many of the last words stand in a row in something it read. Follows a
+ *  quotation back through the sentence before, but doesn't count the STARTs. */
 function copied(model: Model, words: string[]): number {
   let longest = 0;
   for (const at of model.where.get(low(words[words.length - 1])) ?? []) {
     let n = 1;
-    while (n < words.length && low(model.read[at - n]) === low(words[words.length - 1 - n])) n++;
+    for (let i = 1; i < words.length && i <= at; i++) {
+      const word = words[words.length - 1 - i];
+      if (low(model.read[at - i]) !== low(word)) break;
+      if (word !== START) n++;
+    }
     longest = Math.max(longest, n);
   }
   return longest;
@@ -136,13 +141,23 @@ const LONG = 34;
 const TOO_LONG = 55;
 
 /** One sentence. `copyLimit` is the most words it may take in a row from one
- *  place. Rather than go over, it forgets a word of context and tries again. */
-export function writeSentence(model: Model, rng: () => number, copyLimit: number): Word[] {
+ *  place. Rather than go over, it forgets a word of context and picks again; if
+ *  there's still only one thing to say, it scraps the sentence and starts over.
+ *  `before` is what it has just written, with a START ahead of each sentence. */
+export function writeSentence(model: Model, rng: () => number, copyLimit: number, before: string[] = []): Word[] {
+  for (let tries = 0; tries < 60; tries++) {
+    const sentence = attempt(model, rng, copyLimit, before, false);
+    if (sentence) return sentence;
+  }
+  return attempt(model, rng, copyLimit, before, true)!;
+}
+
+/** Null if it could only go on by copying, unless `settle`: then it stops there. */
+function attempt(model: Model, rng: () => number, copyLimit: number, before: string[], settle: boolean): Word[] | null {
   const out: Word[] = [];
   const words: string[] = [];
   while (model.next.size > 0) {
     let chosen: Word | null = null;
-    let fallback: Word | null = null;
     for (let k = Math.min(model.memory, words.length + 1); k >= 1 && !chosen; k--) {
       const context = [START, ...words].slice(-k).map(low).join(" ");
       const options = new Map(model.next.get(context));
@@ -153,14 +168,11 @@ export function writeSentence(model: Model, rng: () => number, copyLimit: number
       }
       while (options.size > 0) {
         const text = pick(options, rng);
-        fallback ??= { text, context };
-        if (TERMINAL.test(text) || copied(model, [...words, text]) <= copyLimit) { chosen = { text, context }; break; }
+        if (TERMINAL.test(text) || copied(model, [...before, START, ...words, text]) <= copyLimit) { chosen = { text, context }; break; }
         options.delete(text);
       }
     }
-    // Only one thing it could possibly say. Say it.
-    chosen ??= fallback;
-    if (!chosen) break;
+    if (!chosen) return settle ? [...out, { text: ".", context: "" }] : null;
     out.push(chosen);
     words.push(chosen.text);
     if (TERMINAL.test(chosen.text)) break;
@@ -195,12 +207,14 @@ function writeTitle(model: Model, body: Word[][], rng: () => number): string {
 export function writePost(model: Model, { length, copyLimit = 8 }: { length: number; copyLimit?: number }, rng: () => number = Math.random): Post {
   const paragraphs: Word[][] = [];
   let written = 0;
+  let before: string[] = [];
   while (written < length) {
     const paragraph: Word[] = [];
     for (let left = 2 + Math.floor(rng() * 3); left > 0 && written < length; left--) {
-      const sentence = writeSentence(model, rng, copyLimit);
+      const sentence = writeSentence(model, rng, copyLimit, before);
       if (sentence.length === 0) return { title: "Untitled", paragraphs };
       paragraph.push(...sentence);
+      before = [...before, START, ...sentence.map((w) => w.text)].slice(-40);
       written += sentence.length;
     }
     paragraphs.push(paragraph);

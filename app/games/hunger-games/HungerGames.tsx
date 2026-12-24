@@ -70,6 +70,9 @@ export default function HungerGames({
   const [turn, setTurn] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
+  /** A run your namesake wins, kept quiet until the last turn is on screen. */
+  const yourWin = useRef<SimResult | null>(null);
+  const seedsWon = useRef(new Set<number>());
 
   const flash = useCallback((kind: Message["kind"], text: string) => {
     setMessage({ kind, text });
@@ -133,6 +136,16 @@ export default function HungerGames({
       }
     })();
   }, [initialRosterId, authStatus, flash]);
+
+  useEffect(() => {
+    if (!result || yourWin.current !== result || turn < result.snapshots.length - 1) return;
+    yourWin.current = null;
+    unlock("hg-sole-survivor");
+    // The same seed always ends the same way, so replaying it isn't another win.
+    if (seedsWon.current.has(result.seed)) return;
+    seedsWon.current.add(result.seed);
+    recordWin("hunger-games");
+  }, [result, turn]);
 
   // --- playback loop ---
   useEffect(() => {
@@ -314,8 +327,7 @@ export default function HungerGames({
         return first.length >= 3 && first === winnerFirst;
       });
       if (named) {
-        unlock("hg-sole-survivor");
-        recordWin("hunger-games");
+        yourWin.current = sim;
       }
     }
 

@@ -43,6 +43,7 @@ export function currentTheme(): ThemeName | null {
 }
 
 export function applyTheme(theme: ThemeName | null) {
+  keptThemes(); // first, while the old one is still there to be remembered
   const html = document.documentElement;
   if (theme) html.dataset.theme = theme;
   else delete html.dataset.theme;

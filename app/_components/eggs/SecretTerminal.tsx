@@ -212,6 +212,7 @@ export default function SecretTerminal() {
 
     const { wallet } = await walletAct(null, { quiet: true });
     const kept = keptThemes();
+    if (!wallet && !kept.has(name)) return print([{ text: "the wallet isn't answering, so I can't tell what's yours. try again in a minute.", cls: "dim" }]);
     const progress = wallet ?? { wins: {}, flags: {} };
     const has = (id: string) => kept.has(id) || isUnlocked("theme", id, progress);
     const line = (id: ThemeName) => {

@@ -93,6 +93,7 @@ export default function Tetris() {
       if (target?.closest("input, select, textarea, [contenteditable='true']")) return;
       const status = stateRef.current.status;
       if (e.key === "Enter" && (status === "idle" || status === "over")) {
+        if (target?.closest("button, a")) return; // it's pressing that, not Start
         dispatch({ type: "START" });
         return;
       }

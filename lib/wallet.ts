@@ -135,6 +135,8 @@ export function newWallet(now: number, achievementsAlreadyUnlocked = 0): Wallet 
   };
 }
 
+const RETIRED_UPGRADES = ["piggy-bank", "coin-hopper"];
+
 const int = (v: unknown, fallback = 0) =>
   typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.floor(v)) : fallback;
 
@@ -160,7 +162,8 @@ export function neonText(raw: unknown): string {
  * Parse anything (a DB JSON column, localStorage) into a well-formed wallet.
  * Wallets from before wins were counted come through whole: their `winGames`
  * list becomes one win each today, and needsBackfill() says they still want
- * their history looked up.
+ * their history looked up. The two upgrades that used to raise what waiting pays
+ * do something else now, so an old wallet gets their price back and keeps them.
  */
 export function normalizeWallet(raw: unknown, now: number): Wallet {
   if (!raw || typeof raw !== "object") return newWallet(now);
@@ -178,8 +181,11 @@ export function normalizeWallet(raw: unknown, now: number): Wallet {
     if (typeof id === "string" && findUnlock(slot, id)) equipped[slot] = id;
   }
   const s: Partial<WalletStats> = r.stats ?? {};
+  const refund = needsBackfill(raw)
+    ? RETIRED_UPGRADES.reduce((sum, id) => sum + (owned[id] ? PRIZES_BY_ID.get(id)!.price : 0), 0)
+    : 0;
   return {
-    balance: Math.min(MAX_BALANCE, int(r.balance, STARTING_BALANCE)),
+    balance: Math.min(MAX_BALANCE, int(r.balance, STARTING_BALANCE) + refund),
     accruedAt: typeof r.accruedAt === "number" && Number.isFinite(r.accruedAt) ? r.accruedAt : now,
     dailyOn: typeof r.dailyOn === "string" ? r.dailyOn : null,
     winDay: typeof r.winDay === "string" ? r.winDay : null,
@@ -193,7 +199,7 @@ export function normalizeWallet(raw: unknown, now: number): Wallet {
     shornOn: typeof r.shornOn === "string" ? r.shornOn : null,
     stats: {
       earned: int(s.earned), wagered: int(s.wagered), won: int(s.won),
-      spent: int(s.spent), spins: int(s.spins), biggestWin: int(s.biggestWin),
+      spent: Math.max(0, int(s.spent) - refund), spins: int(s.spins), biggestWin: int(s.biggestWin),
     },
   };
 }
@@ -225,7 +231,7 @@ export function mergeWins(w: Wallet, wins: Record<string, number>): Wallet {
 
 /** The whole-number pay for the next win in `game` today. */
 export function payFor(w: Wallet, game: string, mode: string | undefined, today: string): number {
-  const already = w.winDay === today ? (w.winsToday[game] ?? 0) : 0;
+  const already = isNewDay(w.winDay, today) ? 0 : (w.winsToday[game] ?? 0);
   if (already > MAX_PAID_REPEATS) return 0;
   const share = already === 0 ? 1 : owns(w, "coin-hopper") ? HOPPER_REPEAT_SHARE : REPEAT_SHARE;
   return Math.floor(winPay(game, mode) * share * (owns(w, "piggy-bank") ? 1 + PIGGY_BONUS : 1));
@@ -234,6 +240,16 @@ export function payFor(w: Wallet, game: string, mode: string | undefined, today:
 /** YYYY-MM-DD in the given UTC offset (minutes east, like -getTimezoneOffset()). */
 export function dayKey(now: number, offsetMinutes = 0): string {
   return new Date(now + offsetMinutes * 60_000).toISOString().slice(0, 10);
+}
+
+/**
+ * Is `today` a new day to a wallet that last did something on `last`? Later
+ * days only: the time zone comes from the browser, and going back and forth
+ * would make every trip a new day. Zones can be two dates apart at most, so a
+ * `last` further ahead than that came from a clock that has since been fixed.
+ */
+export function isNewDay(last: string | null, today: string): boolean {
+  return !last || today > last || Date.parse(last) - Date.parse(today) > 48 * HOUR;
 }
 
 function credit(w: Wallet, amount: number): Wallet {
@@ -271,8 +287,8 @@ export function msToNextToken(w: Wallet, now: number): number {
   return Math.ceil(per - into);
 }
 
-export const canClaimDaily = (w: Wallet, today: string) => w.dailyOn !== today;
-export const canShear = (w: Wallet, today: string) => owns(w, "golden-fleece") && w.shornOn !== today;
+export const canClaimDaily = (w: Wallet, today: string) => isNewDay(w.dailyOn, today);
+export const canShear = (w: Wallet, today: string) => owns(w, "golden-fleece") && isNewDay(w.shornOn, today);
 
 // --- actions -------------------------------------------------------------------
 
@@ -318,13 +334,14 @@ export function applyAction(w: Wallet, action: WalletAction, today: string, rng:
 
     case "win": {
       const { game } = action;
-      const todays = w.winDay === today ? w.winsToday : {};
+      const fresh = isNewDay(w.winDay, today);
+      const todays = fresh ? {} : w.winsToday;
       const flags = action.grid && (CARD_GAMES as readonly string[]).includes(game)
         ? { ...w.flags, [GRID_CARD_WIN]: true as const }
         : w.flags;
       const next = credit(
         {
-          ...w, flags, winDay: today,
+          ...w, flags, winDay: fresh ? today : w.winDay,
           winsToday: { ...todays, [game]: (todays[game] ?? 0) + 1 },
           wins: { ...w.wins, [game]: (w.wins[game] ?? 0) + 1 },
         },

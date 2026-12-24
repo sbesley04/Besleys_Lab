@@ -97,7 +97,7 @@ export function unlock(...keys: string[]) {
  *  account on the next sign-in.
  *  Runs at most once per browser session — re-uploading the whole set on every
  *  navigation is pure noise, and unlock() already writes through as it goes. */
-export function syncLocalToServer() {
+export async function syncLocalToServer() {
   try {
     if (sessionStorage.getItem("bl:synced") === "1") return;
     sessionStorage.setItem("bl:synced", "1");
@@ -106,7 +106,9 @@ export function syncLocalToServer() {
   }
   const progress = localProgress();
   if (Object.keys(progress.wins).length > 0 || progress.flags.length > 0) {
-    void walletAct({ type: "carry", ...progress });
+    // Finish this first. Whichever request arrives first opens the wallet, and
+    // two at once could each pay for the same achievements.
+    await walletAct({ type: "carry", ...progress });
   }
   const local = [...readSet(LS_UNLOCKED)];
   for (let i = 0; i < local.length; i += 20) {
@@ -167,10 +169,24 @@ export function recordWin(slug: string, mode?: string) {
     if (owns(res.wallet, "disco-ball")) window.dispatchEvent(new Event(CELEBRATE_EVENT));
     if (Object.keys(res.wallet.wins).length >= 4) unlock("meta-renaissance");
   });
-  const wins = readSet(LS_WINS);
-  wins.add(slug);
-  writeSet(LS_WINS, wins);
-  if (wins.size >= 4) unlock("meta-renaissance");
+  // Guests only: an account keeps its own count, and this list goes to whoever
+  // signs in here next.
+  whenAuthKnown((signedIn) => {
+    if (signedIn) return;
+    const wins = readSet(LS_WINS);
+    wins.add(slug);
+    writeSet(LS_WINS, wins);
+    if (wins.size >= 4) unlock("meta-renaissance");
+  });
+}
+
+/** Has this browser seen `id` before? For puzzles whose answer never changes,
+ *  so solving one again doesn't count as another win. */
+export function firstTime(list: string, id: string): boolean {
+  const seen = readSet(list);
+  if (seen.has(id)) return false;
+  writeSet(list, seen.add(id));
+  return true;
 }
 
 /** Call when a scored game ends. The cabinets show the best one. */

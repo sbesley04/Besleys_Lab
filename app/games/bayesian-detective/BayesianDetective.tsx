@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { postResult, recordPlayed, recordWin, unlock } from "@/lib/arcade";
+import { firstTime, postResult, recordPlayed, recordWin, unlock } from "@/lib/arcade";
 import styles from "../_components/newGame.module.css";
 import { CASES, DETECTIVE_MODES, clueCost, initialBeliefs, updateBeliefs, type DetectiveDifficulty } from "./engine";
 
@@ -29,7 +29,9 @@ export default function BayesianDetective() {
     const correct = suspect === current.culprit;
     setOutcome({ correct, suspect });
     if (correct) {
-      recordWin("bayesian-detective", difficulty); if (budget >= 50) unlock("bayes-frugal");
+      // The culprit never changes, so a reopened case only counts once.
+      if (firstTime("bl:cases-closed", `${difficulty}-${current.id}`)) recordWin("bayesian-detective", difficulty);
+      if (budget >= 50) unlock("bayes-frugal");
       if (difficulty === "cold") unlock("bayes-cold");
       postResult({ game: "bayesian-detective", event: "win", mode: `${difficulty}-${current.id}`, score: budget, moves: used.length, meta: { confidence: beliefs[suspect] } });
     }

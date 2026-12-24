@@ -16,6 +16,7 @@ export default function GridBorder() {
   const cameFrom = useRef<string | null>(null);
 
   useEffect(() => {
+    crossingTo(); // forgets the crossing once we've arrived
     function move(to: string) {
       setCrossing(to);
       router.replace(to);

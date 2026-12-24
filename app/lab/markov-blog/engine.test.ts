@@ -76,7 +76,7 @@ for (let seed = 0; seed < 80; seed++) {
 }
 ok(recited === 0, `memory 4 breaks off before it recites (${recited})`);
 const one = train([{ slug: "a", title: "A", text: "There is exactly one thing that this blog has ever managed to say out loud." }], 3);
-ok(join(writeSentence(one, seededRng(1), 4)).endsWith("out loud."), "with one thing to say, it says it and stops");
+same(join(writeSentence(one, seededRng(1), 4)), "There is exactly one.", "with one thing to say, it stops at the limit");
 
 // ---------- whole posts ----------
 for (let seed = 0; seed < 40; seed++) {
@@ -94,6 +94,26 @@ same(writePost(two, { length: 60 }, seededRng(7)), writePost(two, { length: 60 }
 same(writePost(train([], 2), { length: 60 }, seededRng(1)).paragraphs, [], "nothing to read, nothing written");
 const standIn = writePost(train([FALLBACK], 2), { length: 60 }, seededRng(3));
 ok(standIn.paragraphs.length > 0 && standIn.title.startsWith("On "), `the stand-in is enough to write from (${standIn.title})`);
+// The page says it never takes more than eight words in a row from one place.
+// Hardest with little to read, and across the end of a sentence.
+const plain = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}'’]+/gu) ?? [];
+function longestQuote(written: string[], read: string[]): number {
+  let best = 0;
+  for (let i = 0; i < written.length; i++) for (let j = 0; j < read.length; j++) {
+    let n = 0;
+    while (i + n < written.length && written[i + n] === read[j + n]) n++;
+    best = Math.max(best, n);
+  }
+  return best;
+}
+for (const read of [[FALLBACK], [posts[0], FALLBACK], posts]) for (const memory of [1, 2, 3, 4]) {
+  const model = train(read, memory);
+  const quotes = Array.from({ length: 25 }, (_, seed) => {
+    const words = plain(writePost(model, { length: 100 }, seededRng(seed)).paragraphs.map((p) => join(p)).join(" "));
+    return Math.max(...read.map((s) => longestQuote(words, plain(s.text))));
+  });
+  ok(Math.max(...quotes) <= 8, `memory ${memory}, ${read.length} to read: at most eight words in a row (${Math.max(...quotes)})`);
+}
 ok(stats(train(posts, 1)).certain < stats(train(posts, 4)).certain, "more memory, fewer choices");
 ok(join([{ text: "Well", context: "" }, { text: ",", context: "" }, { text: "yes", context: "" }, { text: ".", context: "" }]) === "Well, yes.", "punctuation sits against its word");
 

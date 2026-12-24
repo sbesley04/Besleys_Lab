@@ -413,6 +413,8 @@ export default function Sudoku() {
           };
         }}
         onLoad={(p) => {
+          const done = isSolved(p.entries, p.game.solution);
+          if (done) solvedRef.current = p.game; // it was counted when it was solved
           setGame(p.game);
           setEntries(p.entries);
           setNotes(p.notes);
@@ -421,7 +423,7 @@ export default function Sudoku() {
           setNotesUsed(p.notesUsed);
           setWrongCells(new Set(p.entries.map((v, i) => (v !== 0 && !p.game.puzzle[i] && v !== p.game.solution[i] ? i : -1)).filter((i) => i >= 0)));
           setBaseElapsed(p.elapsed);
-          setFinalElapsed(null);
+          setFinalElapsed(done ? p.elapsed : null);
           setStartedAt(Date.now());
           setSelected(null);
           setPencil(false);
