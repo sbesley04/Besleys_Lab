@@ -1,0 +1,53 @@
+/* One printed card, cut from a 13 × 4 deck sheet. See lib/decks.ts. */
+
+.face,
+.back {
+  position: absolute;
+  inset: 0;
+  display: block;
+  border-radius: inherit;
+  overflow: hidden;
+  background-color: var(--deck-paper);
+  background-repeat: no-repeat;
+  pointer-events: none;
+}
+.face {
+  container-type: inline-size;
+  background-image: var(--deck-sheet);
+  background-size: 1300% 400%;
+}
+.back {
+  background-image: var(--deck-back);
+  background-size: 100% 100%;
+}
+.joker {
+  background-image: url("/decks/joker.webp");
+  background-size: 100% 100%;
+}
+
+.index {
+  position: absolute;
+  inset: 0 0 auto;
+  display: none;
+  height: 34cqi;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 7cqi;
+  background: var(--deck-paper);
+  color: var(--deck-black);
+  font: 700 34cqi / 1 Georgia, "Times New Roman", serif;
+  letter-spacing: -0.04em;
+}
+.index > :nth-child(2) { font-size: 0.86em; }
+.red { color: var(--deck-red); }
+.joker .index { background: transparent; }
+
+@container (max-width: 58px) {
+  .index { display: flex; }
+  .joker .index { justify-content: center; font-size: 24cqi; }
+}
+
+/* The Grid's joker is the same drawing with the lights out. */
+:global(:root[data-egg="tron"]) .joker {
+  filter: invert(1) hue-rotate(160deg) saturate(1.5);
+}

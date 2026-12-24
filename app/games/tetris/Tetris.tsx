@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useEffect, useReducer, useRef, useState, type CSSProperties } from "react";
 import styles from "./tetris.module.css";
 import SaveSlot from "../_components/SaveSlot";
-import { unlock, recordPlayed, recordWin } from "@/lib/arcade";
+import { unlock, recordPlayed, recordScore, recordWin } from "@/lib/arcade";
+import { useBoard } from "@/lib/useGear";
 import { summonZote } from "@/app/_components/eggs/ZoteHeckler";
 import {
   reducer,
@@ -32,6 +33,7 @@ const PIECE_CLASS: Record<TetrominoKey, string> = {
 };
 
 export default function Tetris() {
+  const board = useBoard("tetris");
   const [state, dispatch] = useReducer(reducer, undefined, createInitialState);
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -56,12 +58,13 @@ export default function Tetris() {
     prevLines.current = state.lines;
 
     if (state.level >= 10) unlock("tet-marathon");
-    // Once per crossing, not on every gravity tick after it.
-    if (state.lines >= 10 && prevLines10.current < 10) recordWin("tetris");
+    // Once per crossing: a save loaded past ten arrives paused and doesn't pay.
+    if (state.lines >= 10 && prevLines10.current < 10 && state.status === "running") recordWin("tetris");
     prevLines10.current = state.lines;
 
-    if (state.status === "over" && prevStatus.current !== "over" && state.level === 1 && state.score < 300) {
-      summonZote("general");
+    if (state.status === "over" && prevStatus.current !== "over") {
+      recordScore("tetris", state.score);
+      if (state.level === 1 && state.score < 300) summonZote("general");
     }
     prevStatus.current = state.status;
   }, [state]);
@@ -137,10 +140,6 @@ export default function Tetris() {
   const view = renderBoard(state);
   const ghost = state.status === "running" ? ghostPiece(state) : null;
   const ghostCells = new Set(ghost ? cellsFor(ghost).map(([r, c]) => r * 10 + c) : []);
-  // The field illustration advances every two levels. It is deliberately
-  // independent from the active theme so a long run still feels like it moves
-  // through distinct places instead of merely changing palette.
-  const fieldStage = Math.min(3, Math.floor((Math.max(1, state.level) - 1) / 2));
 
   return (
     <div className={styles.layout}>
@@ -149,7 +148,8 @@ export default function Tetris() {
           className={styles.board}
           role="img"
           aria-label={`Tetris board. Score ${state.score}, ${state.lines} lines, level ${state.level}, ${state.status}.`}
-          data-field-stage={fieldStage}
+          data-art={board.src ? board.id : undefined}
+          style={board.src ? ({ "--board-art": `url("${board.src}")` } as CSSProperties) : undefined}
         >
           {view.flatMap((row, r) =>
             row.map((cell, c) => (

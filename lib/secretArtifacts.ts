@@ -1,14 +1,14 @@
-// The terminal's hidden rewards share a small set of illustrated field
-// artifacts. Keeping paths and labels here means a reward has the same visual
-// language in the terminal and the achievement toast.
+// The terminal's hidden rewards each come with an old engraving. Keeping the
+// paths here means a reward looks the same in the terminal and in the toast.
+// Where each one came from is in lib/artCredits.ts.
 
 export const SECRET_ARTIFACTS = {
-  shear: { src: "/artifacts/secret-shear.png", label: "Shearing field note" },
-  grub: { src: "/artifacts/secret-grub.png", label: "Glowing grub field note" },
-  chemist: { src: "/artifacts/secret-chemist.png", label: "Reaction field note" },
-  overfit: { src: "/artifacts/secret-overfit.png", label: "Overfit chart field note" },
-  lake: { src: "/artifacts/secret-lake.png", label: "Moonlit lake field note" },
-  jeb: { src: "/artifacts/secret-jeb.png", label: "Rainbow tag field note" },
+  shear: { src: "/engravings/secret-shear.webp", label: "Shearing field note" },
+  grub: { src: "/engravings/secret-grub.webp", label: "Glowing grub field note" },
+  chemist: { src: "/engravings/secret-chemist.webp", label: "Reaction field note" },
+  overfit: { src: "/engravings/secret-overfit.webp", label: "Overfit chart field note" },
+  lake: { src: "/engravings/secret-lake.webp", label: "Moonlit lake field note" },
+  jeb: { src: "/engravings/secret-jeb.webp", label: "Rainbow tag field note" },
 } as const;
 
 export type SecretArtifactKey = keyof typeof SECRET_ARTIFACTS;

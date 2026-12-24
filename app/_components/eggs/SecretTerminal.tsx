@@ -5,21 +5,11 @@ import Image from "next/image";
 import { useSession } from "next-auth/react";
 import { unlock, localUnlocked } from "@/lib/arcade";
 import { ACHIEVEMENTS } from "@/lib/achievements";
+import { THEMES, THEME_NAMES, applyTheme, isThemeName, keptThemes, type ThemeName } from "@/lib/themes";
+import { findUnlock, howTo, isUnlocked, progressOf } from "@/lib/unlocks";
+import { walletAct } from "@/lib/walletClient";
 import { SECRET_ARTIFACTS, type SecretArtifactKey } from "@/lib/secretArtifacts";
 import styles from "../../games/arcade.module.css";
-
-const THEME_NAMES = ["blueprint", "copper", "forest", "plum", "frost", "sunset", "slate", "rose", "noir"] as const;
-type ThemeName = (typeof THEME_NAMES)[number];
-const THEME_DIALOGUE: Partial<Record<ThemeName, string>> = {
-  blueprint: "Blueprints unfurled. Mind the wet ink.",
-  copper: "Workshop lights on. The tools are where you left them.",
-  forest: "Field notebook open. Keep an eye on the margins.",
-  plum: "Observatory log open. The sky is clear enough for notes.",
-};
-
-function isThemeName(value: string): value is ThemeName {
-  return (THEME_NAMES as readonly string[]).includes(value);
-}
 
 interface TermLine {
   text: string;
@@ -120,8 +110,7 @@ export default function SecretTerminal() {
           { text: "help        this" },
           { text: "motd        message of the day" },
           { text: "stats       your lab record" },
-          { text: "theme <name> blueprint · copper · forest · plum · frost · sunset · slate · rose · noir" },
-          { text: "theme paper  return to the default paper theme" },
+          { text: "theme       the site's other paints, and how to earn them" },
           { text: "clear       wipe the screen" },
           { text: "exit        close the terminal" },
           { text: "many not listed.", cls: "dim" },
@@ -129,9 +118,9 @@ export default function SecretTerminal() {
         break;
       case "motd": {
         const motds = [
-          "maybe try blueprint?",
+          "solve any one puzzle and i'll show you the blueprints.",
           "day 1287 of the experiment. the games are still winning.",
-          "reminder: feed the junimo. it lives behind the cards now.",
+          "reminder: feed the junimo. it keeps moving to a different piece of furniture.",
           "a snake, a spider, and 53 cards walk into a lab...",
         ];
         print([{ text: motds[Math.floor(Math.random() * motds.length)] }]);
@@ -146,19 +135,8 @@ export default function SecretTerminal() {
         break;
       }
       case "theme":
-        if (isThemeName(arg)) {
-          applyTheme(arg);
-          print([{ text: THEME_DIALOGUE[arg] ?? `theme enabled: ${arg}.`, cls: "accent" }]);
-        } else if (arg === "paper" || arg === "default" || arg === "reset") {
-          applyTheme(null);
-          print([{ text: "back to paper. cozy." }]);
-        } else {
-          print([{ text: "Specify a theme name." }]);
-        }
-        break;
-      case "blueprint":
-        applyTheme("blueprint");
-        print([{ text: THEME_DIALOGUE.blueprint ?? "theme enabled: blueprint.", cls: "accent" }]);
+      case "themes":
+        void theme(arg);
         break;
       case "clear":
         setLines([]);
@@ -175,7 +153,7 @@ export default function SecretTerminal() {
         print([
           { text: "loading crucible... Zn (powdered) + I₂ (crystals)" },
           { text: "adding a few drops of H₂O as catalyst..." },
-          { text: "⚗️  Zn + I₂ → ZnI₂        ΔH < 0 (vigorously)", cls: "accent" },
+          { text: "Zn + I₂ → ZnI₂        ΔH < 0 (vigorously)", cls: "accent" },
           { text: "Reaction logged: zinc–iodine demonstration.", artifact: "chemist" },
         ]);
         unlock("egg-chemist");
@@ -198,7 +176,7 @@ export default function SecretTerminal() {
         print([
           { text: "the lake is quiet today." },
           { text: "a crow watches from the mill. it seems to remember you.", cls: "dim" },
-          { text: "A Lakefield node was added to your collection.", cls: "accent", artifact: "lake" },
+          { text: "A picture of it, for your collection.", cls: "accent", artifact: "lake" },
         ]);
         unlock("egg-rusty");
         break;
@@ -219,24 +197,34 @@ export default function SecretTerminal() {
         print([{ text: "↑ ↑ ↓ ↓ ← → ← → B A — anywhere on the site. hold on tight.", cls: "dim" }]);
         break;
       default:
-        if (isThemeName(head)) {
-          applyTheme(head);
-          print([{ text: THEME_DIALOGUE[head] ?? `theme enabled: ${head}.`, cls: "accent" }]);
-        } else {
-          print([{ text: `command not found: ${head}`, cls: "dim" }]);
-        }
+        if (isThemeName(head)) void theme(head);
+        else print([{ text: `command not found: ${head}`, cls: "dim" }]);
     }
   }
 
-  function applyTheme(theme: ThemeName | null) {
-    const html = document.documentElement;
-    if (theme) html.dataset.theme = theme;
-    else delete html.dataset.theme;
-    try {
-      if (theme) localStorage.setItem("bl:theme", theme);
-      else localStorage.removeItem("bl:theme");
-    } catch { /* ignore */ }
-    window.dispatchEvent(new Event("bl:theme-change"));
+  /** Themes are earned by winning games, so this has to ask the wallet. */
+  async function theme(name: string) {
+    if (["paper", "default", "reset"].includes(name)) {
+      applyTheme(null);
+      return print([{ text: "back to paper. cozy." }]);
+    }
+    if (name && !isThemeName(name)) return print([{ text: `no theme called ${name}. try: theme` }]);
+
+    const { wallet } = await walletAct(null, { quiet: true });
+    const kept = keptThemes();
+    const progress = wallet ?? { wins: {}, flags: {} };
+    const has = (id: string) => kept.has(id) || isUnlocked("theme", id, progress);
+    const line = (id: ThemeName) => {
+      const { rule } = findUnlock("theme", id)!;
+      const { have, need } = progressOf(rule, progress);
+      return `${id.padEnd(11)} ${has(id) ? "yours" : `${howTo(findUnlock("theme", id)!)} ${have} of ${need}`}`;
+    };
+    if (!isThemeName(name)) {
+      return print([{ text: "paper       yours" }, ...THEME_NAMES.map((id) => ({ text: line(id), cls: has(id) ? undefined : ("dim" as const) }))]);
+    }
+    if (!has(name)) return print([{ text: `locked. ${howTo(findUnlock("theme", name)!)}` }]);
+    applyTheme(name);
+    print([{ text: THEMES[name].note, cls: "accent" }]);
   }
 
   if (!open) return null;

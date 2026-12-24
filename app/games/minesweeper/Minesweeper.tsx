@@ -9,6 +9,7 @@ import {
   createBoard, reveal, toggleFlag, chord, minesRemaining, progress,
   LEVELS, LEVELS_BY_KEY, type Board, type Level,
 } from "./engine";
+import Icon from "@/app/_components/Icon";
 
 // Minesweeper on graph paper. Left click reveals, right click (or long-press)
 // flags, and clicking a satisfied number chords. Mines are placed on the first
@@ -69,7 +70,7 @@ export default function Minesweeper() {
     if (startedAt !== null) setNow(startedAt + timeMs); // show the exact finishing time
     if (board.status === "won") {
       postResult({ game: "minesweeper", mode: levelKey, event: "win", timeMs });
-      recordWin("minesweeper");
+      recordWin("minesweeper", levelKey);
       unlock("mine-first-sweep");
       if (levelKey === "expert") unlock("mine-expert");
       if (levelKey === "beginner" && timeMs < 15_000) unlock("mine-speed");
@@ -142,16 +143,16 @@ export default function Minesweeper() {
           </button>
         ))}
         <button type="button" className={styles.button} onClick={() => newGame(level)}>
-          ↻ New game
+          <Icon name="again" /> New game
         </button>
       </div>
 
       <div className={styles.statusRow}>
         <span>
-          💣 <span className={styles.statValue}>{minesRemaining(board)}</span>
+          <Icon name="mine" label="Mines left" /> <span className={styles.statValue}>{minesRemaining(board)}</span>
         </span>
         <span>
-          ⏱ <span className={styles.statValue}>{fmtTime(elapsed)}</span>
+          <Icon name="clock" label="Time" /> <span className={styles.statValue}>{fmtTime(elapsed)}</span>
         </span>
         <span>
           cleared <span className={styles.statValue}>{Math.round(progress(board) * 100)}%</span>
@@ -161,7 +162,7 @@ export default function Minesweeper() {
       {done && (
         <div className={styles.banner} role="status">
           <strong style={{ fontFamily: "var(--font-display)", fontSize: "1.25rem" }}>
-            {board.status === "won" ? "Swept! 🎉" : "Boom. 💥"}
+            {board.status === "won" ? "Swept!" : "Boom."}
           </strong>
           <p className={styles.help} style={{ margin: "0.3rem auto 0" }}>
             {board.status === "won"

@@ -127,10 +127,17 @@
 }
 
 /* --- symbols --- */
-.emoji {
-  font-size: calc(var(--cell) * 0.52);
-  line-height: 1;
+/* The fruit is inked, then tinted: each symbol keeps a colour of its own so a
+   line can be read at speed. */
+.fruit {
+  width: calc(var(--cell) * 0.64);
+  height: calc(var(--cell) * 0.64);
+  stroke-width: 1.5;
 }
+.cherry { color: var(--room-red); }
+.lemon { color: color-mix(in srgb, var(--room-brass) 78%, var(--room-wood-dark)); }
+.clover { color: var(--room-felt); }
+.bell { color: var(--room-wood); }
 
 .seven {
   color: var(--room-red);

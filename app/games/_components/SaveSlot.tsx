@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
 import styles from "./saveSlot.module.css";
+import Icon from "@/app/_components/Icon";
 
 // Save/load controls shared by every arcade game. Signed-in users get one
 // autosave slot per game (backed by /api/saves); guests get a quiet sign-in
@@ -94,10 +95,10 @@ export default function SaveSlot<T>({
     <div className={styles.slot} aria-busy={busy !== null}>
       <div className={styles.actions}>
         <button type="button" className={styles.button} onClick={save} disabled={busy !== null}>
-          {busy === "save" ? "Saving…" : "💾 Save"}
+          {busy === "save" ? "Saving…" : <><Icon name="save" /> Save</>}
         </button>
         <button type="button" className={styles.button} onClick={load} disabled={busy !== null}>
-          {busy === "load" ? "Loading…" : "⏏ Load"}
+          {busy === "load" ? "Loading…" : <><Icon name="load" /> Load</>}
         </button>
       </div>
       {message ? <p role="status" className={styles.status}>{message}</p> : null}

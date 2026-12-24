@@ -8,9 +8,10 @@ import {
   exactReturn, type SlotSymbol, type SpinResult,
 } from "./slots";
 import { announceWallet, useWallet, walletAct } from "@/lib/walletClient";
-import { CURRENCY, DAILY_BONUS, rateOf } from "@/lib/wallet";
+import { CURRENCY, DAILY_BONUS } from "@/lib/wallet";
 import { unlock } from "@/lib/arcade";
 import { coinClink, reelStop, slotWin } from "@/lib/sound";
+import Icon from "@/app/_components/Icon";
 
 // The slot machine's face. The spin itself is resolved elsewhere (the server
 // for signed-in visitors, lib/walletClient for guests); this component only
@@ -48,13 +49,13 @@ export function SymbolFace({ symbol }: { symbol: SlotSymbol }) {
     case "bar":
       return <span className={styles.bar} aria-label="Bar">BAR</span>;
     case "cherry":
-      return <span className={styles.emoji} aria-label="Cherry">🍒</span>;
+      return <Icon name="cherry" className={`${styles.fruit} ${styles.cherry}`} label="Cherry" size="100%" />;
     case "lemon":
-      return <span className={styles.emoji} aria-label="Lemon">🍋</span>;
+      return <Icon name="lemon" className={`${styles.fruit} ${styles.lemon}`} label="Lemon" size="100%" />;
     case "clover":
-      return <span className={styles.emoji} aria-label="Clover">🍀</span>;
+      return <Icon name="clover" className={`${styles.fruit} ${styles.clover}`} label="Clover" size="100%" />;
     case "bell":
-      return <span className={styles.emoji} aria-label="Bell">🔔</span>;
+      return <Icon name="bell" className={`${styles.fruit} ${styles.bell}`} label="Bell" size="100%" />;
   }
 }
 
@@ -264,8 +265,8 @@ export default function SlotMachine() {
           {error && <p className={styles.error} role="alert">{error}</p>}
           {broke && wallet && (
             <p className={styles.broke}>
-              Out of zinc. It trickles back at {rateOf(wallet)} {CURRENCY.symbol} an hour, the daily bonus is worth {DAILY_BONUS},
-              and your first win in each game every day pays too.
+              Out of zinc. Win any game to earn some back (the first win in each one pays full price every day),
+              or claim the daily {DAILY_BONUS}.
             </p>
           )}
           {result && phase === "result" && result.payout > 0 && (

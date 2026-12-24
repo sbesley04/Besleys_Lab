@@ -3,11 +3,14 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from "react";
 import { useSession } from "next-auth/react";
 import styles from "./solitaire.module.css";
+import Icon from "@/app/_components/Icon";
 import SaveSlot from "../_components/SaveSlot";
+import PlayingCard, { CardBack, deckVars } from "../_components/PlayingCard";
+import { useDeck, useFelt } from "@/lib/useGear";
 import { unlock, recordPlayed, recordWin, postResult } from "@/lib/arcade";
 import {
   dealKlondike, dealSpider, dealFreecell, drawStock, move, autoToFoundation, pickUp,
-  autoFinishStep, canAutoFinish, faceDownCount, modeOf, isJoker, isRed, SUIT_GLYPHS, RANK_GLYPHS,
+  autoFinishStep, canAutoFinish, faceDownCount, modeOf, isJoker,
   type SolState, type Loc, type Card, type Variant,
 } from "./engine";
 
@@ -27,18 +30,6 @@ const MODE_LABELS: Record<string, string> = {
 const FLIP_MS = 460;
 const DRAG_THRESHOLD_PX = 6;
 const AUTO_FINISH_STEP_MS = 85;
-const PIP_POSITIONS: Record<number, string[]> = {
-  1: ["center"],
-  2: ["top", "bottom"],
-  3: ["top", "center", "bottom"],
-  4: ["topLeft", "topRight", "bottomLeft", "bottomRight"],
-  5: ["topLeft", "topRight", "center", "bottomLeft", "bottomRight"],
-  6: ["topLeft", "topRight", "middleLeft", "middleRight", "bottomLeft", "bottomRight"],
-  7: ["topLeft", "topRight", "upperCenter", "middleLeft", "middleRight", "bottomLeft", "bottomRight"],
-  8: ["topLeft", "topRight", "upperCenter", "middleLeft", "middleRight", "lowerCenter", "bottomLeft", "bottomRight"],
-  9: ["topLeft", "topRight", "upperCenter", "middleLeft", "middleRight", "center", "bottomLeft", "bottomRight", "lowerCenter"],
-  10: ["topLeft", "topRight", "top", "middleLeft", "middleRight", "center", "bottomLeft", "bottomRight", "bottom", "lowerCenter"],
-};
 const RANK_NAMES = ["Joker", "Ace", "2", "3", "4", "5", "6", "7", "8", "9", "10", "Jack", "Queen", "King"];
 const SUIT_NAMES = ["spades", "hearts", "diamonds", "clubs"];
 
@@ -176,6 +167,8 @@ interface Drag {
 }
 
 export default function Solitaire() {
+  const deck = useDeck();
+  const felt = useFelt();
   const [ui, dispatch] = useReducer(
     uiReducer,
     undefined,
@@ -281,7 +274,7 @@ export default function Solitaire() {
       game: "solitaire", mode, event: "win", timeMs, moves: cur.moves,
       meta: { assisted: cur.jokerUsed },
     });
-    recordWin("solitaire");
+    recordWin("solitaire", mode);
 
     if (!ui.usedUndo) unlock("sol-clean-sweep");
     if (cur.variant === "klondike" && timeMs < 3 * 60_000) unlock("sol-speed-run");
@@ -549,48 +542,6 @@ export default function Solitaire() {
     else cardRefs.current.delete(id);
   };
 
-  function cardFace(c: Card) {
-    const color = isJoker(c) ? styles.joker : isRed(c) ? styles.red : styles.black;
-    const courtClass = c.rank === 11 ? styles.jack : c.rank === 12 ? styles.queen : c.rank === 13 ? styles.king : "";
-    const rank = isJoker(c) ? "J" : RANK_GLYPHS[c.rank];
-    const suit = isJoker(c) ? "✦" : SUIT_GLYPHS[c.suit];
-    return (
-      <>
-        <span className={`${styles.corner} ${styles.cornerTop} ${color}`} aria-hidden>
-          <span>{rank}</span>
-          <span className={styles.cornerSuit}>{suit}</span>
-        </span>
-        {c.rank >= 11 && c.rank <= 13 && !isJoker(c) ? (
-          <span className={styles.courtField} aria-hidden>
-            <span className={`${styles.courtPortrait} ${styles.courtTop} ${courtClass}`} />
-            <span className={`${styles.courtPortrait} ${styles.courtBottom} ${courtClass}`} />
-            <span className={`${styles.courtSuit} ${color}`}><span>{suit}</span></span>
-          </span>
-        ) : !isJoker(c) ? (
-          <span className={`${styles.pipField} ${color}`} aria-hidden>
-            {PIP_POSITIONS[c.rank]?.map((position, i) => (
-              <span
-                key={`${c.id}-${i}`}
-                className={`${styles.cardPip} ${c.rank === 1 ? styles.acePip : ""} ${styles[position]}`}
-              >
-                {suit}
-              </span>
-            ))}
-          </span>
-        ) : (
-          <span className={`${styles.jokerArt} ${color}`} aria-hidden>
-            <span>✦</span>
-            <small>JOKER</small>
-          </span>
-        )}
-        <span className={`${styles.corner} ${styles.cornerBottom} ${color}`} aria-hidden>
-          <span>{rank}</span>
-          <span className={styles.cornerSuit}>{suit}</span>
-        </span>
-      </>
-    );
-  }
-
   function renderCard(c: Card, loc: Loc, opts: { stackedClass?: string; style?: CSSProperties; extraClass?: string } = {}) {
     const cls = [
       styles.card,
@@ -619,7 +570,7 @@ export default function Solitaire() {
         aria-pressed={c.faceUp ? isSelected(loc) : undefined}
         aria-label={c.faceUp ? cardName(c) : "Face-down card"}
       >
-        {c.faceUp ? cardFace(c) : null}
+        {c.faceUp ? <PlayingCard suit={c.suit} rank={c.rank} /> : <CardBack />}
       </button>
     );
   }
@@ -682,7 +633,7 @@ export default function Solitaire() {
             aria-label={`Foundation ${i + 1}: ${cardName(top)}`}
             aria-pressed={isSelected(loc)}
           >
-            {cardFace(top)}
+            <PlayingCard suit={top.suit} rank={top.rank} />
           </button>
         ) : (
           <button type="button" className={styles.slot} onClick={() => clickFoundation(i)} aria-label={`Empty foundation ${i + 1}`}>
@@ -707,13 +658,14 @@ export default function Solitaire() {
             onClick={clickStock}
             aria-label={spider ? `Stock: ${count} deal${count === 1 ? "" : "s"} left` : `Stock, ${count} cards`}
           >
+            <CardBack />
             <span className={styles.stockCount} aria-hidden>{spider ? `${count}×` : count}</span>
           </button>
         ) : spider ? (
           <span className={styles.slot} aria-label="Stock empty" />
         ) : (
           <button type="button" className={styles.slot} onClick={clickStock} aria-label="Recycle the waste pile" disabled={cur.waste.length === 0}>
-            ↻
+            <Icon name="again" />
           </button>
         )}
       </div>
@@ -734,7 +686,7 @@ export default function Solitaire() {
             if (k === fan.length - 1) return renderCard(c, { zone: "waste" }, { extraClass: styles.fanCard, style });
             return (
               <div key={c.id} ref={registerCard(c.id)} className={`${styles.card} ${styles.fanCard}`} style={style} aria-hidden>
-                {cardFace(c)}
+                <PlayingCard suit={c.suit} rank={c.rank} />
               </div>
             );
           })
@@ -750,7 +702,7 @@ export default function Solitaire() {
       <div className={styles.zone} style={{ gridColumn: cur.tableau.length }}>
         {king ? (
           <div ref={registerCard(king.id)} className={`${styles.card} ${styles.foundationCard}`} style={{ "--i": 0 } as CSSProperties} aria-label={`${runs.length} of 8 runs complete`} role="img">
-            {cardFace(king)}
+            <PlayingCard suit={king.suit} rank={king.rank} />
             <span className={styles.runCount} aria-hidden>{runs.length}/8</span>
           </div>
         ) : (
@@ -804,17 +756,17 @@ export default function Solitaire() {
       </div>
 
       <div className={styles.statusRow}>
-        <span>⏱ {fmtTime(elapsed)}</span>
+        <span><Icon name="clock" label="Time" /> {fmtTime(elapsed)}</span>
         <span>{cur.moves} {cur.moves === 1 ? "move" : "moves"}</span>
         <button type="button" className={styles.button} onClick={undo} disabled={ui.past.length === 0 || cur.won || finishing}>
-          ↩ Undo
+          <Icon name="undo" /> Undo
         </button>
         <button type="button" className={styles.button} onClick={() => newGame(cur.variant, cur.variant === "klondike" ? cur.draw : cur.suits)}>
-          ↻ New deal
+          <Icon name="again" /> New deal
         </button>
         {(autoFinishReady || finishing) && !cur.won ? (
           <button type="button" className={`${styles.button} ${styles.buttonActive}`} onClick={startAutoFinish} disabled={finishing}>
-            {finishing ? "Finishing…" : "✦ Auto-finish"}
+            {finishing ? "Finishing…" : <><Icon name="fast" /> Auto-finish</>}
           </button>
         ) : null}
       </div>
@@ -822,7 +774,7 @@ export default function Solitaire() {
       {cur.won && (
         <div className={styles.winBanner} role="status">
           <strong style={{ fontFamily: "var(--font-display)", fontSize: "1.3rem" }}>
-            You won{cur.jokerUsed ? " (with a little help from a friend)" : ""}! 🎉
+            You won{cur.jokerUsed ? " (with a little help from a friend)" : ""}.
           </strong>
           <p className={styles.help} style={{ marginTop: "0.3rem" }}>
             {MODE_LABELS[modeOf(cur)]} · {fmtTime(elapsed)} · {cur.moves} moves
@@ -842,7 +794,8 @@ export default function Solitaire() {
       <div
         ref={tableRef}
         className={tableClass}
-        style={{ "--cols": cur.tableau.length } as CSSProperties}
+        data-felt={felt || undefined}
+        style={{ ...deckVars(deck), "--cols": cur.tableau.length } as CSSProperties}
         onClickCapture={(e) => {
           if (performance.now() < suppressClickUntil.current) {
             e.stopPropagation();

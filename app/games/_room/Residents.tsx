@@ -1,14 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import styles from "../arcade.module.css";
-import room from "./room.module.css";
+import styles from "./room.module.css";
 import { unlock } from "@/lib/arcade";
-import { baa } from "@/lib/sound";
+import { baa, coinClink } from "@/lib/sound";
+import { FLEECE_PAY, canShear, dayKey } from "@/lib/wallet";
+import { useWallet, walletAct } from "@/lib/walletClient";
 
-// The game room's residents, moved in from the old card-grid hub: the Junimo
-// that naps on the furniture and the sheep that grazes on the floor. Both are
-// easter eggs (see CLAUDE.md) — keep them.
+// The game room's residents: the Junimo that naps on the furniture and the
+// sheep that stands on the floor. Both are easter eggs (see AGENTS.md); keep
+// them.
 
 // A small original moss sprite, very much asleep on the job.
 export function Junimo() {
@@ -29,10 +30,17 @@ export function Junimo() {
 // --- the sheep ---------------------------------------------------------------
 
 const SHEAR_CLICKS = 5;
+const LS_SHORN = "bl:sheep-shorn";
+const today = () => dayKey(Date.now(), -new Date().getTimezoneOffset());
 
-export function Sheep({ golden = false }: { golden?: boolean }) {
+/** An old engraving of a ram. Five clicks shear it, and the wool is back the
+ *  next day. With the golden fleece it pays, once a day, and the wallet keeps
+ *  track of which day that was. */
+export function Sheep() {
+  const { wallet } = useWallet();
+  const golden = (wallet?.owned["golden-fleece"] ?? 0) > 0;
   const [clicks, setClicks] = useState(0);
-  const [shorn, setShorn] = useState(false);
+  const [shornHere, setShornHere] = useState(false);
   const [popping, setPopping] = useState(false);
   const [jeb, setJeb] = useState(false);
   const [shaking, setShaking] = useState(false);
@@ -41,18 +49,22 @@ export function Sheep({ golden = false }: { golden?: boolean }) {
 
   useEffect(() => {
     try {
-      // Wool grows back overnight.
-      setShorn(localStorage.getItem("bl:sheep-shorn") === new Date().toDateString());
+      // The date used to be saved as toDateString(); both mean today.
+      setShornHere([today(), new Date().toDateString()].includes(localStorage.getItem(LS_SHORN) ?? ""));
       setJeb(localStorage.getItem("bl:jeb") === "1");
-    } catch { /* ignore */ }
-
+    } catch { /* storage blocked: a woolly sheep every visit */ }
     return () => {
       if (shakeTimer.current) clearTimeout(shakeTimer.current);
       if (woolTimer.current) clearTimeout(woolTimer.current);
     };
   }, []);
 
+  // Buying the fleece regrows the wool on the spot, so there's something to shear.
+  const shorn = golden && wallet ? !canShear(wallet, today()) : shornHere;
+  const coat = golden ? "/engravings/ram-gold.webp" : "/engravings/ram.webp";
+
   function poke() {
+    if (popping) return;
     if (shorn) {
       baa();
       return;
@@ -62,49 +74,32 @@ export function Sheep({ golden = false }: { golden?: boolean }) {
     shakeTimer.current = setTimeout(() => setShaking(false), 320);
     const n = clicks + 1;
     setClicks(n);
-    if (n >= SHEAR_CLICKS) {
-      baa();
-      setPopping(true);
-      woolTimer.current = setTimeout(() => {
-        setShorn(true);
-        setPopping(false);
-      }, 650);
-      unlock("egg-shear");
-      try {
-        localStorage.setItem("bl:sheep-shorn", new Date().toDateString());
-      } catch { /* ignore */ }
-    }
+    if (n < SHEAR_CLICKS) return;
+
+    baa();
+    setClicks(0);
+    setPopping(true);
+    setShornHere(true);
+    woolTimer.current = setTimeout(() => setPopping(false), 700);
+    unlock("egg-shear");
+    try {
+      localStorage.setItem(LS_SHORN, today());
+    } catch { /* storage blocked */ }
+    if (golden) void walletAct({ type: "shear" }).then((res) => { if (res.ok) coinClink(5); });
   }
 
+  const label = shorn
+    ? "A shorn ram. Its wool grows back tomorrow."
+    : golden
+      ? `A ram with a golden fleece. Shear it for ${FLEECE_PAY} zinc.`
+      : "A ram, inexplicably";
+  const bare = shorn || popping;
   return (
-    <button
-        type="button"
-        className={`${styles.sheep} ${shaking ? styles.sheepShake : ""}`}
-        onClick={poke}
-        aria-label={shorn ? "A shorn sheep; its wool grows back tomorrow" : golden ? "A sheep with a golden fleece" : "A sheep, inexplicably"}
-        title="baa"
-      >
-        <svg viewBox="0 0 68 46" width="86" height="58" aria-hidden>
-          {/* legs and small hooves */}
-          <path d="M19 33v8m17-8v8" stroke="#594a3e" strokeWidth="4" strokeLinecap="round" />
-          <path d="M16.5 41h5m11.5 0h5" stroke="#332b25" strokeWidth="2" strokeLinecap="round" />
-          {/* wool, laid up as a loose field sketch rather than square blocks */}
-          {!shorn && (
-            <g className={`${popping ? styles.woolPop : ""}`}>
-              <path d="M8 29 C4 25 7 18 12 18 C8 12 14 7 19 10 C21 4 29 5 31 10 C37 5 44 10 43 16 C50 17 52 26 46 30 C42 35 15 35 8 29Z" fill="#f4f0e5" stroke="#b8af9b" strokeWidth="1.3" className={jeb ? styles.jebWool : golden ? room.goldenWool : ""} />
-              <path d="M14 18c4-4 8 2 12-2s8 2 13-1M13 25c4-3 9 2 13-1s8 3 15-1" fill="none" stroke="#d3cab6" strokeWidth="1" opacity=".9" />
-            </g>
-          )}
-          {/* shorn body */}
-          {shorn && <path d="M10 29C8 20 15 14 29 15c12 0 17 6 15 14-7 5-27 5-34 0Z" fill="#e5bda9" stroke="#bb8d7b" strokeWidth="1.2" />}
-          {/* head */}
-          <path d="M43 14c4-6 13-2 14 4v8c-2 5-10 6-14 1Z" fill="#dfd1b8" stroke="#ad9d86" strokeWidth="1.2" />
-          <path d="M47 14l-1-5m6 5 3-4" stroke="#8b7865" strokeWidth="2" strokeLinecap="round" />
-          <ellipse cx="49" cy="20" rx="1.3" ry="1.7" fill="#2b2b2b" />
-          <ellipse cx="54" cy="20" rx="1.3" ry="1.7" fill="#2b2b2b" />
-          <ellipse cx="52" cy="25" rx="3.2" ry="1.5" fill="#c88888" />
-        </svg>
+    <button type="button" className={`${styles.sheep} ${shaking ? styles.sheepShake : ""}`} onClick={poke} aria-label={label} title="baa">
+      {/* eslint-disable-next-line @next/next/no-img-element -- two stacked cut-outs, already sized and compressed */}
+      <img className={`ink-print ${jeb && !bare ? styles.jeb : ""}`} src={bare ? "/engravings/ram-shorn.webp" : coat} width={611} height={355} alt="" />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {popping && <img className={`ink-print ${styles.fleece}`} src={coat} width={611} height={355} alt="" />}
     </button>
   );
 }
-

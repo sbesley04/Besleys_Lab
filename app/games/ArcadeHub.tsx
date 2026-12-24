@@ -24,7 +24,7 @@ export default function ArcadeHub() {
       <GliderSalute />
       <WalletBar
         links={[
-          { href: "/games/casino", label: "Slot machine →" },
+          { href: "/games/collection", label: "Collection →" },
           { href: "/games/prizes", label: "Prize counter →" },
         ]}
       />
@@ -59,6 +59,7 @@ function Directory() {
           <ul className={styles.directoryList}>
             <li><Link href="/games/casino">Slot machine</Link></li>
             <li><Link href="/games/prizes">Prize counter</Link></li>
+            <li><Link href="/games/collection">Collection</Link></li>
           </ul>
         </section>
       </div>

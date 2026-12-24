@@ -22,7 +22,7 @@ export interface Card {
 }
 
 export const SUIT_GLYPHS = ["♠", "♥", "♦", "♣", "★"];
-export const RANK_GLYPHS = ["🃏", "A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
+export const RANK_GLYPHS = ["Joker", "A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
 
 export const isJoker = (c: Card) => c.rank === 0;
 export const isRed = (c: Card) => c.suit === 1 || c.suit === 2;

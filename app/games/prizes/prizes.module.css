@@ -28,9 +28,7 @@
 }
 
 .revealIcon {
-  flex: none;
-  font-size: 2.6rem;
-  line-height: 1;
+  color: var(--accent);
 }
 
 .pop {
@@ -104,12 +102,12 @@
 }
 
 .owned {
-  opacity: 0.72;
+  background: var(--paper-deep);
 }
 
 .icon {
-  font-size: 2rem;
-  line-height: 1;
+  color: var(--accent);
+  stroke-width: 1.3;
 }
 
 .name {
@@ -118,10 +116,19 @@
 }
 
 .desc {
-  margin: 0 0 1rem;
+  margin: 0 0 0.6rem;
   color: var(--ink-soft);
   font-size: 0.9rem;
   line-height: 1.5;
+}
+
+.does {
+  margin: 0 0 1rem;
+  padding-top: 0.6rem;
+  border-top: 1px dashed var(--line);
+  font-size: 0.88rem;
+  font-weight: 600;
+  line-height: 1.4;
 }
 
 .buyRow {
@@ -186,40 +193,49 @@
 
 .shelf {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
-  gap: 0.6rem;
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  gap: 0;
+  border: 6px solid var(--room-wood);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--room-wood) 12%, var(--print));
+  box-shadow: var(--shadow-lift), inset 0 0 18px rgba(40, 28, 16, 0.22);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+/* One cabinet, divided: each slot draws its own bit of the wood. */
 .slot {
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.35rem;
-  padding: 0.8rem 0.5rem 0.7rem;
-  border: 1px dashed var(--line);
-  border-radius: var(--radius);
+  gap: 0.2rem;
+  padding: 1rem 0.6rem 0.8rem;
+  box-shadow: 0 0 0 1.5px var(--room-wood);
   color: var(--ink-soft);
   text-align: center;
 }
 
-.slotHave {
-  border-style: solid;
-  background: var(--paper-deep);
-  color: var(--ink);
+.slotIcon {
+  margin-bottom: 0.3rem;
+  opacity: 0.35;
+  stroke-width: 1.3;
 }
 
-.slotIcon {
-  font-size: 1.8rem;
-  line-height: 1;
-}
+.slotHave { color: var(--ink); }
+.slotHave .slotIcon { opacity: 1; }
 
 .slotName {
-  font-size: 0.78rem;
+  font-size: 0.82rem;
+  font-weight: 600;
   line-height: 1.3;
+}
+
+.slotNote {
+  color: var(--ink-soft);
+  font-size: 0.76rem;
+  line-height: 1.35;
 }
 
 .slotCount {
@@ -227,15 +243,6 @@
   top: 0.3rem;
   left: 0.45rem;
   font: 700 0.72rem var(--font-body);
-}
-
-.rarityDot {
-  position: absolute;
-  top: 0.45rem;
-  right: 0.45rem;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
 }
 
 .rarity {

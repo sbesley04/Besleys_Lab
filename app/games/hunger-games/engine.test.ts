@@ -204,4 +204,4 @@ if (failures > 0) {
   console.error(`\n${failures} hunger-games test(s) failed`);
   process.exit(1);
 }
-console.log("\nAll hunger-games engine tests passed ✅");
+console.log("\nAll hunger-games engine tests passed");

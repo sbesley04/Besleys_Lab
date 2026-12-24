@@ -5,6 +5,7 @@ import { games } from "@/app/games/registry";
 import { isStaff } from "@/lib/validation";
 import { ACHIEVEMENTS, ACHIEVEMENT_SECTIONS } from "@/lib/achievements";
 import styles from "../admin/_components/accountArea.module.css";
+import Icon from "@/app/_components/Icon";
 
 // The signed-in dashboard: profile settings, saved game states, saved
 // Hunger Games rosters, and recent simulation runs — everything a user has
@@ -192,7 +193,7 @@ export default async function DashboardPage() {
               {runs.map((r) => (
                 <li key={r.id} className={styles.dataRow}>
                   <Link href={`/games/hunger-games?run=${r.id}`}>
-                    {r.winner ? `🏆 ${r.winner}` : "No survivors"}
+                    {r.winner ? <><Icon name="trophy" /> {r.winner}</> : "No survivors"}
                   </Link>
                   <span className={styles.dataMeta}>
                     {r.players} tributes · {r.turns} turns · {fmt(r.createdAt)}
@@ -257,7 +258,8 @@ export default async function DashboardPage() {
       <section className={`paper-card ${styles.staticCard}`} style={{ ...card, marginTop: "1.25rem" }} aria-label="Trophy case">
         <h2 style={cardTitle}>Trophy case</h2>
         <p style={cardHint}>
-          {unlocked.size} of {ACHIEVEMENTS.length} unlocked. Hidden ones stay ??? until you stumble into them.
+          {unlocked.size} of {ACHIEVEMENTS.length} won. The secret ones are riddles until you solve them. Decks, boards, and
+          themes live in your <Link href="/games/collection">Collection</Link>.
         </p>
         {ACHIEVEMENT_SECTIONS.map(({ game, label }) => {
           const defs = ACHIEVEMENTS.filter((a) => a.game === game);
@@ -304,13 +306,11 @@ export default async function DashboardPage() {
                         opacity: at ? 1 : 0.55,
                       }}
                     >
-                      <span style={{ fontSize: "1.25rem", lineHeight: 1.2, filter: at ? "none" : "grayscale(1)" }} aria-hidden>
-                        {secret ? "❓" : a.icon}
-                      </span>
+                      <Icon name={secret ? "question" : a.icon} size={24} />
                       <div style={{ fontSize: "0.85rem", lineHeight: 1.35 }}>
-                        <strong style={{ fontWeight: 600 }}>{secret ? "???" : a.title}</strong>
+                        <strong style={{ fontWeight: 600 }}>{secret ? "A secret" : a.title}</strong>
                         <div style={{ color: "var(--ink-soft)", fontSize: "0.78rem" }}>
-                          {secret ? "A secret worth finding." : a.desc}
+                          {secret ? a.riddle : a.desc}
                         </div>
                       </div>
                     </li>

@@ -1,22 +1,24 @@
 "use client";
 
 import { useRef, useState } from "react";
+import Link from "next/link";
 import styles from "./prizes.module.css";
 import WalletBar, { ZnCoin, fmt } from "../_components/WalletBar";
 import { useWallet, walletAct } from "@/lib/walletClient";
-import { CURRENCY, owns } from "@/lib/wallet";
+import { CURRENCY, DUPLICATE_REFUND, owns } from "@/lib/wallet";
 import { CAPSULES, DECOR_IDS, PRIZES, capsuleKey, type Capsule, type Prize, type PrizeKind } from "@/lib/prizes";
 import { unlock } from "@/lib/arcade";
 import { coinClink } from "@/lib/sound";
+import Icon from "@/app/_components/Icon";
 
 // The prize counter: the catalogue from lib/prizes.ts, grouped by kind, plus
 // the capsule collection. Purchases go through walletAct like everything else,
 // so a signed-in visitor's buy is checked and resolved on the server.
 
 const SECTIONS: { kind: PrizeKind; title: string; blurb: string }[] = [
-  { kind: "consumable", title: "Random things", blurb: "Buy as many as you like. What you get is up to the counter." },
-  { kind: "decor", title: "For the game room", blurb: "Bought once, lives in the room for good." },
-  { kind: "upgrade", title: "Upgrades", blurb: "Make zinc come in faster, or keep it coming longer." },
+  { kind: "consumable", title: "Random things", blurb: "Buy as many as you like. What's inside is up to the counter." },
+  { kind: "decor", title: "For the game room", blurb: "Bought once, yours for good. Everything here does something." },
+  { kind: "upgrade", title: "Upgrades", blurb: "Make your wins worth more." },
 ];
 
 type Reveal =
@@ -66,30 +68,31 @@ export default function PrizeCounter() {
           <div className={styles.reveal} key={JSON.stringify(reveal)}>
             {reveal.type === "fortune" && (
               <>
-                <span className={styles.revealIcon} aria-hidden>🥠</span>
+                <Icon name="cookie" className={styles.revealIcon} size={44} />
                 <p className={styles.fortune}>“{reveal.text}”</p>
               </>
             )}
             {reveal.type === "capsule" && (
               <>
-                <span className={`${styles.revealIcon} ${styles.pop}`} aria-hidden>{reveal.capsule.icon}</span>
+                <Icon name={reveal.capsule.icon} className={`${styles.revealIcon} ${styles.pop}`} size={48} />
                 <p>
                   <strong>{reveal.capsule.name}</strong>{" "}
                   <span className={`${styles.rarity} ${styles[reveal.capsule.rarity]}`}>{reveal.capsule.rarity}</span>
                   <br />
                   <span className={styles.revealNote}>
-                    {reveal.duplicate ? "Another one for the pile." : "New for the collection!"}
+                    {reveal.duplicate ? `You have one already, so ${DUPLICATE_REFUND} ${CURRENCY.symbol} back.` : reveal.capsule.note}
                   </span>
                 </p>
               </>
             )}
             {reveal.type === "owned" && (
               <>
-                <span className={`${styles.revealIcon} ${styles.pop}`} aria-hidden>{reveal.prize.icon}</span>
+                <Icon name={reveal.prize.icon} className={`${styles.revealIcon} ${styles.pop}`} size={48} />
                 <p>
                   <strong>{reveal.prize.name}</strong> is yours.{" "}
                   <span className={styles.revealNote}>
-                    {reveal.prize.kind === "decor" ? "Go look — it's in the game room now." : "Already working."}
+                    {reveal.prize.does}.{" "}
+                    {reveal.prize.kind === "decor" && <Link href="/games">See it in the room</Link>}
                   </span>
                 </p>
               </>
@@ -110,15 +113,18 @@ export default function PrizeCounter() {
               const short = wallet ? prize.price > wallet.balance : true;
               return (
                 <article key={prize.id} className={`paper-card ${styles.prize} ${soldOut ? styles.owned : ""}`}>
-                  <span className={styles.icon} aria-hidden>{prize.icon}</span>
+                  <Icon name={prize.icon} className={styles.icon} size={38} />
                   <h3 className={styles.name}>{prize.name}</h3>
                   <p className={styles.desc}>{prize.desc}</p>
+                  <p className={styles.does}>{prize.does}</p>
                   <div className={styles.buyRow}>
-                    <span className={styles.price}>
-                      <ZnCoin size={20} /> {fmt(prize.price)}
-                    </span>
+                    {!soldOut && (
+                      <span className={styles.price}>
+                        <ZnCoin size={20} /> {fmt(prize.price)}
+                      </span>
+                    )}
                     {soldOut ? (
-                      <span className={styles.ownedTag}>Owned ✓</span>
+                      <span className={styles.ownedTag}><Icon name="check" /> Yours</span>
                     ) : (
                       <button
                         type="button"
@@ -143,18 +149,18 @@ export default function PrizeCounter() {
 
       <section className={styles.section} aria-labelledby="capsule-shelf">
         <h2 id="capsule-shelf" className={styles.sectionTitle}>
-          Capsule shelf <span className={styles.progress}>{collected} / {CAPSULES.length}</span>
+          Cabinet of curiosities <span className={styles.progress}>{collected} / {CAPSULES.length}</span>
         </h2>
-        <p className={styles.sectionBlurb}>Everything that&apos;s come out of the capsule machine. Rares are rare.</p>
+        <p className={styles.sectionBlurb}>Whatever has come out of the capsule machine, labelled and shelved.</p>
         <ul className={styles.shelf}>
           {CAPSULES.map((c) => {
             const n = wallet ? (wallet.owned[capsuleKey(c.id)] ?? 0) : 0;
             return (
-              <li key={c.id} className={`${styles.slot} ${n > 0 ? styles.slotHave : ""}`} title={n > 0 ? c.name : "???"}>
-                <span className={styles.slotIcon} aria-hidden>{n > 0 ? c.icon : "?"}</span>
-                <span className={styles.slotName}>{n > 0 ? c.name : "???"}</span>
+              <li key={c.id} className={`${styles.slot} ${n > 0 ? styles.slotHave : ""}`} >
+                <Icon name={n > 0 ? c.icon : "question"} className={styles.slotIcon} size={34} />
+                <span className={styles.slotName}>{n > 0 ? c.name : "Empty"}</span>
+                <span className={styles.slotNote}>{n > 0 ? c.note : `Something ${c.rarity}`}</span>
                 {n > 1 && <span className={styles.slotCount}>×{n}</span>}
-                <span className={`${styles.rarityDot} ${styles[c.rarity]}`} aria-label={c.rarity} />
               </li>
             );
           })}

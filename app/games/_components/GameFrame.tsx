@@ -1,8 +1,9 @@
 import Link from "next/link";
+import NextUnlock from "./NextUnlock";
 import styles from "./gameFrame.module.css";
 
-// Shared chrome for a single game page: a back link to the arcade and the
-// title, with the game itself as children. Keeps every game page consistent
+// Shared chrome for a single game page: a back link to the arcade, the title,
+// and what the next win opens, with the game itself as children. Keeps every game page consistent
 // and makes new ones trivial to add.
 export default function GameFrame({
   title,
@@ -19,8 +20,8 @@ export default function GameFrame({
             ← Arcade
           </Link>
         </nav>
-        <span className={styles.kicker}>Playable experiment</span>
         <h1 className={styles.title}>{title}</h1>
+        <NextUnlock />
       </header>
       <div className={styles.content}>{children}</div>
     </main>

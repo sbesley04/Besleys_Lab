@@ -11,6 +11,7 @@ import {
   assign, updateCentroids, inertia, converged, kmeansInit, kmeansBadInit,
   kmeansPlusPlus, sampleBlobs, type Pt,
 } from "./engine";
+import Icon from "@/app/_components/Icon";
 
 // k-means with the two half-steps exposed separately. The whole point is to
 // watch "assign" and "update" alternate — and to see a bad initialization
@@ -169,7 +170,7 @@ export default function KMeans() {
             {INIT_LABELS[m]}
           </Button>
         ))}
-        <Button onClick={() => setSeed((s) => s + 1)}>🎲 Re-seed</Button>
+        <Button onClick={() => setSeed((s) => s + 1)}><Icon name="die" /> Re-seed</Button>
         <Button onClick={() => setPoints(sampleBlobs(90, 3, seededRng(Date.now() % 9999), DOMAIN, RANGE))}>
           Scatter blobs
         </Button>

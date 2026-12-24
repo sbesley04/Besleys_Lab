@@ -5,14 +5,18 @@ import styles from "../_components/newGame.module.css";
 import SaveSlot from "../_components/SaveSlot";
 import { postResult, recordPlayed, recordWin, unlock } from "@/lib/arcade";
 import { summonZote } from "@/app/_components/eggs/ZoteHeckler";
-import { RANK_GLYPHS, SUIT_GLYPHS, isRed, type Card } from "../solitaire/engine";
+import Icon from "@/app/_components/Icon";
+import type { IconName } from "@/app/_components/icons";
+import { useDeck, useFelt } from "@/lib/useGear";
+import PlayingCard, { deckVars } from "../_components/PlayingCard";
+import { RANK_GLYPHS, SUIT_GLYPHS, type Card } from "../solitaire/engine";
 import {
   DIFFICULTIES, cardKind, cardPower, createScoundrel, fleeRoom, resolveCard, scoundrelScore, tonicHeal,
   type CombatChoice, type ScoundrelDifficulty, type ScoundrelState,
 } from "./engine";
 
 const SUIT_NAMES = ["spades", "hearts", "diamonds", "clubs"];
-const KIND_ICON = { monster: "☠", weapon: "⚔", tonic: "✚" } as const;
+const KIND_ICON: Record<ReturnType<typeof cardKind>, IconName> = { monster: "skull", weapon: "swords", tonic: "flask" };
 
 function fixedRng() {
   let s = 0x5c0d;
@@ -46,13 +50,15 @@ export default function Scoundrel() {
   const reported = useRef(false);
   stateRef.current = state;
   const rules = DIFFICULTIES[state.difficulty];
+  const deck = useDeck();
+  const felt = useFelt();
 
   useEffect(() => { recordPlayed("scoundrel"); setState(createScoundrel()); }, []);
   useEffect(() => {
     if (state.status === "playing" || reported.current) return;
     reported.current = true;
     if (state.status === "won") {
-      recordWin("scoundrel"); unlock("scd-escape");
+      recordWin("scoundrel", state.difficulty); unlock("scd-escape");
       if (state.difficulty === "damned") unlock("scd-damned");
       postResult({ game: "scoundrel", event: "win", mode: state.difficulty, score: scoundrelScore(state), moves: state.cleared, meta: { damage: state.damageTaken, rooms: state.roomsEntered } });
     } else if (state.roomsEntered <= 3) {
@@ -86,7 +92,7 @@ export default function Scoundrel() {
         <p className={styles.help}>Preserve strong weapons by fighting weak monsters bare-handed. Only the first heart tonic in each room heals; any other is discarded.</p>
         <div className={styles.row}>
           <label className={styles.control}>Difficulty<select className={styles.select} value={difficulty} onChange={(e) => restart(e.target.value as ScoundrelDifficulty)}>{(Object.keys(DIFFICULTIES) as ScoundrelDifficulty[]).map((key) => <option value={key} key={key}>{DIFFICULTIES[key].label}</option>)}</select></label>
-          <button className={styles.button} onClick={() => restart()}>↻ New dungeon</button>
+          <button className={styles.button} onClick={() => restart()}><Icon name="again" /> New dungeon</button>
         </div>
       </div>
       {state.status !== "playing" ? (
@@ -97,7 +103,7 @@ export default function Scoundrel() {
         </div>
       ) : null}
       <div className={styles.layout}>
-        <section className={styles.dungeon} aria-label={`Dungeon room ${state.roomsEntered}`}>
+        <section className={styles.dungeon} data-felt={felt || undefined} style={deckVars(deck)} aria-label={`Dungeon room ${state.roomsEntered}`}>
           <div className={styles.room}>
             {state.room.map((card) => <DungeonCard key={card.id} card={card} weapon={state.weapon} heal={tonicHeal(state, card)} tonicSpent={state.tonicUsedThisRoom} inactive={state.status !== "playing"} monsterBonus={rules.monsterBonus} onResolve={(choice) => resolve(card, choice)} />)}
           </div>
@@ -121,22 +127,16 @@ function DungeonCard({ card, weapon, heal, tonicSpent, inactive, monsterBonus, o
   const power = cardPower(card);
   const strength = kind === "monster" ? power + monsterBonus : power;
   const cardName = `${RANK_GLYPHS[card.rank]} of ${SUIT_NAMES[card.suit]}`;
-  const face = (
-    <>
-      <span className={styles.cardCorner}><span>{RANK_GLYPHS[card.rank]}</span><span>{SUIT_GLYPHS[card.suit]}</span></span>
-      <span className={styles.cardCenter}>
-        <span className={styles.cardIcon} aria-hidden>{KIND_ICON[kind]}</span>
-        <span className={styles.cardValue}>{strength}</span>
-        <span className={styles.cardKind}>{kind}</span>
-      </span>
-    </>
-  );
+  // The card is the art; what it means in the dungeon goes on a tag under it.
+  const face = <PlayingCard suit={card.suit} rank={card.rank} />;
+  const tag = <p className={styles.cardTag} aria-hidden><Icon name={KIND_ICON[kind]} /><strong>{strength}</strong><span>{kind}</span></p>;
   if (kind !== "monster") {
     const discard = kind === "tonic" && heal === 0;
     const note = kind === "weapon" ? "Equip weapon" : discard ? (tonicSpent ? "Discard · tonic spent" : "Discard · health full") : `Restore ${heal} health`;
     return (
       <div className={styles.cardSlot}>
-        <button className={`${styles.playingCard} ${isRed(card) ? styles.cardRed : ""} ${discard ? styles.cardSpent : ""}`} disabled={inactive} onClick={() => onResolve("weapon")} aria-label={`${cardName}, ${kind} ${power}. ${note}.`}>{face}</button>
+        <button className={`${styles.playingCard} ${discard ? styles.cardSpent : ""}`} disabled={inactive} onClick={() => onResolve("weapon")} aria-label={`${cardName}, ${kind} ${power}. ${note}.`}>{face}</button>
+        {tag}
         <small className={styles.cardNote}>{note}</small>
       </div>
     );
@@ -144,6 +144,7 @@ function DungeonCard({ card, weapon, heal, tonicSpent, inactive, monsterBonus, o
   return (
     <div className={styles.cardSlot}>
       <div className={styles.playingCard} role="img" aria-label={`${cardName}, monster strength ${strength}`}>{face}</div>
+      {tag}
       <div className={styles.cardActions}>
         <button className={styles.smallButton} onClick={() => onResolve("weapon")} disabled={inactive || weapon <= 0} aria-label={`Fight ${cardName} with weapon; take ${Math.max(0, strength - weapon)} damage`}>Weapon · {Math.max(0, strength - weapon)} dmg</button>
         <button className={styles.smallButton} onClick={() => onResolve("bare")} disabled={inactive} aria-label={`Fight ${cardName} bare-handed; take ${strength} damage`}>Bare · {strength} dmg</button>

@@ -135,10 +135,8 @@
   min-height: 0;
   border: 1px solid rgba(27, 35, 42, 0.34);
   border-radius: calc(var(--card-w) * 0.075);
-  background: #fbf8ef;
-  box-shadow:
-    0 1px 2px rgba(38, 31, 22, 0.2),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.72);
+  background: var(--deck-paper);
+  box-shadow: 0 1px 2px rgba(38, 31, 22, 0.2);
   cursor: pointer;
   position: relative;
   font-family: var(--font-body);
@@ -166,20 +164,12 @@
   left: calc(var(--fan-i, 0) * var(--card-w) * 0.3);
 }
 
-.faceDown {
-  background: #17324d;
-  border-color: rgba(15, 32, 49, 0.72);
-  box-shadow:
-    0 2px 5px color-mix(in srgb, var(--ink) 20%, transparent),
-    inset 0 0 0 1px rgba(255, 250, 235, 0.58);
-}
-
+/* Three more edges under the top card, so the stock looks like a stack. */
 .stockStack {
   box-shadow:
-    2px 2px 0 -1px var(--paper-deep),
-    3px 3px 0 -1px rgba(15, 32, 49, 0.6),
-    0 3px 7px color-mix(in srgb, var(--ink) 22%, transparent),
-    inset 0 0 0 1px rgba(255, 250, 235, 0.58);
+    1px 1px 0 0 var(--deck-paper), 1.5px 1.5px 0 0 rgba(27, 35, 42, 0.4),
+    3px 3px 0 0 var(--deck-paper), 3.5px 3.5px 0 0 rgba(27, 35, 42, 0.4),
+    0 5px 9px color-mix(in srgb, var(--ink) 22%, transparent);
 }
 .stockCount,
 .runCount {
@@ -198,17 +188,20 @@
   pointer-events: none;
 }
 
-.faceDown::before {
-  content: "";
-  position: absolute;
-  inset: 5%;
-  border-radius: calc(var(--card-w) * 0.035);
-  background: url("/artifacts/card-back-compass-simple-v2.jpg") center / 100% 100% no-repeat;
-  pointer-events: none;
-}
-
 .flipping {
   animation: cardFlip 460ms cubic-bezier(.2,.8,.2,1) both;
+}
+/* The back stays on until the card is edge-on, then the face is showing. */
+.flipping::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--deck-back) center / 100% 100%;
+  animation: backAway 460ms linear both;
+}
+@keyframes backAway {
+  0%, 50% { opacity: 1; }
+  51%, 100% { opacity: 0; }
 }
 
 @keyframes cardFlip {
@@ -217,148 +210,23 @@
   100% { transform: rotateY(0deg) scale(1); filter: brightness(1); }
 }
 
-.corner {
-  position: absolute;
-  display: flex;
-  width: 18%;
-  flex-direction: column;
-  align-items: center;
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: calc(var(--card-w) * 0.235);
-  font-weight: 700;
-  line-height: 0.86;
-  z-index: 3;
+.card:not(.faceDown):hover {
+  box-shadow: 0 4px 10px color-mix(in srgb, var(--ink) 24%, transparent);
 }
-.cornerTop {
-  top: 4%;
-  left: 3%;
-}
-.cornerBottom {
-  right: 3%;
-  bottom: 4%;
-  transform: rotate(180deg);
-}
-.cornerSuit {
-  margin-top: 12%;
-  font-size: 0.78em;
-  line-height: 1;
-}
+.jokerCard { border-color: #6b4d92; }
 
-.pipField {
-  position: absolute;
-  inset: 17% 22%;
-  display: block;
-  pointer-events: none;
+/* The card-room rug comes with a matching tablecloth. */
+.table[data-felt] {
+  --line: rgba(255, 255, 255, 0.34);
+  --ink-soft: rgba(255, 255, 255, 0.72);
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgba(255, 255, 255, 0.12), transparent 60%),
+    repeating-linear-gradient(45deg, rgba(0, 0, 0, 0.035) 0 1px, transparent 1px 3px),
+    var(--room-felt);
+  border: 6px solid var(--room-wood);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35), inset 0 2px 14px rgba(0, 0, 0, 0.3);
 }
-
-.cardPip {
-  position: absolute;
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: calc(var(--card-w) * 0.255);
-  line-height: 1;
-  text-shadow: none;
-}
-.acePip {
-  font-size: calc(var(--card-w) * 0.56);
-}
-.top { top: 0; left: 50%; transform: translateX(-50%); }
-.upperCenter { top: 22%; left: 50%; transform: translateX(-50%); }
-.middleLeft { top: 50%; left: 0; transform: translateY(-50%); }
-.middleRight { top: 50%; right: 0; transform: translateY(-50%); }
-.center { top: 50%; left: 50%; transform: translate(-50%, -50%); }
-.lowerCenter { bottom: 22%; left: 50%; transform: translateX(-50%) rotate(180deg); }
-.bottom { bottom: 0; left: 50%; transform: translateX(-50%) rotate(180deg); }
-.topLeft { top: 0; left: 0; }
-.topRight { top: 0; right: 0; }
-.bottomLeft { bottom: 0; left: 0; transform: rotate(180deg); }
-.bottomRight { bottom: 0; right: 0; transform: rotate(180deg); }
-
-.courtField {
-  position: absolute;
-  inset: 12% 19%;
-  overflow: hidden;
-  border: 1px solid rgba(24, 49, 72, 0.34);
-  background: #f6efdf;
-  border-radius: 1px;
-  pointer-events: none;
-}
-.courtPortrait {
-  position: absolute;
-  left: 0;
-  width: 100%;
-  height: 53%;
-  background-image: url("/artifacts/solitaire-court-portraits-simple-v2.jpg");
-  background-repeat: no-repeat;
-  background-size: 300% auto;
-  background-position-y: 35%;
-}
-.courtTop { top: -2%; }
-.courtBottom { bottom: -2%; transform: rotate(180deg); }
-.jack { background-position-x: 0%; }
-.queen { background-position-x: 50%; }
-.king { background-position-x: 100%; }
-.courtSuit {
-  position: absolute;
-  z-index: 2;
-  top: 50%;
-  left: 50%;
-  display: grid;
-  width: calc(var(--card-w) * 0.24);
-  aspect-ratio: 1;
-  place-items: center;
-  transform: translate(-50%, -50%) rotate(45deg);
-  border: 1px solid currentColor;
-  background: #fbf8ef;
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: calc(var(--card-w) * 0.18);
-  line-height: 1;
-}
-.courtSuit > span {
-  transform: rotate(-45deg);
-}
-
-.jokerArt {
-  position: absolute;
-  inset: 21% 20%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: calc(var(--card-w) * 0.05);
-  border: 1px solid currentColor;
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: calc(var(--card-w) * 0.48);
-  line-height: 1;
-}
-.jokerArt small {
-  font-size: calc(var(--card-w) * 0.105);
-  font-weight: 700;
-  letter-spacing: 0.08em;
-}
-
-.card:hover {
-  box-shadow: 0 4px 10px color-mix(in srgb, var(--ink) 24%, transparent), inset 0 0 0 1px rgba(255, 255, 255, 0.42);
-}
-.red { color: #a33c32; }
-.black { color: #172b3b; }
-.joker { color: #5b4778; }
-.jokerCard {
-  background: #faf6ee;
-  border-color: #6b4d92;
-}
-
-/* Each palette reads the common card illustration differently: cooler
-   blueprint/observatory inks, warmer workshop/field paper, and high contrast
-   monochrome for noir. The art remains a recognizable shared deck. */
-:global(:root[data-theme="blueprint"]) .faceDown { filter: hue-rotate(8deg) saturate(0.86); }
-:global(:root[data-theme="copper"]) .faceDown { filter: sepia(0.25) saturate(1.18) hue-rotate(334deg); }
-:global(:root[data-theme="forest"]) .faceDown { filter: saturate(0.82) hue-rotate(42deg); }
-:global(:root[data-theme="plum"]) .faceDown { filter: hue-rotate(46deg) saturate(0.86); }
-:global(:root[data-theme="frost"]) .faceDown { filter: grayscale(0.22) hue-rotate(155deg) saturate(0.82); }
-:global(:root[data-theme="sunset"]) .faceDown { filter: sepia(0.24) saturate(1.1); }
-:global(:root[data-theme="slate"]) .faceDown { filter: grayscale(0.36) contrast(1.06); }
-:global(:root[data-theme="rose"]) .faceDown { filter: hue-rotate(320deg) saturate(0.92); }
-:global(:root[data-theme="noir"]) .faceDown { filter: grayscale(1) contrast(1.45); }
+.table[data-felt] .slot { background: rgba(0, 0, 0, 0.1); }
 
 /* Face-up cards can be dragged, so a touch on one must not start a page pan. */
 .card:not(.faceDown) { touch-action: none; }
@@ -369,9 +237,7 @@
   z-index: 50;
   pointer-events: none;
   transition: none;
-  box-shadow:
-    0 14px 26px color-mix(in srgb, var(--ink) 26%, transparent),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.7);
+  box-shadow: 0 14px 26px color-mix(in srgb, var(--ink) 26%, transparent);
 }
 
 .celebrate .foundationCard {
@@ -386,13 +252,14 @@
 .selected {
   outline: 2.5px solid var(--accent);
   outline-offset: 1px;
-  box-shadow: 0 5px 12px color-mix(in srgb, var(--accent) 32%, transparent), inset 0 0 0 1px rgba(255, 255, 255, 0.42);
+  box-shadow: 0 5px 12px color-mix(in srgb, var(--accent) 32%, transparent);
   transform: translateY(-4px) rotate(-1deg);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .card { transition: none; }
-  .flipping { animation: none; }
+  .flipping, .flipping::after { animation: none; }
+  .flipping::after { opacity: 0; }
   .selected { transform: none; }
   .celebrate .foundationCard { animation: none; }
 }
@@ -460,35 +327,12 @@
 }
 
 /* ===========================================================================
-   THE GRID — the Konami deck.
-
-   The paper deck is photographic: an engraved compass on the back, painted
-   court portraits on the faces. Both are artefacts from the wrong century once
-   the site goes black-and-cyan, so on the Grid the whole deck is rebuilt out of
-   CSS — a procedural back, geometric courts, neon ink on a dark body. Nothing
-   here is layout: same boxes, same hit targets, only surface.
-
-   Everything below is scoped to :root[data-egg="tron"]. Paper mode and all nine
-   data-theme palettes must stay pixel-identical, so no base rule is edited —
-   only overridden. This block sits last in the file on purpose: several of the
-   per-theme .faceDown filters above match at equal specificity, and source
-   order is what settles them.
+   THE GRID. The deck is already right: useDeck() deals the Light-Cycle pack
+   there. This block only relights the table, the edges, and the selection.
+   Scoped to :root[data-egg="tron"]; paper mode and the themes never see it.
    =========================================================================== */
 
 :global(:root[data-egg="tron"]) .layout {
-  /* Reds go hot magenta, blacks electric cyan — two tones, not four. Klondike
-     is played by reading ALTERNATING COLOUR down a column, and a strict binary
-     makes that read instant; a four-colour deck turns the most important
-     gameplay signal into a lookup. (It is also the only scheme CSS alone can
-     apply consistently here — foundation cards carry no suit in the DOM.) */
-  /* Lifted from #ff3ca0: that scored ~6:1 on this card body against cyan's
-     ~17:1, so the red pips were visibly dimmer — and on a Spider table the corner
-     suit is only ~5.6px, where the dimmer of the two is the one that drops out.
-     This keeps the hot-pink identity at roughly 8:1. */
-  --g-red: #ff79c8;
-  --g-black: #7df9ff;
-  --g-joker: #c07dff;
-  --g-face: #050d14; /* card body stays dark so the ink is the light source */
   --g-edge: rgba(125, 249, 255, 0.38);
   --g-edge-hot: rgba(125, 249, 255, 0.85);
   --g-bloom: rgba(0, 184, 212, 0.4);
@@ -496,7 +340,11 @@
 
 /* Felt → a lit floor panel, ruled with the same faint cyan grid the rest of the
    Grid stands on. Static gradients only; the animated floor is body::before. */
-:global(:root[data-egg="tron"]) .table {
+:global(:root[data-egg="tron"]) .table,
+:global(:root[data-egg="tron"]) .table[data-felt] {
+  --line: rgba(125, 249, 255, 0.32);
+  --ink-soft: #7fd4e8;
+  border-width: 1px;
   background:
     linear-gradient(rgba(125, 249, 255, 0.055) 1px, transparent 1px) 0 0 / 34px 34px,
     linear-gradient(90deg, rgba(125, 249, 255, 0.055) 1px, transparent 1px) 0 0 / 34px 34px,
@@ -521,114 +369,18 @@
 }
 
 :global(:root[data-egg="tron"]) .card {
-  background: linear-gradient(180deg, #071119 0%, var(--g-face) 55%, #030a10 100%);
   border-color: var(--g-edge);
-  box-shadow: 0 0 10px rgba(0, 184, 212, 0.22), inset 0 0 0 1px rgba(125, 249, 255, 0.07);
-  /* The Grid gives <body> a 3px cyan text-shadow. On a 22px-wide Spider card
-     that smears rank and pips into fuzz, so cards opt out wholesale and only
-     the marks big enough to carry it get glow back individually below. */
+  box-shadow: 0 0 10px rgba(0, 184, 212, 0.22);
+  /* The Grid's body glow smears a 5px index into fuzz, so cards opt out. */
   text-shadow: none;
 }
 :global(:root[data-egg="tron"]) .card:hover {
   border-color: var(--g-edge-hot);
-  box-shadow: 0 0 18px var(--g-bloom), inset 0 0 0 1px rgba(125, 249, 255, 0.18);
+  box-shadow: 0 0 18px var(--g-bloom);
 }
-
-/* Corner index switches to the Grid's mono, but the suit pip is pinned back to
-   the serif face: it is the same glyph shape as paper mode, and Plex Mono has
-   no card suits so the fallback would vary by platform. */
-:global(:root[data-egg="tron"]) .corner {
-  font-family: var(--font-body);
-}
-:global(:root[data-egg="tron"]) .cornerSuit {
-  font-family: Georgia, "Times New Roman", serif;
-}
-
-:global(:root[data-egg="tron"]) .red { color: var(--g-red); }
-:global(:root[data-egg="tron"]) .black { color: var(--g-black); }
-:global(:root[data-egg="tron"]) .joker { color: var(--g-joker); }
-
-/* The lone ace pip is large enough to hold a glow without turning to mush; the
-   small repeated pips deliberately get none. */
-:global(:root[data-egg="tron"]) .acePip {
-  text-shadow: 0 0 8px color-mix(in srgb, currentColor 55%, transparent);
-}
-
 :global(:root[data-egg="tron"]) .jokerCard {
-  background: linear-gradient(180deg, #120a1c, #06040b);
   border-color: rgba(192, 125, 255, 0.55);
-  box-shadow: 0 0 14px rgba(150, 60, 255, 0.32), inset 0 0 0 1px rgba(192, 125, 255, 0.12);
-}
-:global(:root[data-egg="tron"]) .jokerArt {
-  border-color: color-mix(in srgb, currentColor 60%, transparent);
-  box-shadow: 0 0 12px color-mix(in srgb, currentColor 28%, transparent);
-  text-shadow: 0 0 8px color-mix(in srgb, currentColor 45%, transparent);
-}
-
-/* --- Card back ------------------------------------------------------------
-   The compass photograph is dropped for a procedural back: a cyan micro-grid
-   with a bloom at its centre. The cell size is derived from --card-w so the
-   pattern holds its proportions from a 72px Klondike card down to a 22px
-   Spider one, which a fixed-pixel pattern would not. */
-:global(:root[data-egg="tron"]) .card.faceDown {
-  background: linear-gradient(180deg, #061019, #03080d);
-  border-color: rgba(125, 249, 255, 0.42);
-  box-shadow: 0 0 12px rgba(0, 184, 212, 0.3), inset 0 0 0 1px rgba(125, 249, 255, 0.1);
-  /* The nine paper palettes tint the printed back with hue/sepia filters. None
-     of them mean anything over a back that is already pure cyan, and noir's
-     grayscale(1) would kill it outright. */
-  filter: none;
-}
-:global(:root[data-egg="tron"]) .card.faceDown::before {
-  background-color: #04101a;
-  background-image:
-    radial-gradient(circle at 50% 50%, rgba(125, 249, 255, 0.5), rgba(125, 249, 255, 0) 58%),
-    linear-gradient(rgba(125, 249, 255, 0.32) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(125, 249, 255, 0.32) 1px, transparent 1px);
-  background-size:
-    100% 100%,
-    max(4px, calc(var(--card-w) * 0.2)) max(4px, calc(var(--card-w) * 0.2)),
-    max(4px, calc(var(--card-w) * 0.2)) max(4px, calc(var(--card-w) * 0.2));
-  background-position: center;
-  background-repeat: no-repeat, repeat, repeat;
-  box-shadow: inset 0 0 0 1px rgba(125, 249, 255, 0.45);
-}
-
-/* --- Courts ---------------------------------------------------------------
-   No faces. The two portrait plates become a mirrored cyan lattice whose
-   density climbs with rank (jack sparse → king dense), and the suit badge grows
-   into the card's principal mark. A court card then reads as "corner letter +
-   big suit" even at 22px, which the painted portraits never did. The lattice
-   period has a pixel floor so the king does not collapse into a solid wash. */
-:global(:root[data-egg="tron"]) .courtField {
-  background: linear-gradient(180deg, #071119, #040b12);
-  border-color: rgba(125, 249, 255, 0.4);
-  box-shadow: inset 0 0 14px rgba(0, 184, 212, 0.22);
-}
-:global(:root[data-egg="tron"]) .courtPortrait {
-  /* Kept deliberately faint: this is substrate, not the subject. The corner
-     index and the suit badge are what a player actually reads. */
-  background-image:
-    repeating-linear-gradient(45deg, rgba(125, 249, 255, 0.24) 0 1px, transparent 1px var(--g-court-gap)),
-    repeating-linear-gradient(-45deg, rgba(125, 249, 255, 0.24) 0 1px, transparent 1px var(--g-court-gap));
-  background-size: 100% 100%;
-  background-position: center;
-  background-repeat: no-repeat;
-}
-:global(:root[data-egg="tron"]) .jack { --g-court-gap: max(7px, calc(var(--card-w) * 0.2)); }
-:global(:root[data-egg="tron"]) .queen { --g-court-gap: max(4.5px, calc(var(--card-w) * 0.12)); }
-:global(:root[data-egg="tron"]) .king { --g-court-gap: max(2.8px, calc(var(--card-w) * 0.075)); }
-
-/* Decorative overlay inside a pointer-events:none, absolutely-centred field —
-   growing it changes no hit target. */
-:global(:root[data-egg="tron"]) .courtSuit {
-  width: calc(var(--card-w) * 0.42);
-  font-size: calc(var(--card-w) * 0.3);
-  background: #03080d;
-  box-shadow:
-    0 0 12px color-mix(in srgb, currentColor 42%, transparent),
-    inset 0 0 8px color-mix(in srgb, currentColor 18%, transparent);
-  text-shadow: 0 0 7px color-mix(in srgb, currentColor 45%, transparent);
+  box-shadow: 0 0 14px rgba(150, 60, 255, 0.32);
 }
 
 /* --- Affordances ----------------------------------------------------------

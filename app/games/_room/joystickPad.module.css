@@ -1,0 +1,76 @@
+.pad {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.2rem 2.5rem;
+  margin-top: 1.25rem;
+  padding: 1.3rem 3.6rem 1.4rem 1.5rem;
+}
+.words { flex: 1 1 18rem; }
+.words h2 { margin: 0 0 0.35rem; font-size: clamp(1.3rem, 3vw, 1.6rem); }
+.words p { margin: 0; color: var(--ink-soft); }
+
+.words .lamps { display: flex; gap: 7px; margin-top: 0.9rem; }
+.lamps i {
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--room-ink);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--room-red) 28%, var(--paper-deep));
+  transition: background 0.12s ease;
+}
+.lamps .on { background: var(--room-brass); box-shadow: 0 0 8px var(--room-brass); }
+
+.controls { display: flex; align-items: center; gap: 1.8rem; }
+.stick {
+  display: grid;
+  grid: ". up ." 48px "left . right" 48px ". down ." 48px / 48px 48px 48px;
+}
+.pad button { cursor: pointer; touch-action: manipulation; }
+.stick button {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--room-ink);
+  border-radius: 8px;
+  background: var(--room-cab-b);
+  color: var(--room-cream);
+}
+.stick span { display: grid; }
+.buttons { display: flex; gap: 0.8rem; }
+.buttons button {
+  width: 56px;
+  height: 56px;
+  border: 1px solid var(--room-ink);
+  border-radius: 50%;
+  background: var(--room-red);
+  color: var(--room-cream);
+  font: 800 1.1rem var(--font-body);
+}
+.buttons button:first-child { translate: 0 10px; }
+.stick button:active,
+.buttons button:active { filter: brightness(1.3); }
+
+.close {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: none;
+  background: none;
+  color: var(--ink-soft);
+}
+.close:hover { color: var(--ink); }
+
+:global(:root[data-egg='tron']) .stick button,
+:global(:root[data-egg='tron']) .buttons button {
+  border-color: var(--accent);
+  background: transparent;
+  color: var(--accent);
+}
+:global(:root[data-egg='tron']) .lamps i { border-color: var(--accent); background: transparent; }
+:global(:root[data-egg='tron']) .lamps .on { background: var(--accent); }

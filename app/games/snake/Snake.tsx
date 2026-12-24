@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useReducer, useRef } from "react";
+import { useEffect, useReducer, useRef, type CSSProperties } from "react";
 import styles from "./snake.module.css";
 import SaveSlot from "../_components/SaveSlot";
-import { unlock, recordPlayed, recordWin } from "@/lib/arcade";
+import { unlock, recordPlayed, recordScore, recordWin } from "@/lib/arcade";
+import { useBoard } from "@/lib/useGear";
 import { bloop } from "@/lib/sound";
 import { summonZote } from "@/app/_components/eggs/ZoteHeckler";
 import { reducer, createInitialState, COLS, ROWS, FISH_SCORE, type Dir, type GameState } from "./engine";
@@ -24,6 +25,7 @@ const KEY_DIR: Record<string, Dir> = {
 };
 
 export default function Snake() {
+  const board = useBoard("snake");
   const [state, dispatch] = useReducer(reducer, undefined, createInitialState);
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -32,16 +34,20 @@ export default function Snake() {
 
   // Progression + cameo hooks, driven by state transitions.
   const prevScore = useRef(state.score);
+  const wonAt = useRef(state.score);
   const prevStatus = useRef(state.status);
   useEffect(() => {
     if (state.score === prevScore.current + FISH_SCORE) bloop(); // that was no dot
     prevScore.current = state.score;
 
     if (state.snake.length >= Math.floor((COLS * ROWS) / 4)) unlock("snk-ouroboros");
-    if (state.score >= 10) recordWin("snake");
+    // Once per crossing: a save loaded past ten arrives paused and doesn't pay.
+    if (state.score >= 10 && wonAt.current < 10 && state.status === "running") recordWin("snake");
+    wonAt.current = state.score;
 
-    if (state.status === "over" && prevStatus.current !== "over" && state.score <= 2) {
-      summonZote("score");
+    if (state.status === "over" && prevStatus.current !== "over") {
+      recordScore("snake", state.score);
+      if (state.score <= 2) summonZote("score");
     }
     prevStatus.current = state.status;
   }, [state]);
@@ -94,9 +100,6 @@ export default function Snake() {
   const headKey = `${state.snake[0].x},${state.snake[0].y}`;
   const bodyKeys = new Set(state.snake.slice(1).map((p) => `${p.x},${p.y}`));
   const foodKey = `${state.food.x},${state.food.y}`;
-  // Habitats step forward with the score, so the board gains a little sense of
-  // journey without changing the game rules or distracting from the cells.
-  const habitatStage = Math.min(3, Math.floor(state.score / 5));
 
   const cells = [];
   for (let y = 0; y < ROWS; y++) {
@@ -122,7 +125,8 @@ export default function Snake() {
           className={styles.board}
           role="img"
           aria-label={`Snake board. Score ${state.score}. Snake length ${state.snake.length}. ${state.status}.`}
-          data-habitat-stage={habitatStage}
+          data-art={board.src ? board.id : undefined}
+          style={board.src ? ({ "--board-art": `url("${board.src}")` } as CSSProperties) : undefined}
           // Purely presentational: the Grid skin aims the head's leading edge
           // off this. The committed dir (not pendingDir) is the one the head
           // actually travelled this tick.

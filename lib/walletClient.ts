@@ -13,14 +13,25 @@
 
 import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
+import { WIN_TROPHIES } from "@/lib/achievements";
 import { whenAuthKnown } from "@/lib/arcadeAuth";
 import {
-  accrue, applyAction, dayKey, newWallet, normalizeWallet,
+  accrue, applyAction, dayKey, equippedIn, mergeWins, needsBackfill, newWallet, normalizeWallet, owns,
   type Outcome, type Wallet, type WalletAction,
 } from "@/lib/wallet";
 
 const LS_WALLET = "bl:wallet";
 export const WALLET_EVENT = "bl:wallet-change";
+/** What's in use, copied out so the next page can dress itself before the
+ *  wallet has answered. lib/useGear.ts reads it. */
+export const LS_GEAR = "bl:gear";
+export interface Gear {
+  deck: string;
+  snake: string;
+  tetris: string;
+  /** Owns the card-room rug, so card tables wear the matching cloth. */
+  felt: boolean;
+}
 
 export type ActResult =
   | { ok: true; wallet: Wallet; outcome: Outcome | null; accrued: number }
@@ -28,7 +39,23 @@ export type ActResult =
 
 const tz = () => -new Date().getTimezoneOffset();
 
+/** The newest wallet this page has seen, so a component that mounts late
+ *  doesn't start blank. */
+let latest: { signedIn: boolean; wallet: Wallet } | null = null;
+
 function broadcast(wallet: Wallet) {
+  if (latest) latest = { ...latest, wallet };
+  const gear: Gear = {
+    deck: equippedIn(wallet, "deck"),
+    snake: equippedIn(wallet, "snake"),
+    tetris: equippedIn(wallet, "tetris"),
+    felt: owns(wallet, "rug"),
+  };
+  try {
+    localStorage.setItem(LS_GEAR, JSON.stringify(gear));
+  } catch {
+    /* storage blocked: gear just arrives with the wallet instead */
+  }
   window.dispatchEvent(new CustomEvent(WALLET_EVENT, { detail: { wallet } }));
 }
 
@@ -38,23 +65,40 @@ export const announceWallet = broadcast;
 
 // --- guest wallet (localStorage) ------------------------------------------------
 
-function localTrophyCount(): number {
+function localList(key: string): string[] {
   try {
-    const raw = localStorage.getItem("bl:achievements");
-    return raw ? (JSON.parse(raw) as string[]).length : 0;
+    const list: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
+    return Array.isArray(list) ? list.filter((v): v is string => typeof v === "string") : [];
   } catch {
-    return 0;
+    return [];
   }
+}
+
+/** One win for every game this browser remembers winning before wallets
+ *  counted them. */
+function pastLocalWins(): Record<string, number> {
+  const games = [...localList("bl:wins"), ...localList("bl:achievements").map((key) => WIN_TROPHIES[key])];
+  return Object.fromEntries(games.filter(Boolean).map((g) => [g, 1]));
 }
 
 function loadLocal(now: number): Wallet {
   try {
     const raw = localStorage.getItem(LS_WALLET);
-    if (raw) return normalizeWallet(JSON.parse(raw), now);
+    if (raw) {
+      const data: unknown = JSON.parse(raw);
+      const wallet = normalizeWallet(data, now);
+      return needsBackfill(data) ? mergeWins(wallet, pastLocalWins()) : wallet;
+    }
   } catch {
     /* blocked or corrupt — start fresh */
   }
-  return newWallet(now, localTrophyCount());
+  return mergeWins(newWallet(now, localList("bl:achievements").length), pastLocalWins());
+}
+
+/** What a guest won in this browser, to bring along when they sign in. */
+export function localProgress(): { wins: Record<string, number>; flags: string[] } {
+  const { wins, flags } = loadLocal(Date.now());
+  return { wins, flags: Object.keys(flags) };
 }
 
 function saveLocal(w: Wallet) {
@@ -118,8 +162,24 @@ export function walletAct(action: WalletAction | null, { quiet = false } = {}): 
 
 async function actAs(signedIn: boolean, action: WalletAction | null, quiet = false): Promise<ActResult> {
   const res = signedIn ? await actServer(action) : actLocal(action);
-  if (res.wallet && !quiet) broadcast(res.wallet);
+  if (res.wallet) {
+    latest = { signedIn, wallet: res.wallet };
+    if (!quiet) broadcast(res.wallet);
+  }
   return res;
+}
+
+/** Several components on a page want the wallet at once; they share one read. */
+let reading: { signedIn: boolean; result: Promise<ActResult> } | null = null;
+function readWallet(signedIn: boolean): Promise<ActResult> {
+  if (reading?.signedIn !== signedIn) {
+    const mine = { signedIn, result: actAs(signedIn, null) };
+    reading = mine;
+    void mine.result.finally(() => {
+      if (reading === mine) reading = null;
+    });
+  }
+  return reading!.result;
 }
 
 /**
@@ -147,7 +207,8 @@ export function useWallet() {
     // Straight from useSession rather than whenAuthKnown: on a sign-in this
     // effect can run before the toaster has told lib/arcadeAuth.
     const signedIn = status === "authenticated";
-    void actAs(signedIn, null).then((res) => {
+    if (latest?.signedIn === signedIn) setWallet(latest.wallet);
+    void readWallet(signedIn).then((res) => {
       if (live && res.ok) setAccrued(res.accrued);
     });
     // Guests: another tab spending zinc should show up here too.

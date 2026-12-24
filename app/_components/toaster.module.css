@@ -1,0 +1,76 @@
+/* Paper scraps that slide in at the bottom corner. */
+
+.stack {
+  position: fixed;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  z-index: 200;
+  display: flex;
+  width: min(340px, calc(100vw - 2rem));
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.6rem;
+  pointer-events: none;
+}
+
+.toast {
+  --preview-w: 46px;
+  position: relative;
+  display: flex;
+  gap: 0.85rem;
+  align-items: center;
+  max-width: 100%;
+  padding: 0.8rem 1rem;
+  pointer-events: auto;
+  animation: slide-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.15);
+}
+@keyframes slide-in {
+  from { opacity: 0; transform: translateX(24px) rotate(1.5deg); }
+  to { opacity: 1; transform: none; }
+}
+
+.pay { gap: 0.5rem; padding: 0.5rem 0.9rem; font-size: 0.92rem; }
+.pay strong { font: 700 1.15rem var(--font-display); }
+
+.icon { color: var(--accent); }
+.artifact {
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.kicker { margin: 0; color: var(--accent); font-size: 0.74rem; font-weight: 600; }
+.title { margin: 0; font: 600 1.08rem / 1.25 var(--font-display); }
+.text { margin: 0.1rem 0 0; color: var(--ink-soft); font-size: 0.82rem; line-height: 1.4; }
+
+.actions { display: flex; flex-wrap: wrap; gap: 0.3rem 0.8rem; align-items: center; margin-top: 0.4rem; font-size: 0.82rem; }
+.actions button {
+  min-height: 34px;
+  padding: 0 0.8rem;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--paper);
+  font: 600 0.82rem var(--font-body);
+  cursor: pointer;
+}
+.actions button:hover { background: var(--accent-warm); }
+
+.close {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  background: none;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast { animation: none; }
+}

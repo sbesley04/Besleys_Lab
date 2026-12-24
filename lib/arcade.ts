@@ -10,13 +10,23 @@
 
 import { ACHIEVEMENTS_BY_KEY } from "@/lib/achievements";
 import { whenAuthKnown } from "@/lib/arcadeAuth";
-import { creditLocalAchievements, walletAct } from "@/lib/walletClient";
+import { creditLocalAchievements, localProgress, walletAct } from "@/lib/walletClient";
+import { owns } from "@/lib/wallet";
+import type { Unlock } from "@/lib/unlocks";
 
 const LS_UNLOCKED = "bl:achievements";
 const LS_PLAYED = "bl:played";
 const LS_WINS = "bl:wins";
 
 export const TOAST_EVENT = "bl:toast-achievement";
+/** A win was paid: { amount, unlocked }. The toaster shows both. */
+export const WIN_EVENT = "bl:win";
+export interface WinDetail {
+  amount: number;
+  unlocked: Unlock[];
+}
+/** Good news on screen, for the mirror ball. */
+export const CELEBRATE_EVENT = "bl:celebrate";
 
 function readSet(key: string): Set<string> {
   try {
@@ -82,8 +92,9 @@ export function unlock(...keys: string[]) {
   });
 }
 
-/** Push every locally-unlocked achievement to the server (idempotent), so
- *  anything earned as a guest attaches to the account on the next sign-in.
+/** Push every locally-unlocked achievement to the server (idempotent), and
+ *  the wins that go with them, so anything earned as a guest attaches to the
+ *  account on the next sign-in.
  *  Runs at most once per browser session — re-uploading the whole set on every
  *  navigation is pure noise, and unlock() already writes through as it goes. */
 export function syncLocalToServer() {
@@ -92,6 +103,10 @@ export function syncLocalToServer() {
     sessionStorage.setItem("bl:synced", "1");
   } catch {
     /* storage blocked — fall through and sync anyway */
+  }
+  const progress = localProgress();
+  if (Object.keys(progress.wins).length > 0 || progress.flags.length > 0) {
+    void walletAct({ type: "carry", ...progress });
   }
   const local = [...readSet(LS_UNLOCKED)];
   for (let i = 0; i < local.length; i += 20) {
@@ -136,14 +151,31 @@ export function recordPlayed(slug: string) {
   if (hour >= 2 && hour < 5) unlock("meta-night-shift");
 }
 
-/** Call on any game win: tracks Renaissance Scientist (wins in 4 games) and
- *  pays the first-win-of-the-day zinc bonus for this game. */
-export function recordWin(slug: string) {
-  void walletAct({ type: "win", game: slug });
+/**
+ * Call once per won game. Pays the win, counts it towards decks, boards, and
+ * themes, announces both, and tracks Renaissance Scientist (wins in 4 games).
+ * `mode` is the difficulty or variant; harder ones pay more (WIN_PAY in
+ * lib/wallet.ts).
+ */
+export function recordWin(slug: string, mode?: string) {
+  // Read straight off <html>: lib/grid.ts imports this file.
+  const grid = document.documentElement.dataset.egg === "tron";
+  void walletAct({ type: "win", game: slug, mode, grid }).then((res) => {
+    if (!res.ok || res.outcome?.type !== "win") return;
+    const detail: WinDetail = { amount: res.outcome.amount, unlocked: res.outcome.unlocked };
+    window.dispatchEvent(new CustomEvent(WIN_EVENT, { detail }));
+    if (owns(res.wallet, "disco-ball")) window.dispatchEvent(new Event(CELEBRATE_EVENT));
+    if (Object.keys(res.wallet.wins).length >= 4) unlock("meta-renaissance");
+  });
   const wins = readSet(LS_WINS);
   wins.add(slug);
   writeSet(LS_WINS, wins);
   if (wins.size >= 4) unlock("meta-renaissance");
+}
+
+/** Call when a scored game ends. The cabinets show the best one. */
+export function recordScore(slug: string, score: number) {
+  if (score > 0) void walletAct({ type: "score", game: slug, score });
 }
 
 /** Best-effort game-result recording (high scores / stats). Signed-in only. */

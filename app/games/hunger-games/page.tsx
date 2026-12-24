@@ -1,5 +1,6 @@
 import Link from "next/link";
 import HungerGames from "./HungerGames";
+import NextUnlock from "../_components/NextUnlock";
 
 export const metadata = {
   title: "Hunger Games Simulator",
@@ -24,10 +25,11 @@ export default async function HungerGamesPage({
       <h1 style={{ fontFamily: "var(--font-display)", fontSize: "2.6rem", margin: "0.5rem 0 0.25rem" }}>
         Hunger Games Simulator
       </h1>
-      <p style={{ color: "var(--ink-soft)", margin: "0 0 1.75rem", maxWidth: "60ch" }}>
+      <p style={{ color: "var(--ink-soft)", margin: 0, maxWidth: "60ch" }}>
         Enter your tributes, tune their traits, and let the arena decide. Every run generates a
         unique terrain, weather system, and shrinking border — watch it play out turn by turn.
       </p>
+      <div style={{ margin: "0 0 1.75rem" }}><NextUnlock /></div>
       <HungerGames initialRunId={query?.run} initialRosterId={query?.roster} />
     </main>
   );

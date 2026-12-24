@@ -1,0 +1,32 @@
+.lights {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+  animation: fade 3.6s ease both;
+}
+@keyframes fade {
+  0%, 100% { opacity: 0; }
+  12%, 65% { opacity: 1; }
+}
+.turning {
+  position: absolute;
+  left: 50%;
+  top: 22%;
+  animation: turn 3.6s linear both;
+}
+@keyframes turn {
+  to { rotate: 62deg; }
+}
+.turning i {
+  position: absolute;
+  width: var(--size);
+  height: calc(var(--size) * 0.72);
+  border-radius: 40%;
+  transform: rotate(var(--turn)) translateX(var(--out));
+}
+.tint0 { background: color-mix(in srgb, var(--room-brass) 60%, transparent); box-shadow: 0 0 18px var(--room-brass); }
+.tint1 { background: color-mix(in srgb, var(--room-neon) 42%, transparent); box-shadow: 0 0 18px color-mix(in srgb, var(--room-neon) 70%, transparent); }
+.tint2 { background: color-mix(in srgb, var(--room-glow) 62%, transparent); box-shadow: 0 0 18px var(--room-glow); }

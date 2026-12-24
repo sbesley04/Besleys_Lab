@@ -20,6 +20,7 @@ import {
 import ArenaMap from "./ArenaMap";
 import styles from "./hungerGames.module.css";
 import { unlock, recordPlayed, recordWin } from "@/lib/arcade";
+import Icon from "@/app/_components/Icon";
 
 // The interactive simulator. Two stages:
 //   setup — roster editor (add/edit/remove tributes, import/export, save/load)
@@ -432,7 +433,7 @@ export default function HungerGames({
 
           <div className={styles.playbar}>
             <button type="button" className={styles.btn} onClick={() => { setPlaying(false); setTurn(0); }} disabled={turn === 0}>
-              ⏮ Start
+              <Icon name="to-start" /> Start
             </button>
             <button
               type="button"
@@ -440,7 +441,7 @@ export default function HungerGames({
               onClick={() => { setPlaying(false); setTurn((t) => Math.max(0, t - 1)); }}
               disabled={turn === 0}
             >
-              ◀ Prev
+              <Icon name="prev" /> Prev
             </button>
             <button
               type="button"
@@ -455,7 +456,7 @@ export default function HungerGames({
               }}
               aria-label={finished ? "Replay simulation" : playing ? "Pause simulation" : "Play simulation"}
             >
-              {finished ? "↻ Replay" : playing ? "❚❚ Pause" : "▶ Play"}
+              <Icon name={finished ? "again" : playing ? "pause" : "play"} /> {finished ? "Replay" : playing ? "Pause" : "Play"}
             </button>
             <button
               type="button"
@@ -463,7 +464,7 @@ export default function HungerGames({
               onClick={() => { setPlaying(false); setTurn((t) => Math.min(result.snapshots.length - 1, t + 1)); }}
               disabled={finished}
             >
-              Next ▶
+              Next <Icon name="play" />
             </button>
             <label className={styles.feedMeta}>
               Speed{" "}
@@ -510,7 +511,7 @@ export default function HungerGames({
                     </span>
                     <span className={styles.feedMeta}>
                       {p.alive ? `${p.health} hp` : "fallen"}
-                      {p.kills > 0 && ` · ${p.kills} ⚔`}
+                      {p.kills > 0 && <> · {p.kills} <Icon name="swords" label={p.kills === 1 ? "kill" : "kills"} /></>}
                     </span>
                   </li>
                 ))}
@@ -525,7 +526,7 @@ export default function HungerGames({
                     className={deathsThisTurn.has(p.name) ? styles.feedDeath : styles.feedItem}
                   >
                     <span className={styles.feedName}>
-                      {deathsThisTurn.has(p.name) && "☠ "}
+                      {deathsThisTurn.has(p.name) && <><Icon name="skull" label="Fallen:" /> </>}
                       {p.name}
                     </span>
                     <span className={styles.feedMeta}>District {p.district}</span>
@@ -544,7 +545,7 @@ export default function HungerGames({
               {result.outcome === "winner" ? (
                 <>
                   <span className={styles.feedMeta}>Victor of the arena</span>
-                  <p className={styles.winnerName}>🏆 {result.winner}</p>
+                  <p className={styles.winnerName}><Icon name="trophy" /> {result.winner}</p>
                 </>
               ) : result.outcome === "wipeout" ? (
                 <p className={styles.winnerName}>No survivors — the arena wins.</p>
@@ -596,14 +597,14 @@ export default function HungerGames({
             className={styles.btn}
             onClick={() => startSimulation(randomSeed())}
           >
-            🎲 New simulation
+            <Icon name="die" /> New simulation
           </button>
           <button type="button" className={styles.btn} onClick={backToSetup}>
-            ✎ Edit roster
+            <Icon name="pencil" /> Edit roster
           </button>
           {signedIn ? (
             <button type="button" className={styles.btn} onClick={saveProgress} disabled={busy}>
-              💾 Save progress
+              <Icon name="save" /> Save progress
             </button>
           ) : (
             <span className={styles.feedMeta}>
@@ -772,10 +773,10 @@ export default function HungerGames({
                 maxLength={40}
               />
               <button type="button" className={styles.btn} onClick={saveRoster} disabled={busy}>
-                💾 Save roster
+                <Icon name="save" /> Save roster
               </button>
               <button type="button" className={styles.btn} onClick={loadProgress} disabled={busy}>
-                ⏯ Resume saved game
+                <Icon name="load" /> Resume saved game
               </button>
             </div>
             {savedRosters.length > 0 && (
@@ -825,7 +826,7 @@ export default function HungerGames({
             style={{ maxWidth: 140 }}
           />
           <button type="button" className={styles.btnPrimary} onClick={() => startSimulation()}>
-            ▶ Start simulation
+            <Icon name="play" /> Start simulation
           </button>
         </div>
         <p className={styles.hint} style={{ margin: "0.75rem 0 0" }}>

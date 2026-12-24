@@ -49,6 +49,9 @@
 
   /* Game room (the /games hub) — furniture hues. Fixed rather than themed:
      they're painted objects sitting in the room, and read on every paper. */
+  --room-ink:       #2b2017;
+  --room-wall:      #9fb09a;
+  --room-floor:     #c0915f;
   --room-wood:      #8b6443;
   --room-wood-dark: #4a3526;
   --room-felt:      #3f6a4c;
@@ -94,11 +97,13 @@
   --shadow-lift:  0 8px 20px rgba(0, 0, 0, 0.5);
 }
 :root[data-theme='blueprint'] body {
+  /* Drafting film: a fine grid with a heavier line every fifth square. */
   background-image:
-    linear-gradient(rgba(22, 38, 62, 0.68), rgba(22, 38, 62, 0.68)),
-    url('/artifacts/blueprint-paper-optimized.jpg');
-  background-size: auto, 760px 760px;
-  background-repeat: repeat;
+    linear-gradient(rgba(220, 232, 245, 0.075) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(220, 232, 245, 0.075) 1px, transparent 1px),
+    linear-gradient(rgba(220, 232, 245, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(220, 232, 245, 0.035) 1px, transparent 1px);
+  background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px;
 }
 /* Terminal palettes: each remaps the same paper-lab tokens, so every page,
    game, card, and focus treatment stays readable without special cases. */
@@ -109,8 +114,8 @@
   --shadow-rest: 0 1px 2px rgba(0, 0, 0, 0.4); --shadow-lift: 0 8px 20px rgba(0, 0, 0, 0.52);
 }
 :root[data-theme='copper'] body {
-  background-image: linear-gradient(rgba(43, 29, 23, 0.63), rgba(43, 29, 23, 0.63)), url('/artifacts/copper-workshop-paper-optimized.jpg');
-  background-size: auto, 820px 820px;
+  background-image: linear-gradient(rgba(43, 29, 23, 0.5), rgba(43, 29, 23, 0.5)), url('/papers/acanthus.webp');
+  background-size: auto, 520px 520px;
   background-repeat: repeat;
 }
 :root[data-theme='forest'] {
@@ -120,8 +125,8 @@
   --shadow-rest: 0 1px 2px rgba(0, 0, 0, 0.38); --shadow-lift: 0 8px 20px rgba(0, 0, 0, 0.5);
 }
 :root[data-theme='forest'] body {
-  background-image: linear-gradient(rgba(28, 42, 34, 0.81), rgba(28, 42, 34, 0.81)), url('/artifacts/forest-field-notebook-optimized.jpg');
-  background-size: auto, 780px 780px;
+  background-image: linear-gradient(rgba(28, 42, 34, 0.5), rgba(28, 42, 34, 0.5)), url('/papers/ferns.webp');
+  background-size: auto, 520px 520px;
   background-repeat: repeat;
 }
 :root[data-theme='plum'] {
@@ -131,8 +136,8 @@
   --shadow-rest: 0 1px 2px rgba(0, 0, 0, 0.38); --shadow-lift: 0 8px 20px rgba(0, 0, 0, 0.5);
 }
 :root[data-theme='plum'] body {
-  background-image: linear-gradient(rgba(44, 32, 52, 0.7), rgba(44, 32, 52, 0.7)), url('/artifacts/plum-observatory-paper-optimized.jpg');
-  background-size: auto, 820px 820px;
+  background-image: linear-gradient(rgba(44, 32, 52, 0.5), rgba(44, 32, 52, 0.5)), url('/papers/stars.webp');
+  background-size: auto, 520px 520px;
   background-repeat: repeat;
 }
 :root[data-theme='frost'] {
@@ -813,11 +818,10 @@ body {
   background: var(--paper-deep);
   color: var(--ink);
   font: 600 0.85rem var(--font-body);
-  box-shadow: var(--shadow-lift);
   transform: translateY(calc(-100% - 1rem));
   transition: transform 0.15s ease;
 }
-.skip-link:focus { transform: translateY(0); }
+.skip-link:focus { transform: translateY(0); box-shadow: var(--shadow-lift); }
 .site-content:focus { outline: none; }
 
 /* --- Grain / noise texture overlay ---------------------------------------
@@ -1366,7 +1370,10 @@ a:hover { color: var(--accent-warm); }
   max-width: min(400px, calc(100vw - 2rem));
   animation: zote-in 0.35s ease;
 }
-.zote-head { flex-shrink: 0; width: 66px; height: 66px; object-fit: contain; filter: drop-shadow(0 2px 2px rgba(0,0,0,0.28)); }
+.zote-head { flex-shrink: 0; width: 92px; height: 84px; object-fit: contain; }
+/* Engravings printed straight onto the page. Dark papers need lighter ink. */
+:root:is([data-theme='blueprint'], [data-theme='copper'], [data-theme='forest'], [data-theme='plum'], [data-theme='noir']) .ink-print { filter: invert(0.88) sepia(0.25) hue-rotate(165deg) brightness(1.15); }
+:root[data-egg='tron'] .ink-print { filter: grayscale(1) invert(1) sepia(1) hue-rotate(150deg) saturate(3); }
 .zote-bubble {
   position: relative;
   background: var(--print);
@@ -1402,31 +1409,10 @@ a:hover { color: var(--accent-warm); }
   .zote-wrap { animation: none; }
 }
 
-/* --- Achievement toast: a paper scrap sliding in from the right ------------- */
-.achievement-toast {
-  display: flex;
-  gap: 0.7rem;
-  align-items: flex-start;
-  padding: 0.8rem 1rem;
-  animation: toast-in 0.3s ease, toast-out 0.4s ease 4.8s forwards;
-}
-.achievement-artifact {
-  width: 54px;
-  height: 54px;
-  flex-shrink: 0;
-  object-fit: cover;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-}
-@keyframes toast-in {
-  from { opacity: 0; transform: translateX(24px) rotate(1.5deg); }
-  to { opacity: 1; transform: none; }
-}
-@keyframes toast-out {
-  to { opacity: 0; transform: translateY(6px); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .achievement-toast { animation: none; }
+/* --- Drawn icons (app/_components/Icon.tsx) --------------------------------- */
+.icon {
+  flex: none;
+  vertical-align: -0.24em;
 }
 
 /* --- Global focus visibility (a11y) ---------------------------------------- */

@@ -11,6 +11,7 @@ import {
   initNet, forward, trainStep, loss as netLoss, truthTable, accuracy,
   DATASETS, type DatasetKey, type Net,
 } from "./engine";
+import Icon from "@/app/_components/Icon";
 
 // A 2-2-1 network training in front of you. Three views, updating together:
 // the network diagram (weights as edge thickness/color), the loss curve, and
@@ -266,8 +267,8 @@ export default function XorNet() {
       </div>
 
       <div className={styles.controls}>
-        <Button onClick={() => step(500)}>⏩ 500 epochs</Button>
-        <Button onClick={() => setSeed((s) => s + 1)}>🎲 New random init</Button>
+        <Button onClick={() => step(500)}><Icon name="fast" /> 500 epochs</Button>
+        <Button onClick={() => setSeed((s) => s + 1)}><Icon name="die" /> New random init</Button>
       </div>
 
       <div className={`${styles.panel} ${styles.fullPanel}`}>

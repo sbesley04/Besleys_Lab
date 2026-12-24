@@ -6,7 +6,8 @@ import { GAME_SLUGS } from "@/lib/saves";
 
 // The signed-in visitor's zinc wallet.
 //   GET  /api/wallet                        → pays passive income, returns the wallet
-//   POST /api/wallet { type, ..., tz }       → daily | win {game} | spin {bet} | buy {id}
+//   POST /api/wallet { type, ..., tz }       → any action parseClientAction() lets through:
+//                                             daily, win, score, equip, neon, shear, carry, spin, buy
 //
 // Every action is resolved here, with a server rng, against the database row —
 // the client only animates what it's told. `tz` is minutes east of UTC so the
@@ -33,8 +34,11 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
   const action = parseClientAction(body);
   if (!action) return NextResponse.json({ error: "Unknown wallet action." }, { status: 400 });
-  if (action.type === "win" && !GAME_SLUGS.has(action.game)) {
+  if ((action.type === "win" || action.type === "score") && !GAME_SLUGS.has(action.game)) {
     return NextResponse.json({ error: "Unknown game." }, { status: 400 });
+  }
+  if (action.type === "carry") {
+    action.wins = Object.fromEntries(Object.entries(action.wins).filter(([game]) => GAME_SLUGS.has(game)));
   }
 
   let res;

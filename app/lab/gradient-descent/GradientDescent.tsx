@@ -11,6 +11,7 @@ import {
   SURFACES, SURFACES_BY_KEY, initOpt, stepOpt, gradNorm,
   OPTIMIZER_LABELS, type OptState, type OptimizerKey,
 } from "./engine";
+import Icon from "@/app/_components/Icon";
 
 // Gradient descent on a 2D loss surface. The surface is painted to a canvas as
 // a heat map with contour bands; the optimizer paths are drawn as an SVG
@@ -284,7 +285,7 @@ export default function GradientDescent() {
           {compare ? "Comparing all three" : "SGD only"}
         </Button>
         <Button onClick={() => { setLr(surface.divergesAbove * 1.35); reset(); }}>
-          💥 Make it diverge
+          <Icon name="burst" /> Make it diverge
         </Button>
       </div>
 

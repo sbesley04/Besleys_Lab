@@ -1,27 +1,39 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
-import { ACHIEVEMENTS_BY_KEY } from "@/lib/achievements";
-import { TOAST_EVENT, setArcadeAuth, syncLocalToServer } from "@/lib/arcade";
-import { secretArtifactForAchievement } from "@/lib/secretArtifacts";
 import Image from "next/image";
+import Link from "next/link";
+import Icon from "./Icon";
+import UnlockPreview from "./UnlockPreview";
+import { ZnCoin } from "@/app/games/_components/WalletBar";
+import { ACHIEVEMENTS_BY_KEY } from "@/lib/achievements";
+import { TOAST_EVENT, WIN_EVENT, setArcadeAuth, syncLocalToServer, type WinDetail } from "@/lib/arcade";
+import { putInUse } from "@/lib/equip";
+import { secretArtifactForAchievement } from "@/lib/secretArtifacts";
+import { unlockName, type Unlock } from "@/lib/unlocks";
+import styles from "./toaster.module.css";
 
-// Global achievement toast stack. Mounted once in the root layout; any game
-// calls unlock() from lib/arcade and a paper-scrap toast slides in here.
-// Also flushes locally-earned achievements to the server once per pageview
-// when the visitor is signed in.
+// The corner everything good shows up in, mounted once in the root layout:
+// achievements, zinc for a win, and newly opened decks, boards, and themes,
+// which can be put to use from here without leaving the game.
+// Also reports the session to lib/arcadeAuth and carries a guest's progress
+// over when they sign in.
 
-interface Toast {
-  id: number;
-  key: string;
-}
+type Toast = { id: number } & (
+  | { type: "achievement"; key: string }
+  | { type: "pay"; amount: number }
+  | { type: "unlock"; unlock: Unlock }
+);
+type NewToast = Toast extends infer T ? (T extends Toast ? Omit<T, "id"> : never) : never;
 
-let nextId = 1;
+/** How long each kind stays. An unlock has a button on it, so it waits. */
+const STAY_MS: Record<Toast["type"], number> = { achievement: 5200, pay: 3200, unlock: 14_000 };
 
 export default function AchievementToaster() {
   const { status } = useSession();
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const nextId = useRef(1);
 
   useEffect(() => {
     if (status === "loading") return;
@@ -29,58 +41,90 @@ export default function AchievementToaster() {
     if (status === "authenticated") syncLocalToServer();
   }, [status]);
 
+  const dismiss = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
+
   useEffect(() => {
-    function onUnlock(e: Event) {
-      const keys = (e as CustomEvent<{ keys: string[] }>).detail?.keys ?? [];
-      const fresh = keys.map((key) => ({ id: nextId++, key }));
-      setToasts((t) => [...t, ...fresh]);
-      for (const toast of fresh) {
-        setTimeout(() => {
-          setToasts((t) => t.filter((x) => x.id !== toast.id));
-        }, 5200);
+    const timers = new Set<ReturnType<typeof setTimeout>>();
+    function show(...fresh: NewToast[]) {
+      const withIds = fresh.map((t) => ({ ...t, id: nextId.current++ }) as Toast);
+      setToasts((t) => [...t, ...withIds].slice(-6));
+      for (const t of withIds) {
+        const timer = setTimeout(() => {
+          timers.delete(timer);
+          dismiss(t.id);
+        }, STAY_MS[t.type]);
+        timers.add(timer);
       }
     }
-    window.addEventListener(TOAST_EVENT, onUnlock);
-    return () => window.removeEventListener(TOAST_EVENT, onUnlock);
-  }, []);
-
-  if (toasts.length === 0) return null;
+    function onAchievement(e: Event) {
+      const keys = (e as CustomEvent<{ keys: string[] }>).detail?.keys ?? [];
+      show(...keys.map((key) => ({ type: "achievement" as const, key })));
+    }
+    function onWin(e: Event) {
+      const { amount, unlocked } = (e as CustomEvent<WinDetail>).detail;
+      if (amount > 0) show({ type: "pay", amount });
+      show(...unlocked.map((unlock) => ({ type: "unlock" as const, unlock })));
+    }
+    window.addEventListener(TOAST_EVENT, onAchievement);
+    window.addEventListener(WIN_EVENT, onWin);
+    return () => {
+      window.removeEventListener(TOAST_EVENT, onAchievement);
+      window.removeEventListener(WIN_EVENT, onWin);
+      timers.forEach(clearTimeout);
+    };
+  }, [dismiss]);
 
   return (
-    <div
-      aria-live="polite"
-      style={{
-        position: "fixed",
-        right: "max(1rem, env(safe-area-inset-right))",
-        bottom: "max(1rem, env(safe-area-inset-bottom))",
-        zIndex: 200,
-        display: "flex",
-        flexDirection: "column",
-        gap: "0.6rem",
-        maxWidth: "min(320px, calc(100vw - 2rem))",
-      }}
-    >
+    <div className={styles.stack} aria-live="polite">
       {toasts.map((t) => {
+        if (t.type === "pay") {
+          return (
+            <div key={t.id} className={`paper-card ${styles.toast} ${styles.pay}`}>
+              <ZnCoin size={24} /> <strong>+{t.amount}</strong> for the win
+            </div>
+          );
+        }
+        if (t.type === "unlock") return <UnlockToast key={t.id} unlock={t.unlock} onDone={() => dismiss(t.id)} />;
         const def = ACHIEVEMENTS_BY_KEY.get(t.key);
         if (!def) return null;
         const artifact = secretArtifactForAchievement(t.key);
         return (
-          <div key={t.id} className="paper-card achievement-toast" role="status">
-            {artifact ? (
-              <Image className="achievement-artifact" src={artifact.src} alt="" width={54} height={54} />
-            ) : (
-              <span style={{ fontSize: "1.6rem", lineHeight: 1 }} aria-hidden>{def.icon}</span>
-            )}
+          <div key={t.id} className={`paper-card ${styles.toast}`}>
+            {artifact
+              ? <Image className={styles.artifact} src={artifact.src} alt="" width={64} height={64} />
+              : <Icon name={def.icon} size={34} className={styles.icon} />}
             <div>
-              <div style={{ fontSize: "0.72rem", textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--accent)" }}>
-                Achievement unlocked
-              </div>
-              <div style={{ fontFamily: "var(--font-display)", fontSize: "1.05rem" }}>{def.title}</div>
-              <div style={{ fontSize: "0.8rem", color: "var(--ink-soft)" }}>{def.desc}</div>
+              <p className={styles.kicker}>Achievement · +25 Zn</p>
+              <p className={styles.title}>{def.title}</p>
+              <p className={styles.text}>{def.desc}</p>
             </div>
           </div>
         );
       })}
+    </div>
+  );
+}
+
+function UnlockToast({ unlock, onDone }: { unlock: Unlock; onDone: () => void }) {
+  const [message, setMessage] = useState<string | null>(null);
+  async function use() {
+    const error = await putInUse(unlock);
+    if (error) setMessage(error);
+    else onDone();
+  }
+  return (
+    <div className={`paper-card ${styles.toast}`}>
+      <UnlockPreview unlock={unlock} />
+      <div>
+        <p className={styles.kicker}>You opened something</p>
+        <p className={styles.title}>{unlockName(unlock)}</p>
+        <div className={styles.actions}>
+          <button type="button" onClick={() => void use()}>Use it now</button>
+          <Link href="/games/collection" onClick={onDone}>See the collection</Link>
+        </div>
+        {message && <p className={styles.text} role="alert">{message}</p>}
+      </div>
+      <button type="button" className={styles.close} onClick={onDone} aria-label="Dismiss"><Icon name="cross" size={16} /></button>
     </div>
   );
 }

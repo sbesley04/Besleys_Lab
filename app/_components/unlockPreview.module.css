@@ -1,0 +1,56 @@
+.cards { display: inline-flex; }
+
+.card {
+  position: relative;
+  width: var(--preview-w, 44px);
+  aspect-ratio: 5 / 7;
+  border: 1px solid rgba(27, 35, 42, 0.4);
+  border-radius: calc(var(--preview-w, 44px) * 0.075);
+  background-color: var(--print);
+  background-size: 100% 100%;
+  box-shadow: 0 1px 3px rgba(38, 31, 22, 0.25);
+  transform: rotate(-5deg);
+}
+.card + .card { margin-left: calc(var(--preview-w, 44px) * -0.56); transform: rotate(3deg); }
+.card + .card + .card { transform: rotate(9deg) translateY(4%); }
+.card + .card + .card + .card { transform: rotate(15deg) translateY(12%); }
+.cardFace { background-size: 1300% 400%; }
+
+.secret .card {
+  display: grid;
+  place-items: center;
+  border-style: dashed;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink-soft);
+  font: 400 calc(var(--preview-w, 44px) * 0.6) / 1 var(--font-display);
+}
+
+.paint {
+  display: inline-grid;
+  width: calc(var(--preview-w, 44px) * 1.35);
+  height: calc(var(--preview-w, 44px) * 1.1);
+  overflow: hidden;
+  grid-template: 1fr 1fr / 2.2fr 1fr;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+.paint > :first-child { grid-row: 1 / 3; }
+
+.board {
+  display: inline-block;
+  width: calc(var(--preview-w, 44px) * 1.2);
+  aspect-ratio: 1;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--print) center / cover;
+  /* With no picture, it's the graph paper it says it is. */
+  box-shadow: inset 0 0 0 100px color-mix(in srgb, var(--print) 6%, transparent);
+}
+.board:not([style]) {
+  background:
+    linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 9px 9px,
+    linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 / 9px 9px,
+    var(--print);
+}
+.tall { width: calc(var(--preview-w, 44px) * 0.72); aspect-ratio: 1 / 2; }

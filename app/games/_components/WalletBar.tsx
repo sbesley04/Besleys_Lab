@@ -4,11 +4,11 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import styles from "./walletBar.module.css";
 import { useWallet, walletAct } from "@/lib/walletClient";
-import { canClaimDaily, capHoursOf, dayKey, rateOf, DAILY_BONUS, CURRENCY } from "@/lib/wallet";
+import { canClaimDaily, dayKey, DAILY_BONUS, CURRENCY } from "@/lib/wallet";
 import { coinClink } from "@/lib/sound";
 
-// The token booth: balance, income rate, the daily bonus, and (on first read)
-// what trickled in while you were away. Shared by the game room, the slot
+// The token booth: balance, the daily bonus, and (on first read) what turned
+// up while you were away. Shared by the game room, the slot
 // machine, and the prize counter.
 
 export function ZnCoin({ size = 22 }: { size?: number }) {
@@ -34,7 +34,7 @@ export default function WalletBar({ links = [] }: { links?: { href: string; labe
   }, []);
 
   useEffect(() => {
-    if (accrued > 0) setMessage(`+${fmt(accrued)} ${CURRENCY.symbol} trickled in while you were away.`);
+    if (accrued > 0) setMessage(`+${fmt(accrued)} ${CURRENCY.symbol} turned up while you were away.`);
   }, [accrued]);
 
   // Pulse the number whenever the balance moves.
@@ -70,7 +70,7 @@ export default function WalletBar({ links = [] }: { links?: { href: string; labe
       <div className={styles.meta}>
         {wallet ? (
           <span>
-            +{rateOf(wallet)} {CURRENCY.symbol}/hr · banks up to {capHoursOf(wallet)}h away
+            Win games to earn more. Harder ones pay better.
           </span>
         ) : (
           <span>Counting the till…</span>
@@ -90,7 +90,7 @@ export default function WalletBar({ links = [] }: { links?: { href: string; labe
           disabled={!dailyReady || busy}
           title={dailyReady ? `Claim ${DAILY_BONUS} ${CURRENCY.symbol}` : "Come back tomorrow"}
         >
-          {!wallet || !today ? "Daily bonus" : dailyReady ? `Daily +${DAILY_BONUS}` : "Daily claimed ✓"}
+          {!wallet || !today ? "Daily bonus" : dailyReady ? `Daily +${DAILY_BONUS}` : "Claimed today"}
         </button>
         {links.map((l) => (
           <Link key={l.href} href={l.href} className={styles.link}>

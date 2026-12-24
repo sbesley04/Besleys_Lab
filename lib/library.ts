@@ -70,6 +70,8 @@ export function coverEdge(thickness: number): number {
 
 // --- Shelf decor -----------------------------------------------------------------
 
+// Kinds are stored in the database, so they keep their first names. The plants
+// themselves are now the ones on the old plates; DECOR_LABELS says which.
 export const DECOR_KINDS = [
   "snake-plant", "pothos", "cactus", "bonsai",
   "monstera", "fern", "hanging-philodendron",
@@ -78,13 +80,13 @@ export const DECOR_KINDS = [
 export type DecorKind = (typeof DECOR_KINDS)[number];
 
 export const DECOR_LABELS: Record<DecorKind, string> = {
-  "snake-plant": "Snake plant",
-  pothos: "Trailing pothos",
+  "snake-plant": "Striped lily of the valley",
+  pothos: "Satin pothos",
   cactus: "Cactus",
-  bonsai: "Bonsai",
-  monstera: "Monstera",
-  fern: "Boston fern",
-  "hanging-philodendron": "Hanging philodendron",
+  bonsai: "Variegated hoya",
+  monstera: "Caladium",
+  fern: "Silver brake fern",
+  "hanging-philodendron": "Painted fern",
   armillary: "Armillary sphere",
   "pen-mug": "Pen mug",
   "lantern-stems": "Lantern & eucalyptus",

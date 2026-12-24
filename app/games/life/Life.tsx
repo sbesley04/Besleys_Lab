@@ -31,11 +31,14 @@ export default function Life() {
   // Progression: a 1,000-generation survivor, and the glider salute — draw a
   // working glider and a little one takes up permanent residence on the
   // arcade hub's header.
+  const lastGeneration = useRef(state.generation);
   useEffect(() => {
     if (state.generation >= 1000 && liveCount > 0) {
       unlock("life-immortalist");
-      recordWin("life");
+      // Once per run: exactly on the step over the line, not on a loaded save.
+      if (lastGeneration.current === 999) recordWin("life");
     }
+    lastGeneration.current = state.generation;
     if (liveCount >= 5 && liveCount <= 24 && containsGlider(state.grid)) {
       unlock("life-gliderwright");
       try {

@@ -1,6 +1,7 @@
 "use client";
 
 import styles from "../lab.module.css";
+import Icon from "@/app/_components/Icon";
 
 // Shared control widgets: labelled sliders, button rows, mode pickers, and the
 // play/step/reset transport every training demo needs.
@@ -112,13 +113,13 @@ export function Transport({
   return (
     <div className={styles.controls} role="group" aria-label="Animation controls">
       <Button onClick={onToggle} disabled={disabled}>
-        <span aria-hidden>{running ? "⏸" : "▶"}</span>&nbsp;{running ? "Pause" : "Run"}
+        <Icon name={running ? "pause" : "play"} /> {running ? "Pause" : "Run"}
       </Button>
       <Button onClick={onStep} disabled={disabled || running}>
-        <span aria-hidden>⏭</span>&nbsp;{stepLabel}
+        <Icon name="step" /> {stepLabel}
       </Button>
       <Button onClick={onReset} disabled={disabled}>
-        <span aria-hidden>↻</span>&nbsp;Reset
+        <Icon name="again" /> Reset
       </Button>
     </div>
   );

@@ -29,21 +29,19 @@
 
 /* Scoundrel */
 .dungeon { min-height: 270px; padding: 1.2rem; border: 1px solid var(--line); border-radius: var(--radius); background: repeating-linear-gradient(90deg, transparent 0 30px, color-mix(in srgb, var(--line) 22%, transparent) 30px 31px), var(--paper-deep); }
+/* Owning the rug lays the matching cloth here too. */
+.dungeon[data-felt] { --ink: var(--room-cream); --ink-soft: color-mix(in srgb, var(--room-cream) 78%, var(--room-felt)); --line: color-mix(in srgb, var(--room-felt-line) 60%, transparent); --paper: color-mix(in srgb, var(--room-felt) 80%, #000); background: radial-gradient(ellipse at 50% 30%, color-mix(in srgb, var(--room-felt) 88%, #fff), var(--room-felt) 60%, color-mix(in srgb, var(--room-felt) 82%, #000)); color: var(--ink); }
 .room { display: grid; grid-template-columns: repeat(4, minmax(70px, 1fr)); gap: 0.8rem; }
 .cardSlot { display: grid; align-content: start; gap: 0.45rem; min-width: 0; }
-.playingCard { position: relative; width: 100%; aspect-ratio: 5 / 7; min-width: 0; border: 1px solid var(--line); border-radius: 7px; background: var(--paper); color: var(--ink); box-shadow: var(--shadow-rest); font-family: Georgia, serif; }
+.playingCard { position: relative; width: 100%; aspect-ratio: 5 / 7; min-width: 0; padding: 0; border: 1px solid rgba(27, 35, 42, 0.45); border-radius: 7px; background: var(--deck-paper); box-shadow: var(--shadow-rest); }
 button.playingCard { cursor: pointer; }
 button.playingCard { transition: transform 140ms ease, box-shadow 140ms ease; }
 button.playingCard:hover:not(:disabled) { transform: translateY(-3px); box-shadow: var(--shadow-lift); }
 .playingCard:disabled { opacity: 0.48; }
-.cardRed { color: var(--accent); }
-.cardCorner { position: absolute; top: 7%; left: 9%; display: grid; font-size: clamp(1rem, 4vw, 1.45rem); line-height: 0.9; }
-.cardCenter { position: absolute; inset: 18% 10% 14%; display: grid; place-content: center; justify-items: center; gap: 0.15rem; text-align: center; font-family: var(--font-body); }
-.cardIcon { font-size: clamp(1.3rem, 3.4vw, 1.8rem); line-height: 1; }
-.cardValue { font: clamp(1.5rem, 4.2vw, 2.1rem)/1 var(--font-display); }
-.cardKind { font: 600 clamp(0.58rem, 1.6vw, 0.68rem) var(--font-body); text-transform: uppercase; letter-spacing: 0.1em; color: var(--ink-soft); }
-.cardSpent { border-style: dashed; }
-.cardSpent .cardCenter, .cardSpent .cardCorner { opacity: 0.55; }
+.cardTag { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 0.35rem; margin: 0; font: 600 0.72rem var(--font-body); }
+.cardTag strong { font: 1.35rem/1.1 var(--font-display); }
+.cardTag span { color: var(--ink-soft); }
+.cardSpent { border-style: dashed; filter: grayscale(0.7) brightness(0.82); }
 .dungeonLog { margin: 1rem 0 0; padding-top: 0.75rem; border-top: 1px dashed var(--line); color: var(--ink-soft); font-size: 0.82rem; line-height: 1.5; }
 .cardActions { display: grid; gap: 0.3rem; }
 .smallButton { min-height: 44px; padding: 0.4rem 0.5rem; border: 1px solid var(--line); border-radius: 3px; background: var(--paper); color: var(--ink); font: 600 0.68rem var(--font-body); cursor: pointer; }

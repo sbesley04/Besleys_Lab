@@ -29,7 +29,7 @@ export default function BayesianDetective() {
     const correct = suspect === current.culprit;
     setOutcome({ correct, suspect });
     if (correct) {
-      recordWin("bayesian-detective"); if (budget >= 50) unlock("bayes-frugal");
+      recordWin("bayesian-detective", difficulty); if (budget >= 50) unlock("bayes-frugal");
       if (difficulty === "cold") unlock("bayes-cold");
       postResult({ game: "bayesian-detective", event: "win", mode: `${difficulty}-${current.id}`, score: budget, moves: used.length, meta: { confidence: beliefs[suspect] } });
     }

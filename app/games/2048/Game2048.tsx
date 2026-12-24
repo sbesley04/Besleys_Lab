@@ -3,7 +3,7 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 import styles from "./game2048.module.css";
 import SaveSlot from "../_components/SaveSlot";
-import { unlock, recordPlayed, recordWin } from "@/lib/arcade";
+import { unlock, recordPlayed, recordScore, recordWin } from "@/lib/arcade";
 import { summonZote } from "@/app/_components/eggs/ZoteHeckler";
 import { reducer, SIZE, type Dir, type GameState } from "./engine";
 
@@ -73,15 +73,20 @@ export default function Game2048() {
 
   // Progression + cameo hooks.
   const prevStatus = useRef(state.status);
+  const topTile = useRef(0);
   useEffect(() => {
-    if (state.board.includes(2048)) {
+    const top = Math.max(...state.board);
+    if (top >= 2048) {
       unlock("g2048-namesake");
-      recordWin("2048");
+      // The merge that makes the first 2048, once per board.
+      if (topTile.current === 1024) recordWin("2048");
     }
+    topTile.current = top;
     if (state.board.includes(4096)) unlock("g2048-overachiever");
 
-    if (state.status === "over" && prevStatus.current !== "over" && state.score < 400) {
-      summonZote("score");
+    if (state.status === "over" && prevStatus.current !== "over") {
+      recordScore("2048", state.score);
+      if (state.score < 400) summonZote("score");
     }
     prevStatus.current = state.status;
   }, [state]);

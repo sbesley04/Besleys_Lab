@@ -11,6 +11,7 @@ import {
   makeGrid, initQ, qStep, runEpisodes, greedyPolicy, values, successRate,
   evaluatePolicy, ACTION_LABELS, DEFAULT_GRID, MAX_EPISODE_STEPS, type QState,
 } from "./engine";
+import Icon from "@/app/_components/Icon";
 
 // Tabular Q-learning on a gridworld. The agent starts knowing nothing: the
 // arrows are its current policy, the shading is its value estimate, and both
@@ -124,10 +125,10 @@ export default function QLearning() {
                     </text>
                   )}
                   {cell.goal && (
-                    <text x={x + CELL / 2} y={y + CELL / 2 + 8} textAnchor="middle" fontSize={22}>🏁</text>
+                    <Icon name="finish" x={x + CELL / 2 - 12} y={y + CELL / 2 - 12} size={24} />
                   )}
                   {cell.pit && (
-                    <text x={x + CELL / 2} y={y + CELL / 2 + 7} textAnchor="middle" fontSize={18}>✖</text>
+                    <Icon name="skull" x={x + CELL / 2 - 11} y={y + CELL / 2 - 11} size={22} />
                   )}
                   {i === grid.start && (
                     <text x={x + 6} y={y + 14} fontSize={9} fill="var(--ink-soft)">start</text>
@@ -161,8 +162,8 @@ export default function QLearning() {
       />
 
       <div className={styles.controls}>
-        <Button onClick={() => train(50)}>⏩ 50 episodes</Button>
-        <Button onClick={() => train(500)}>⏩⏩ 500 episodes</Button>
+        <Button onClick={() => train(50)}><Icon name="step" /> 50 episodes</Button>
+        <Button onClick={() => train(500)}><Icon name="fast" /> 500 episodes</Button>
         <Button active={showValues} onClick={() => setShowValues((v) => !v)}>
           {showValues ? "Showing values" : "Values hidden"}
         </Button>

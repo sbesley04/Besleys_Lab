@@ -1,0 +1,87 @@
+/* The Collection: what winning opens up. */
+
+.lede { max-width: 60ch; margin: 0; font-size: 1.05rem; }
+.error { margin: 1rem 0 0; color: var(--danger); }
+
+.section { margin-top: 2.75rem; }
+.sectionTitle { margin: 0; font-size: clamp(1.5rem, 3.5vw, 1.9rem); }
+.sectionNote { max-width: 60ch; margin: 0.25rem 0 1.4rem; color: var(--ink-soft); }
+.count { margin-left: 0.4rem; color: var(--ink-soft); font: 600 0.95rem var(--font-body); }
+
+.grid {
+  --preview-w: 62px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr));
+  gap: 2rem 1.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.boards { --preview-w: 128px; }
+.boards .preview { min-height: 0; align-items: flex-start; }
+.decks { --preview-w: 88px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); }
+
+.item { display: flex; flex-direction: column; align-items: flex-start; }
+.preview { display: flex; min-height: calc(var(--preview-w) * 1.65); align-items: center; }
+.name { margin: 0.7rem 0 0.15rem; font-size: 1.2rem; }
+.about { margin: 0 0 0.8rem; color: var(--ink-soft); font-size: 0.88rem; line-height: 1.5; }
+
+/* Locked things are still there to look at, just not to have. */
+.locked .preview { filter: grayscale(0.85) opacity(0.6); }
+
+.paperSwatch {
+  width: calc(var(--preview-w) * 1.35);
+  height: calc(var(--preview-w) * 1.1);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: linear-gradient(90deg, #f4efe4 69%, #1b232a 69%) border-box;
+}
+
+.use {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: auto;
+  padding: 0 1rem;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--accent);
+  font: 600 0.86rem var(--font-body);
+  cursor: pointer;
+}
+.use:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.use[aria-pressed="true"] { background: var(--accent); color: var(--paper); cursor: default; }
+
+.progress {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.6rem;
+  margin: auto 0 0;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.bar { flex: 1; max-width: 140px; height: 6px; overflow: hidden; border: 1px solid var(--line); border-radius: 99px; }
+.bar > span { display: block; height: 100%; background: var(--accent); }
+
+.secrets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 0.9rem 2rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.secrets li { display: flex; gap: 0.7rem; color: var(--ink-soft); }
+.secrets p { margin: 0; line-height: 1.5; }
+.secrets svg { flex: none; margin-top: 0.1rem; }
+.secrets .solved { color: var(--ink); }
+.solved svg { color: var(--accent); }
+
+.credits { margin: 0; padding: 0; columns: 2 320px; column-gap: 2.5rem; list-style: none; }
+.credits li { break-inside: avoid; margin-bottom: 0.9rem; line-height: 1.45; }
+.credits span, .credits small { display: block; color: var(--ink-soft); font-size: 0.86rem; }
+.credits small { font-size: 0.78rem; }

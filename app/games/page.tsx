@@ -23,7 +23,7 @@ export default function GamesPage() {
         </h1>
         <p className={styles.hubIntro}>
           <GridText
-            paper="Welcome to the game room. Cabinets on the back wall, cards on the table, a slot machine in the corner — and a pocketful of zinc that refills while you're away."
+            paper="Welcome to the game room. Win at anything in here and it pays zinc, which buys things for the room. Keep winning and it opens new decks, boards, and themes."
             grid="Programs available for execution. Select a sector and initialize a run."
           />
         </p>

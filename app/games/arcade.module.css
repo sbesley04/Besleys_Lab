@@ -143,35 +143,6 @@
   .card:focus-visible .cardArrow { transform: none; }
 }
 
-/* --- The sheep in the margin ------------------------------------------------ */
-.sheep {
-  border: none;
-  background: none;
-  padding: 0;
-  cursor: pointer;
-  opacity: 0.85;
-}
-.sheep:hover { opacity: 1; }
-.sheepShake { animation: sheep-shake 0.3s ease; }
-@keyframes sheep-shake {
-  0%, 100% { transform: translateX(0); }
-  33% { transform: translateX(-2px) rotate(-2deg); }
-  66% { transform: translateX(2px) rotate(2deg); }
-}
-.woolPop {
-  animation: wool-pop 0.7s ease forwards;
-  transform-origin: center;
-}
-@keyframes wool-pop {
-  0% { transform: translateY(0) scale(1); opacity: 1; }
-  100% { transform: translateY(-26px) scale(1.4); opacity: 0; }
-}
-.jebWool { animation: jeb-cycle 4s linear infinite; }
-@keyframes jeb-cycle {
-  0% { fill: #e66; } 16% { fill: #ea3; } 33% { fill: #dd5; }
-  50% { fill: #5c5; } 66% { fill: #5ad; } 83% { fill: #a6e; } 100% { fill: #e66; }
-}
-
 /* --- Secret terminal -------------------------------------------------------- */
 .termBackdrop {
   position: fixed;
@@ -270,29 +241,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sheepShake,
-  .woolPop,
-  .jebWool,
   .termRainbow { animation: none; }
 }
 
-/* --- The Grid (Konami egg): wireframe wildlife + a native console -----------
-   CSS fill/stroke override the sprites' presentation-attribute colors, so the
-   sheep becomes a glowing cyan wireframe with no sprite edits (the Junimo and
-   the rest of the room get the same treatment in _room/room.module.css). */
-:global(:root[data-egg='tron']) .sheep path {
-  fill: none !important;
-  stroke: var(--accent);
-  stroke-width: 1.4;
-}
-:global(:root[data-egg='tron']) .sheep ellipse {
-  fill: var(--accent) !important;
-  stroke: none;
-}
-:global(:root[data-egg='tron']) .sheep svg {
-  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--accent) 70%, transparent));
-}
-
+/* --- The Grid ---------------------------------------------------------------- */
 /* The glider salute glows a little harder on the Grid. */
 :global(:root[data-egg='tron']) .glider { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
 :global(:root[data-egg='tron']) .gliderOn { box-shadow: 0 0 7px var(--accent), 0 0 2px var(--accent); }

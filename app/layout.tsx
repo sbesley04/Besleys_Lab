@@ -5,6 +5,8 @@ import Providers from "./providers";
 import SiteHeader from "./_components/SiteHeader";
 import SiteFooter from "./_components/SiteFooter";
 import GridBorder from "./_components/eggs/GridBorder";
+import Celebration from "./_components/Celebration";
+import NowPlaying from "./_components/NowPlaying";
 import AchievementToaster from "./_components/AchievementToaster";
 import EggEffects from "./_components/eggs/EggEffects";
 import ZoteHeckler from "./_components/eggs/ZoteHeckler";
@@ -112,6 +114,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <SiteFooter />
           </div>
           <AchievementToaster />
+          <Celebration />
+          <NowPlaying />
           <EggEffects />
           <ZoteHeckler />
           <SecretTerminal />

@@ -8,6 +8,7 @@ import {
   createWorld, stepWorld, nextGeneration, runGeneration, averageTraits, energyCost,
   DEFAULT_PARAMS, TICKS_PER_GENERATION, type World, type WorldParams,
 } from "./engine";
+import Icon from "@/app/_components/Icon";
 
 // The evolution sandbox: set the environment, then watch selection do the rest.
 // You never edit a creature — only the world it has to survive in.
@@ -73,11 +74,15 @@ export default function Evolution() {
   }, [world.extinct]);
 
   // Achievements: longevity, big populations, and trait extremes.
+  const lastGeneration = useRef(world.generation);
   useEffect(() => {
     if (world.generation >= 25 && !world.extinct) {
       unlock("evo-dynasty");
-      recordWin("evolution");
+      // Once per world. A save loaded past 25 jumps the line rather than
+      // crossing it, so it doesn't pay twice.
+      if (lastGeneration.current < 25 && world.generation - lastGeneration.current < 5) recordWin("evolution");
     }
+    lastGeneration.current = world.generation;
     if (world.generation >= 100 && !world.extinct) unlock("evo-deep-time");
     if (world.extinct) unlock("evo-extinction");
     const avg = averageTraits(world.creatures);
@@ -229,10 +234,10 @@ export default function Evolution() {
 
       <div className={styles.controls}>
         <button type="button" className={styles.button} onClick={() => setRunning((r) => !r)} disabled={world.extinct}>
-          {running ? "⏸ Pause" : "▶ Run"}
+          <Icon name={running ? "pause" : "play"} /> {running ? "Pause" : "Run"}
         </button>
         <button type="button" className={styles.button} onClick={tick} disabled={running || world.extinct}>
-          ⏭ Tick
+          <Icon name="step" /> Tick
         </button>
         <button
           type="button"
@@ -241,10 +246,10 @@ export default function Evolution() {
           disabled={running || world.extinct}
           title="Forage, then select — a whole generation at once"
         >
-          ⏭ Generation
+          <Icon name="fast" /> Generation
         </button>
         <button type="button" className={styles.button} onClick={() => reset(params)}>
-          ↻ Restart
+          <Icon name="again" /> Restart
         </button>
         <button
           type="button"
@@ -252,7 +257,7 @@ export default function Evolution() {
           onClick={() => setParams((p) => ({ ...p, predation: !p.predation }))}
           aria-pressed={params.predation}
         >
-          🦖 Predation {params.predation ? "on" : "off"}
+          <Icon name="skull" /> Predation {params.predation ? "on" : "off"}
         </button>
       </div>
 

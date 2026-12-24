@@ -2,7 +2,7 @@
 // is wrapped in try/catch because autoplay policies can block the context
 // until the user interacts; a silent failure is fine for garnish sounds.
 
-function ctx(): AudioContext | null {
+export function audioContext(): AudioContext | null {
   try {
     const w = window as Window & {
       AudioContext?: typeof AudioContext;
@@ -20,7 +20,7 @@ function ctx(): AudioContext | null {
 }
 
 function tone(freq: number, start: number, dur: number, type: OscillatorType, gain = 0.08) {
-  const ac = ctx();
+  const ac = audioContext();
   if (!ac) return;
   const t = ac.currentTime + start;
   const osc = ac.createOscillator();
@@ -37,7 +37,7 @@ function tone(freq: number, start: number, dur: number, type: OscillatorType, ga
 
 /** Soft underwater bloop — the bladderfish. */
 export function bloop() {
-  const ac = ctx();
+  const ac = audioContext();
   if (!ac) return;
   const t = ac.currentTime;
   const osc = ac.createOscillator();
@@ -61,7 +61,7 @@ export function chirp() {
 
 /** A short "baa"-ish wobble for the sheep. */
 export function baa() {
-  const ac = ctx();
+  const ac = audioContext();
   if (!ac) return;
   const t = ac.currentTime;
   const osc = ac.createOscillator();
@@ -102,18 +102,6 @@ export function slotWin(level: "small" | "big" | "jackpot") {
   const notes = level === "jackpot" ? [523, 659, 784, 1047, 784, 1047, 1319] : level === "big" ? [523, 659, 784, 1047] : [659, 784];
   notes.forEach((f, i) => tone(f, i * 0.11, 0.22, "square", 0.045));
   if (level !== "small") coinClink(level === "jackpot" ? 12 : 6);
-}
-
-/** Eight bars of jukebox — a little I–vi–IV–V walk, no assets. */
-export function jukeboxTune() {
-  const bass = [131, 110, 87, 98];
-  const melody = [
-    [523, 659, 784, 659], [440, 523, 659, 523], [349, 440, 523, 440], [392, 494, 587, 494],
-  ];
-  bass.forEach((f, bar) => {
-    tone(f, bar * 0.6, 0.55, "triangle", 0.07);
-    melody[bar].forEach((m, j) => tone(m, bar * 0.6 + j * 0.15, 0.14, "square", 0.03));
-  });
 }
 
 /* --- Hyperspace jump (Konami → the Grid) ---------------------------------
@@ -281,7 +269,7 @@ const RISE = 1.76;
     @param riseSeconds when the flash hits, i.e. how long to spool for. */
 export function warpCharge(riseSeconds: number = RISE) {
   try {
-    const ac = ctx();
+    const ac = audioContext();
     if (!ac) return;
     const bus = warpBus(ac);
     if (!bus) return;
@@ -388,7 +376,7 @@ export function warpCharge(riseSeconds: number = RISE) {
     no transient, and a transient with no sub has no weight. */
 export function warpBoom() {
   try {
-    const ac = ctx();
+    const ac = audioContext();
     if (!ac) return;
     const bus = warpBus(ac);
     if (!bus) return;
@@ -456,7 +444,7 @@ export function warpBoom() {
     arrival has a room rather than ending dead. Settles in ~1.2s. */
 export function warpLand() {
   try {
-    const ac = ctx();
+    const ac = audioContext();
     if (!ac) return;
     const bus = warpBus(ac);
     if (!bus) return;
@@ -514,7 +502,7 @@ export function warpLand() {
     @param fallSeconds when the reverse flash hits (see warpCharge). */
 export function warpDown(fallSeconds: number = 0.7) {
   try {
-    const ac = ctx();
+    const ac = audioContext();
     if (!ac) return;
     const bus = warpBus(ac);
     if (!bus) return;

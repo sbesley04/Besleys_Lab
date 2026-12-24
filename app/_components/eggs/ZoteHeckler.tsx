@@ -57,7 +57,7 @@ export default function ZoteHeckler() {
 
   return (
     <div className="zote-wrap">
-      <Image src="/artifacts/lab-gremlin.png" alt="" width={66} height={66} aria-hidden className="zote-head" />
+      <Image src="/engravings/beetle.webp" alt="" width={92} height={84} aria-hidden className="zote-head ink-print" />
       <div className="zote-bubble" role="status">
         <strong>Lab Gremlin:</strong> {line}
         <button

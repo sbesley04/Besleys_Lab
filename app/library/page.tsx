@@ -3,7 +3,7 @@ import { getSession } from "@/lib/session";
 import { isStaff } from "@/lib/validation";
 import Link from "next/link";
 import BookSpine from "./_components/BookSpine";
-import { Bookend, Decor, PottedPlant, Monstera, Fern, Armillary, PenMug } from "./_components/ShelfDecor";
+import { Bookend, Decor } from "./_components/ShelfDecor";
 import { isPeriodical, DESIGN_KIND_LABELS } from "@/lib/library";
 import styles from "./library.module.css";
 
@@ -20,7 +20,7 @@ export const dynamic = "force-dynamic";
 
 // Until the admin places their own decor, each shelf gets a default plant so
 // a fresh install still looks lived-in (same pattern as the field notebook).
-const FALLBACK_DECOR = [PottedPlant, Monstera, Fern, Armillary, PenMug];
+const FALLBACK_DECOR = ["snake-plant", "monstera", "armillary", "fern", "pen-mug"];
 const WIDE_DECOR = new Set([
   "monstera",
   "fern",
@@ -173,7 +173,7 @@ export default async function LibraryPage({
             </div>
           ) : (
             shelves.map(({ idx, things }, i) => {
-              const Fallback = FALLBACK_DECOR[i % FALLBACK_DECOR.length];
+              const fallback = FALLBACK_DECOR[i % FALLBACK_DECOR.length];
               const hasDecor = things.some((thing) => thing.type === "decor");
               const shelfBookCount = things.filter((thing) => thing.type === "book").length;
               return (
@@ -191,7 +191,7 @@ export default async function LibraryPage({
                         <Decor key={t.key} kind={t.kind} />
                       ),
                     )}
-                    {!hasDecor && <Fallback />}
+                    {!hasDecor && <Decor kind={fallback} />}
                     <Bookend side="right" />
                   </div>
                   <div className={styles.plank} aria-hidden="true">

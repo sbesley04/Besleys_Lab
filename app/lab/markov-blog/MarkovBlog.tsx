@@ -5,6 +5,7 @@ import styles from "../lab.module.css";
 import { useDemoVisit } from "../_components/useDemoVisit";
 import { Button, Readout, Slider } from "../_components/Controls";
 import { buildChain, generate, chainStats } from "./engine";
+import Icon from "@/app/_components/Icon";
 
 // A word-level Markov chain trained in the browser on this site's own writing.
 // The order slider is the whole demo: at n=1 it's word salad, at n=4 it's
@@ -53,7 +54,7 @@ export default function MarkovBlog({
       </div>
 
       <div className={styles.controls}>
-        <Button onClick={() => setNonce((n) => n + 1)}>🎲 Generate again</Button>
+        <Button onClick={() => setNonce((n) => n + 1)}><Icon name="die" /> Generate again</Button>
       </div>
 
       <div className={styles.sliderGrid}>

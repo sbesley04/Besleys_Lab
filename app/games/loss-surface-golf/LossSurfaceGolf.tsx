@@ -35,7 +35,7 @@ export default function LossSurfaceGolf() {
   }, []);
   useEffect(() => {
     if (game.status !== "complete" || reported.current) return;
-    reported.current = true; recordWin("loss-surface-golf");
+    reported.current = true; recordWin("loss-surface-golf", game.difficulty);
     if (golfScore(game) < 0) unlock("golf-under-par");
     if (game.difficulty === "grant") unlock("golf-grant");
     postResult({ game: "loss-surface-golf", event: "win", mode: `${game.difficulty}-five-hole`, score: -golfScore(game), moves: game.strokes.reduce((a, b) => a + b, 0), meta: { compute: game.computeUsed.reduce((a, b) => a + b, 0) } });

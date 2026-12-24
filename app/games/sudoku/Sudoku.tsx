@@ -9,6 +9,7 @@ import {
   generate, seededRng, dailySeed, todayString, isSolved, streakEndingToday, currentStreak,
   peers, DIFFICULTIES, type Difficulty, type Grid,
 } from "./engine";
+import Icon from "@/app/_components/Icon";
 
 // Sudoku with pencil marks, hints, mistake tracking, four difficulties, and a
 // shared daily puzzle (seeded from the date, so every visitor gets the same
@@ -252,7 +253,7 @@ export default function Sudoku() {
       game: "sudoku", mode, event: "win", timeMs,
       meta: { mistakes, hints, notesUsed, date: game.daily ?? undefined },
     });
-    recordWin("sudoku");
+    recordWin("sudoku", mode);
 
     if (!notesUsed) unlock("sud-no-notes");
     if (mistakes === 0) unlock("sud-flawless");
@@ -298,21 +299,21 @@ export default function Sudoku() {
           disabled={generating}
           aria-pressed={Boolean(game.daily)}
         >
-          📅 Daily
+          <Icon name="calendar" /> Daily
         </button>
         {generating && <span className={styles.help}>dealing…</span>}
       </div>
 
       <div className={styles.statusRow}>
-        <span>⏱ {fmtTime(elapsed)}</span>
-        <span>✗ {mistakes} mistakes</span>
-        <span>💡 {hints} hints</span>
+        <span><Icon name="clock" label="Time" /> {fmtTime(elapsed)}</span>
+        <span><Icon name="cross" /> {mistakes} mistakes</span>
+        <span><Icon name="bulb" /> {hints} hints</span>
         {game.daily && <span>Daily puzzle · {game.daily}</span>}
       </div>
 
       {solved && (
         <div className={styles.winBanner} role="status">
-          <strong style={{ fontFamily: "var(--font-display)", fontSize: "1.3rem" }}>Solved! 🎉</strong>
+          <strong style={{ fontFamily: "var(--font-display)", fontSize: "1.3rem" }}>Solved!</strong>
           <p className={styles.help} style={{ marginTop: "0.3rem" }}>
             {game.daily ? "Daily puzzle" : DIFF_LABELS[game.difficulty]} · {fmtTime(elapsed)} ·{" "}
             {mistakes === 0 ? "flawless" : `${mistakes} mistakes`}
@@ -393,13 +394,13 @@ export default function Sudoku() {
             aria-pressed={pencil}
             title="Pencil marks (N)"
           >
-            ✏️
+            <Icon name="pencil" size={20} label="Pencil marks" />
           </button>
           <button type="button" className={styles.padButton} onClick={hint} title="Fill one correct cell" aria-label="Hint: fill one correct cell" disabled={solved}>
-            💡
+            <Icon name="bulb" size={20} />
           </button>
           <p className={`${styles.help} ${styles.padWide}`}>
-            1–9 to write · ✏️ or N for pencil marks · arrows move
+            1–9 to write · N for pencil marks · arrows move
           </p>
         </div>
       </div>
@@ -482,7 +483,7 @@ function Stats({ refresh }: { refresh: number }) {
   return (
     <div>
       <h3 style={{ fontFamily: "var(--font-display)", fontSize: "1.15rem", margin: "0 0 0.4rem" }}>
-        Your stats{streak > 0 ? ` · 🔥 ${streak}-day streak` : ""}
+        Your stats{streak > 0 ? ` · ${streak}-day streak` : ""}
       </h3>
       <table className={styles.statTable}>
         <thead>

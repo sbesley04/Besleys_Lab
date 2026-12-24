@@ -15,7 +15,7 @@ async function main() {
 
   if (!email || !password || password === "change-me-before-seeding") {
     console.warn(
-      "⚠ Seed skipped: set ADMIN_EMAIL and a real ADMIN_PASSWORD (not the placeholder) " +
+      "Seed skipped: set ADMIN_EMAIL and a real ADMIN_PASSWORD (not the placeholder) " +
         "in the environment to create/update the admin account.",
     );
     return;

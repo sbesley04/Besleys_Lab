@@ -921,26 +921,6 @@
     drop-shadow(2px 4px 3px rgba(0, 0, 0, 0.25));
 }
 
-/* Generated field-guide collections are transparent sprite sheets. Each class
-   crops one third of the source without introducing a new image request per
-   shelf object. */
-.monstera,
-.fern,
-.hangingPhilodendron,
-.armillary,
-.penMug,
-.lanternStems {
-  width: 126px;
-  height: 201px;
-  background-repeat: no-repeat;
-  background-size: 300% 100%;
-  background-position: left center;
-}
-.monstera, .fern, .hangingPhilodendron { background-image: url("/artifacts/library-plants-field-guide-optimized.png"); }
-.armillary, .penMug, .lanternStems { background-image: url("/artifacts/library-shelf-objects-field-guide-optimized.png"); }
-.monstera, .armillary { background-position: left center; }
-.fern, .penMug { background-position: center center; }
-.hangingPhilodendron, .lanternStems { background-position: right center; }
 .calvinHobbesBookends {
   width: 188px;
   height: auto;
@@ -1158,6 +1138,9 @@
   box-shadow: 0 0 8px rgba(0, 184, 212, 0.22);
 }
 
+:global(:root[data-egg='tron']) .decor {
+  filter: grayscale(1) invert(1) sepia(1) hue-rotate(150deg) saturate(2.6) brightness(0.92);
+}
 :global(:root[data-egg='tron']) .calvinHobbesBookends {
   opacity: 0.78;
   mix-blend-mode: screen;
@@ -1189,11 +1172,8 @@
 @media (max-width: 560px) {
   .shelf { min-height: 220px; padding: 10px 8px 0; }
   .case { padding: 12px 9px 15px; }
-  .monstera, .fern, .hangingPhilodendron, .armillary, .penMug, .lanternStems {
-    width: 104px;
-    height: 166px;
-  }
-  .calvinHobbesBookends { width: 148px; }
+  .decor { width: auto; max-height: 160px; }
+  .calvinHobbesBookends { width: 148px; max-height: none; }
   .caseSummary { margin-top: -0.2rem; }
   .swipeHint { flex-basis: 100%; margin: 0.1rem 0 0; }
 }
