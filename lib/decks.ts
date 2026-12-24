@@ -96,6 +96,8 @@ export function deckById(id?: string | null): Deck {
 }
 
 export const deckSheet = (id: string) => `/decks/${id}.webp`;
+/** Its king, queen, and jack, side by side (scripts/deck-previews.mjs). */
+export const deckPreview = (id: string) => `/decks/${id}-preview.webp`;
 export const deckBack = (id: string) => `/decks/${id}-back.webp`;
 export const JOKER_SRC = "/decks/joker.webp";
 

@@ -31,6 +31,12 @@
 }
 .nextCount { white-space: nowrap; }
 .nextCount::before { content: "· "; margin-left: 0.4em; }
+@media (max-width: 560px) {
+  /* Two lines, always, so nothing moves when the wallet arrives. */
+  .next { min-height: 3.1rem; }
+  .nextCount { display: block; }
+  .nextCount::before { content: none; }
+}
 
 .content {
   min-width: 0;

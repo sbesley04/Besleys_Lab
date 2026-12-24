@@ -14,7 +14,7 @@
 .card + .card { margin-left: calc(var(--preview-w, 44px) * -0.56); transform: rotate(3deg); }
 .card + .card + .card { transform: rotate(9deg) translateY(4%); }
 .card + .card + .card + .card { transform: rotate(15deg) translateY(12%); }
-.cardFace { background-size: 1300% 400%; }
+.cardFace { background-size: 300% 100%; }
 
 .secret .card {
   display: grid;

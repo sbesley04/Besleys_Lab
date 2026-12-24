@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Script from "next/script";
 import { Playfair_Display, Inter, Caveat, Michroma, IBM_Plex_Mono } from "next/font/google";
 import Providers from "./providers";
 import SiteHeader from "./_components/SiteHeader";
@@ -89,13 +88,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       suppressHydrationWarning
     >
       <body>
-        {/* Restore the saved theme + Grid egg before first paint (no flash). */}
-        <Script
-          id="restore-paper-lab-theme"
-          strategy="beforeInteractive"
+        {/* Before first paint: the saved theme, the Grid, and whether this page's
+            hint has been read (Hint.tsx), so none of them flash or jump. A plain
+            script on purpose: next/script waits for Next's own code to load,
+            even with beforeInteractive, which is after the page is painted. */}
+        <script
           dangerouslySetInnerHTML={{
             __html:
-              "try{var t=localStorage.getItem('bl:theme');if(t)document.documentElement.dataset.theme=t;var e=sessionStorage.getItem('bl:egg');if(e)document.documentElement.dataset.egg=e;}catch(e){}",
+              "try{var t=localStorage.getItem('bl:theme');if(t)document.documentElement.dataset.theme=t;var e=sessionStorage.getItem('bl:egg');if(e)document.documentElement.dataset.egg=e;if((localStorage.getItem('bl:hints')||'').includes(JSON.stringify(location.pathname.slice(1))))document.documentElement.dataset.hintRead='';}catch(e){document.documentElement.dataset.hintRead='';}",
           }}
         />
         <Providers>

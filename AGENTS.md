@@ -121,8 +121,8 @@ A lab demo is the same shape with `LabFrame`, `useDemoVisit(slug)`, and
 
 - **Deck:** one sheet at `public/decks/<id>.webp`, 13 columns (A to K) by 4 rows
   (spades, hearts, diamonds, clubs), plus `<id>-back.webp`. Every deck prints the
-  same corner index, so any of them can be read fanned out. Add it to
-  `lib/decks.ts`, then its rule to `lib/unlocks.ts`, then its source to
+  same corner index, so any of them can be read fanned out. Run
+  `node scripts/deck-previews.mjs`, add it to `lib/decks.ts`, then its rule to `lib/unlocks.ts`, then its source to
   `lib/artCredits.ts`.
 - **Board or theme:** `lib/boards.ts` or `lib/themes.ts`, then the same two.
 - **Prize:** `lib/prizes.ts`. `does` has to be a true sentence about something that

@@ -1,12 +1,16 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect, useId, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { HINTS } from "@/lib/hints";
 import styles from "./hint.module.css";
 
 // Wraps a page's title. Puts a ? beside it, and under it the page's hint from
 // lib/hints.ts: open on your first visit, closed after that.
+//
+// The server can't know which visit it is, so it sends the hint open and a script
+// in the layout marks <html data-hint-read> before anything is painted if it
+// should be shut. That way the page below never jumps.
 
 const KEY = "bl:hints";
 
@@ -27,10 +31,14 @@ export default function Hint({ children }: { children: React.ReactNode }) {
   const id = usePathname().slice(1);
   const hint = HINTS[id];
   const panel = useId();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
+  const decided = useRef("");
 
-  useEffect(() => {
-    if (hint && !seen(id)) setOpen(true);
+  useLayoutEffect(() => {
+    if (!hint || decided.current === id) return;
+    decided.current = id;
+    setOpen(!seen(id));
+    delete document.documentElement.dataset.hintRead;
   }, [hint, id]);
 
   if (!hint) return children;

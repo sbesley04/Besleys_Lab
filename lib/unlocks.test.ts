@@ -7,7 +7,7 @@ import { ICONS } from "../app/_components/icons.ts";
 import { ACHIEVEMENTS, WIN_TROPHIES } from "./achievements.ts";
 import { ART_CREDITS } from "./artCredits.ts";
 import { BOARDS, boardById, boardsFor } from "./boards.ts";
-import { DECKS, deckBack, deckById, deckSheet, sheetPosition, JOKER_SRC } from "./decks.ts";
+import { DECKS, deckBack, deckById, deckPreview, deckSheet, sheetPosition, JOKER_SRC } from "./decks.ts";
 import { CAPSULES, FORTUNES, PRIZES } from "./prizes.ts";
 import { THEME_NAMES, THEMES } from "./themes.ts";
 import {
@@ -23,7 +23,7 @@ const same = (a: readonly string[], b: readonly string[]) => [...a].sort().join(
 
 // ---------- the artwork is really there ----------
 ok(DECKS.length === 8 && unique(DECKS.map((d) => d.id)), "eight decks, no two alike");
-for (const d of DECKS) ok(inPublic(deckSheet(d.id)) && inPublic(deckBack(d.id)), `${d.id} has a sheet and a back`);
+for (const d of DECKS) ok(inPublic(deckSheet(d.id)) && inPublic(deckBack(d.id)) && inPublic(deckPreview(d.id)), `${d.id} has a sheet, a back, and a preview`);
 ok(inPublic(JOKER_SRC), "the joker is in the box");
 ok(deckById("nope").id === "house" && deckById(null).id === "house", "an unknown deck is the house deck");
 ok(sheetPosition(0, 1).x === "0%" && sheetPosition(0, 1).y === "0%", "ace of spades is the first card on the sheet");

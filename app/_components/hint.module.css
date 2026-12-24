@@ -37,6 +37,7 @@
   visibility: visible;
   transition: grid-template-rows 260ms ease;
 }
+:global(:root[data-hint-read]) .fold { grid-template-rows: 0fr; visibility: hidden; transition: none; }
 .clip { overflow: hidden; min-height: 0; }
 
 .card {
