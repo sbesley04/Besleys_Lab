@@ -180,7 +180,7 @@
 }
 
 /* ===========================================================================
-   "The Grid" — the Konami hyperspace mode. White-hot core, cyan bloom, an
+   "The Grid" — the Konami mode. White-hot core, cyan bloom, an
    animated perspective grid floor, mono/techno type. Everything is a token
    remap plus a few pseudo-element layers, so every page transforms for free.
    The jump cinematic itself is CSS-driven below (#bl-stage warp + overlay).
@@ -327,244 +327,59 @@
 :root[data-egg='tron'] .button-primary { color: #03060A; }
 :root[data-egg='tron'] .button-primary:hover { background: var(--accent-warm); color: #03060A; }
 
-/* --- The hyperspace jump cinematic ----------------------------------------
-   #bl-stage holds the whole visible page; during a jump it warps away while
-   the starfield <canvas> (a sibling, above) streaks. The attribute flip that
-   swaps paper→Grid happens mid-flash, hidden by the white overlay.
-
-   HyperspaceJump.tsx owns the clock and raises one-shot flags on .hyperspace as
-   it passes each beat: data-punch at the stretch, data-boom at the flash,
-   data-land at the arrival. They are only ever set (never cleared until
-   teardown), so every keyframe below fires exactly once and nothing restarts or
-   snaps back halfway through. Durations here mirror the milestones in that
-   file — if you retime one, retime the other.
-
-   Nothing in this section exists outside a jump: .hyperspace is inert until
-   data-active flips, the .bl-* classes are added and removed by the same code
-   path, and the arrival rules are additionally scoped to the Grid. Paper mode
-   at rest is untouched. */
-html.bl-jumping { overflow: hidden; }
-
-/* The page falls away over the whole run-up and is fully gone by the flash
-   (1760ms in / 700ms out). The bezier is back-loaded on purpose: the page hangs
-   almost still through the charge beat, then drops, which is what sells the
-   starfield's acceleration as the camera moving rather than the stars. */
-.bl-stage--warp-in {
-  will-change: filter, transform, opacity;
-  animation: bl-warp-in 1760ms cubic-bezier(0.52, 0, 0.86, 0.22) forwards;
-}
-.bl-stage--warp-out {
-  will-change: filter, transform, opacity;
-  animation: bl-warp-out 700ms cubic-bezier(0.52, 0, 0.86, 0.22) forwards;
-}
-@keyframes bl-warp-in {
-  0%   { filter: blur(0px);  transform: scale(1);    opacity: 1; }
-  55%  { filter: blur(2px);  transform: scale(1.05); opacity: 0.86; }
-  100% { filter: blur(12px); transform: scale(1.34); opacity: 0.22; }
-}
-@keyframes bl-warp-out {
-  0%   { filter: blur(0px); transform: scale(1);    opacity: 1; }
-  55%  { filter: blur(2px); transform: scale(0.94); opacity: 0.8; }
-  100% { filter: blur(9px); transform: scale(0.78); opacity: 0.14; }
-}
-
-/* Arrival: the page rushes back to 1:1 from the far side of the flash. These
-   deliberately do NOT use `forwards` — their end state is the element's natural
-   state, so tearing the class off (Esc, unmount, a jump cut short) can never
-   strand the page blurred and half-scaled. */
-.bl-stage--land-in {
-  will-change: filter, transform, opacity;
-  animation: bl-land-in 460ms cubic-bezier(0.16, 0.86, 0.24, 1);
-}
-.bl-stage--land-out {
-  will-change: filter, transform, opacity;
-  animation: bl-land-out 380ms cubic-bezier(0.16, 0.86, 0.24, 1);
-}
-@keyframes bl-land-in {
-  0%   { filter: blur(12px); transform: scale(1.34); opacity: 0.22; }
-  55%  { filter: blur(2px);  transform: scale(1.05); opacity: 1; }
-  100% { filter: blur(0px);  transform: scale(1);    opacity: 1; }
-}
-@keyframes bl-land-out {
-  0%   { filter: blur(9px); transform: scale(0.78); opacity: 0.14; }
-  55%  { filter: blur(2px); transform: scale(0.95); opacity: 1; }
-  100% { filter: blur(0px); transform: scale(1);    opacity: 1; }
-}
-
-.hyperspace {
+/* --- Onto the Grid and back -------------------------------------------------
+   inkSweep.ts runs this and explains it. Two layers, added to <body> only while
+   it's happening: .ink-light turns the page's ink cyan and leaves the paper
+   alone, and .ink-front is the bright edge of the sweep. */
+.ink-light, .ink-front {
   position: fixed;
   inset: 0;
   z-index: 9000;
   pointer-events: none;
-  /* The overlay can never influence page layout, and its children are clipped
-     to the viewport — worth stating so the browser can skip the work. */
-  contain: layout paint;
-  /* Where the Grid floor's mask dissolves it; see the body::before note above.
-     The landing horizon is pinned here so the floor appears to unfurl out of
-     the line rather than beside it. */
-  --bl-horizon: 88%;
 }
-.hyperspace[data-active='1'] { pointer-events: auto; }
-
-/* The veil — what actually takes the screen to space. The canvas only erases
-   its own trails (destination-out), so this is the layer that swallows the
-   page, and it does so on its own slower curve, which keeps the page's
-   blur-and-fall readable for most of the charge beat instead of it being
-   painted over in a tenth of a second. The gradient is darkest at the rim, so
-   however far through the fade you are the eye is pulled to the vanishing
-   point.
-
-   It lives on ::before so it paints below every child. That's deliberate — the
-   flash sits above it and has to reach a true white-out, because a veiled
-   corner is a corner where the paper→Grid repaint would show through.
-
-   The transition is declared on the *active* rule, not the base one, so turning
-   the overlay off has no transition to run: Esc has to be instant. */
-.hyperspace::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  background: radial-gradient(118% 88% at 50% 50%, #06101a 0%, #03060a 52%, #000205 100%);
-}
-.hyperspace[data-active='1']::before {
-  opacity: 1;
-  transition: opacity 820ms cubic-bezier(0.5, 0.08, 0.36, 1);
-}
-/* The reverse jump reaches its flash in 700ms, so the veil has to keep up. */
-.hyperspace[data-active='1'][data-dir='out']::before { transition-duration: 380ms; }
-/* Lifted at the arrival so the landing isn't watched through smoked glass —
-   as a transition rather than an animation, so there is no question about
-   which one the cascade hands the property to. */
-.hyperspace[data-active='1'][data-land='1']::before {
-  opacity: 0;
-  transition: opacity 340ms ease-out;
+/* Lighten keeps whichever is brighter: paper stays paper, ink becomes light.
+   On the dark papers the ink is the bright one, so it goes the other way. */
+.ink-light { background: #19c3dc; mix-blend-mode: lighten; }
+:root:is([data-theme='blueprint'], [data-theme='copper'], [data-theme='forest'], [data-theme='plum'], [data-theme='noir']):not([data-egg]) .ink-light {
+  background: #7df9ff;
+  mix-blend-mode: darken;
 }
 
-.hyperspace-field {
-  position: absolute;
-  inset: 0;
+@property --ink-r {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
 }
-.hyperspace canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  display: block;
+.ink-front {
+  view-transition-name: ink-front;
+  background: radial-gradient(circle at var(--sweep-x) var(--sweep-y),
+    transparent calc(var(--ink-r) - 150px),
+    rgba(0, 184, 212, 0.3) calc(var(--ink-r) - 34px),
+    #7df9ff calc(var(--ink-r) - 7px),
+    #f2feff calc(var(--ink-r) - 1px),
+    rgba(125, 249, 255, 0.55) calc(var(--ink-r) + 5px),
+    transparent calc(var(--ink-r) + 46px));
 }
-/* will-change only while a jump is actually in flight — these layers are
-   promoted for ~2.5s a session, not permanently. */
-.hyperspace[data-active='1'] .hyperspace-field { will-change: transform; }
-.hyperspace[data-active='1'] canvas { will-change: opacity; }
-
-/* The stretch beat: the field lunges at the viewer for a breath and settles a
-   touch wide, so the flash inherits a stable transform instead of a snap-back. */
-.hyperspace[data-punch='1'] .hyperspace-field {
-  animation: bl-hs-punch 760ms cubic-bezier(0.2, 0.64, 0.28, 1) forwards;
-}
-@keyframes bl-hs-punch {
-  0%   { transform: scale(1); }
-  26%  { transform: scale(1.18); }
-  100% { transform: scale(1.06); }
-}
-
-/* Past the arrival the starfield is spent. JS stops painting at the same
-   moment; this just takes the frozen last frame off the screen. */
-.hyperspace[data-land='1'] canvas {
-  animation: bl-hs-derez 300ms ease-out forwards;
-}
-@keyframes bl-hs-derez {
-  to { opacity: 0; }
+.bl-sweep::view-transition { pointer-events: none; }
+.bl-sweep::view-transition-group(*),
+.bl-sweep::view-transition-image-pair(*),
+.bl-sweep::view-transition-old(*),
+.bl-sweep::view-transition-new(*) { animation: none; mix-blend-mode: normal; }
+.bl-sweep::view-transition-group(ink-front) { z-index: 2; }
+.bl-sweep-in::view-transition-new(root),
+.bl-sweep-out::view-transition-old(root) {
+  z-index: 1;
+  clip-path: circle(var(--ink-r) at var(--sweep-x) var(--sweep-y));
 }
 
-/* The white-out. Opacity is driven from JS (rise / hold / fade), because the
-   theme swap has to happen inside the hold and that timing is not something to
-   leave to two clocks agreeing with each other. */
-.hyperspace-flash {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  background: radial-gradient(circle at 50% 50%,
-    #ffffff 0%, #f4feff 26%, #b8fbff 58%, #7df9ff 100%);
-}
-
-/* …and the core of it, which outlives the sheet: a hot disc that expands and
-   dies as the flash fades, so the white doesn't simply dim out. */
-.hyperspace-bloom {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: min(58vmax, 900px);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  opacity: 0;
-  transform: translate(-50%, -50%) scale(0.12);
-  background: radial-gradient(circle,
-    #ffffff 0%, rgba(184, 251, 255, 0.85) 34%, rgba(125, 249, 255, 0) 70%);
-}
-.hyperspace[data-boom='1'] .hyperspace-bloom {
-  will-change: transform, opacity;
-  animation: bl-hs-bloom 620ms cubic-bezier(0.12, 0.8, 0.24, 1) forwards;
-}
-@keyframes bl-hs-bloom {
-  0%   { transform: translate(-50%, -50%) scale(0.12); opacity: 0; }
-  16%  { transform: translate(-50%, -50%) scale(1);    opacity: 1; }
-  100% { transform: translate(-50%, -50%) scale(2.6);  opacity: 0; }
-}
-
-/* First thing you see on the other side: a horizon snaps across the screen,
-   holds, and dissolves as the real floor grows out from under it. Inbound only
-   — landing back on paper gets a plain settle, not a neon skyline. */
-.hyperspace-horizon {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: var(--bl-horizon, 88%);
-  height: 2px;
-  opacity: 0;
-  transform: scaleX(0);
-  background: linear-gradient(90deg,
-    rgba(125, 249, 255, 0) 0%, #eaf9ff 22%, #ffffff 50%, #eaf9ff 78%, rgba(125, 249, 255, 0) 100%);
-  box-shadow: 0 0 22px rgba(0, 184, 212, 0.75), 0 0 3px rgba(125, 249, 255, 0.9);
-}
-.hyperspace[data-dir='in'][data-land='1'] .hyperspace-horizon {
-  will-change: transform, opacity;
-  animation: bl-hs-horizon 520ms cubic-bezier(0.1, 0.82, 0.2, 1) forwards;
-}
-@keyframes bl-hs-horizon {
-  0%   { transform: scaleX(0);    opacity: 0; }
-  14%  { transform: scaleX(1);    opacity: 1; }
-  46%  { transform: scaleX(1);    opacity: 1; }
-  100% { transform: scaleX(1.02); opacity: 0; }
-}
-
-/* --- Arrival on the Grid ---------------------------------------------------
-   html.bl-landing is added at the same instant as data-egg='tron' and removed
-   when the overlay tears down. Every selector here also requires the Grid, so
-   the reverse jump (data-egg already gone) matches nothing and paper mode
-   lands untouched.
-
-   The floor unfurls out of the horizon the overlay just drew. scaleY sits to
-   the LEFT of perspective() in the list, so it scales the already-projected
-   plane in screen space, and the translateY pair moves the scaling origin from
-   the near edge up to the dissolve line (28vh above the near edge is the true
-   vanishing line; 14vh is where the mask actually fades the floor out, which is
-   the horizon you can see). Both keyframes carry the identical function list so
-   the browser interpolates per-function instead of falling back to matrix
-   decomposition, and the 100% state is arithmetically the base transform. */
-/* The rezz and the resting floor MUST agree on geometry. These keyframes once
-   hardcoded `perspective(98vh) rotateX(74deg)` while the resting floor moved to
-   `perspective(var(--grid-persp))` in grid-motion.css — so the floor animated in
-   at one projection and snapped to another the instant the animation ended. The
-   custom properties are the single source of truth; both files read them.
-   The drift animation is also listed here rather than the old `grid-scroll`,
-   which animated background-position and repainted the whole ~25MB plane every
-   frame — grid-motion.css replaced it with a transform loop for exactly that
-   reason, and re-imposing it here would have quietly undone the fix. */
-:root[data-egg='tron'].bl-landing body::before {
+/* The floor grows out of the horizon as the sweep passes over it. scaleY sits
+   to the left of perspective() so it scales the projected plane, and both ends
+   read the same --grid-* geometry as grid-motion.css, so it settles without a
+   jump. */
+.bl-sweep-in[data-egg='tron'] body::before {
   animation:
     bl-grid-drift var(--grid-drift-dur, 18s) linear infinite,
-    bl-floor-rezz 380ms 160ms cubic-bezier(0.14, 0.8, 0.26, 1) backwards;
+    bl-floor-rezz 620ms 180ms cubic-bezier(0.14, 0.8, 0.26, 1) backwards;
 }
 @keyframes bl-floor-rezz {
   0% {
@@ -582,42 +397,6 @@ html.bl-jumping { overflow: hidden; }
     transform: translateX(-50%) translateY(-14vh) scaleY(1) translateY(14vh)
                perspective(var(--grid-persp, 1900px)) rotateX(var(--grid-tilt, 74deg));
   }
-}
-
-/* Scanlines and vignette snap on a beat behind the floor. crt-flicker is listed
-   first so the one-shot wins the opacity while it runs, then hands it back. */
-:root[data-egg='tron'].bl-landing body::after {
-  animation:
-    crt-flicker 5s infinite,
-    bl-crt-rez 460ms 60ms ease-out backwards;
-}
-@keyframes bl-crt-rez {
-  0%   { opacity: 0.08; }
-  34%  { opacity: 1; }
-  100% { opacity: 1; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  /* EggEffects skips the cinematic entirely under reduced motion, so this is a
-     belt-and-braces path for anything that dispatches the event directly.
-     Every element here reads correctly with no animation at all — the page
-     simply never warps, and the overlay's decorative layers stay at the
-     opacity: 0 they are declared with. The selectors repeat the trigger
-     selectors verbatim rather than being shortened, because a looser selector
-     would lose on specificity and the animation would run anyway. */
-  .bl-stage--warp-in,
-  .bl-stage--warp-out,
-  .bl-stage--land-in,
-  .bl-stage--land-out,
-  .hyperspace[data-punch='1'] .hyperspace-field,
-  .hyperspace[data-land='1'] canvas,
-  .hyperspace[data-boom='1'] .hyperspace-bloom,
-  .hyperspace[data-dir='in'][data-land='1'] .hyperspace-horizon { animation: none; }
-  .hyperspace[data-active='1']::before,
-  .hyperspace[data-active='1'][data-dir='out']::before,
-  .hyperspace[data-active='1'][data-land='1']::before { transition: none; }
-  :root[data-egg='tron'].bl-landing body::before,
-  :root[data-egg='tron'].bl-landing body::after { animation: none; }
 }
 
 /* --- The Grid, deep restyle (Stage 2) -------------------------------------

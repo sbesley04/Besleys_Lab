@@ -172,10 +172,7 @@
    sells the direction.
 
    It lives on #bl-stage::before because html and body have both of their
-   pseudo-elements spoken for and this pass may not add DOM. During the
-   hyperspace jump #bl-stage takes a filter, which makes it the containing
-   block for this fixed layer — harmless, since the whole stage is blurring
-   past at that moment anyway. */
+   pseudo-elements spoken for. */
 :root[data-egg='tron'] #bl-stage::before {
   content: '';
   position: fixed;

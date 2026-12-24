@@ -3,7 +3,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { games } from "@/app/games/registry";
-import { setGrid } from "@/lib/grid";
+import { LEAVE_GRID_EVENT } from "@/lib/grid";
 import { BACKROOM_PATH } from "@/lib/gameSpace";
 
 // ---------------------------------------------------------------------------
@@ -312,7 +312,7 @@ export default function GridHome() {
             {s.label}
           </Link>
         ))}
-        <button type="button" className="gridhud-sector grid-exit" onClick={() => setGrid(false)}>
+        <button type="button" className="gridhud-sector grid-exit" onClick={() => window.dispatchEvent(new Event(LEAVE_GRID_EVENT))}>
           Exit
         </button>
       </nav>

@@ -11,7 +11,6 @@ import AchievementToaster from "./_components/AchievementToaster";
 import EggEffects from "./_components/eggs/EggEffects";
 import ZoteHeckler from "./_components/eggs/ZoteHeckler";
 import SecretTerminal from "./_components/eggs/SecretTerminal";
-import HyperspaceJump from "./_components/eggs/HyperspaceJump";
 import "./globals.css";
 // Grid-only global styles (scoped under :root[data-egg='tron']).
 import "./_styles/grid-motion.css";
@@ -100,9 +99,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           }}
         />
         <Providers>
-          {/* Everything visible lives in #bl-stage so the hyperspace jump can
-              blur/scale the whole page away while the starfield canvas (a
-              sibling, below) stays sharp on top. */}
+          {/* #bl-stage::before carries one of the Grid's background layers. */}
           <div id="bl-stage">
             <a href="#main-content" className="skip-link">
               Skip to main content
@@ -119,7 +116,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <EggEffects />
           <ZoteHeckler />
           <SecretTerminal />
-          <HyperspaceJump />
           <GridBorder />
         </Providers>
         <Analytics />

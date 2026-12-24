@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { useOnGrid } from "@/lib/grid";
+import { crossingTo, setCrossing, useOnGrid } from "@/lib/grid";
 import { BACKROOM_PATH, isGameSpace } from "@/lib/gameSpace";
 
 // Keeps the Grid a game space. Jumping in from (or wandering onto) a page that
@@ -16,11 +16,15 @@ export default function GridBorder() {
   const cameFrom = useRef<string | null>(null);
 
   useEffect(() => {
+    function move(to: string) {
+      setCrossing(to);
+      router.replace(to);
+    }
     if (onGrid) {
       wasOnGrid.current = true;
       if (!isGameSpace(pathname)) {
         cameFrom.current ??= pathname + window.location.search;
-        router.replace("/");
+        move("/");
       }
       return;
     }
@@ -28,8 +32,9 @@ export default function GridBorder() {
     wasOnGrid.current = false;
     const back = cameFrom.current;
     cameFrom.current = null;
-    if (pathname === BACKROOM_PATH) router.replace(back ?? "/");
-    else if (back && pathname === "/") router.replace(back);
+    if (pathname === BACKROOM_PATH) move(back ?? "/");
+    // Esc can get here before the trip to the Grid's home has finished.
+    else if (back && (pathname === "/" || crossingTo() !== null)) move(back);
   }, [onGrid, pathname, router]);
 
   return null;

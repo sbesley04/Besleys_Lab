@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { setGrid, useOnGrid } from "@/lib/grid";
+import { LEAVE_GRID_EVENT, useOnGrid } from "@/lib/grid";
 
 // The footer's links. On the Grid only the arcade exists, plus a way out for
 // anyone without an Esc key to press.
@@ -20,7 +20,7 @@ export default function FooterNavs() {
         </nav>
         <div className="site-footer-nav">
           <span className="site-footer-label" aria-hidden="true">Exit</span>
-          <button type="button" className="grid-exit" onClick={() => setGrid(false)}>
+          <button type="button" className="grid-exit" onClick={() => window.dispatchEvent(new Event(LEAVE_GRID_EVENT))}>
             Leave the Grid (Esc)
           </button>
         </div>

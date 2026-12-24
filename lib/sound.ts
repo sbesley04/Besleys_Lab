@@ -104,24 +104,14 @@ export function slotWin(level: "small" | "big" | "jackpot") {
   if (level !== "small") coinClink(level === "jackpot" ? 12 : 6);
 }
 
-/* --- Hyperspace jump (Konami → the Grid) ---------------------------------
-   The jump gets a real (if tiny) sound-design chain rather than one oscillator
-   per beat. Four layers recur throughout: a SUB for the chest, a detuned saw
-   ENGINE through a resonant filter for movement, a bandpassed NOISE layer for
-   air, and a procedural plate REVERB for tail. They all land on one shared,
-   compressed bus so they glue instead of stacking into clipping.
-
-   Beats. HyperspaceJump.tsx passes its own flash time into warpCharge/warpDown
-   rather than these files each keeping their own copy of the timeline — an
-   earlier version hardcoded both and they silently drifted 260ms apart:
-     warpCharge(rise)  riser that ends in a held breath just before impact
-     warpBoom()    the impact at the white flash, ~1.2s decay
-     warpLand()    arrival chime settling into the plate
-     warpDown()    the reverse jump home — descending, filter closing, softer
-
-   Everything is scheduled ahead on the AudioContext clock, so the shape is
-   sample-accurate and immune to rAF/React jitter, and every node is given a
-   finite stop() so the graph stays collectable. Nothing runs forever. */
+/* --- Onto the Grid and back -------------------------------------------------
+   Three short cues for inkSweep.ts, which passes in its own timings so the two
+   can't drift apart:
+     inkLight(s)   the page's ink catching: a glass chord swelling as it spreads
+     inkArrive(s)  the sweep passing overhead, then the chime of landing
+     inkLeave(s)   the same air drawn back in, settling on a low note
+   They share one compressed bus with a small plate reverb. Everything is booked
+   on the audio clock and every node has a stop time. */
 
 type WarpBus = {
   ac: AudioContext;
@@ -254,338 +244,120 @@ function send(bus: WarpBus, from: AudioNode, amount: number) {
   from.connect(g).connect(bus.wet);
 }
 
-/** Fallback riser length, used only if a caller doesn't pass one.
-    NOTE: do not re-derive this from HyperspaceJump's milestones by hand. It was
-    a hardcoded 1.5s "matching IN.flash" while the visual had been retuned to
-    1760ms, which put 260ms of dead air exactly where the impact belonged — the
-    held breath below is 85ms by design, and it became 345ms in practice. The
-    caller now passes its own flash time so the two can never drift again. */
-const RISE = 1.76;
-
-/** Charge: an accelerating riser — sub swell, spooling detuned engine and
-    rising air — that cuts to near-silence for the last 85ms. That held breath
-    is what makes the impact land; without it the boom just merges into the
-    riser and the whole thing reads as mush.
-    @param riseSeconds when the flash hits, i.e. how long to spool for. */
-export function warpCharge(riseSeconds: number = RISE) {
-  try {
-    const ac = audioContext();
-    if (!ac) return;
-    const bus = warpBus(ac);
-    if (!bus) return;
-    const t = ac.currentTime;
-    // Clamped: a caller passing something absurd shouldn't schedule a riser
-    // that outlives the animation or collapses to a click.
-    const end = t + Math.max(0.4, Math.min(4, riseSeconds));
-    const gasp = end - 0.085;
-    const stop = end + 0.06;
-
-    // Ignition: without a transient at t=0 the riser fades in from nothing and
-    // feels like a mistake. A short knock plus a puff of low noise gives it an
-    // attack, like something heavy engaging.
-    const kick = sweep(ac, bus.dry, "sine", 74, 38, t, t + 0.14, t + 0.4);
-    kick.g.gain.linearRampToValueAtTime(0.34, t + 0.006);
-    kick.g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
-    const ignBp = ac.createBiquadFilter();
-    ignBp.type = "bandpass";
-    ignBp.Q.value = 0.8;
-    ignBp.frequency.setValueAtTime(520, t);
-    const ignG = ac.createGain();
-    ignG.gain.setValueAtTime(0.22, t);
-    ignG.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
-    ignBp.connect(ignG).connect(bus.dry);
-    noiseVoice(bus, ignBp, t, 0.26);
-
-    // SUB — the chest. 28→52Hz: it starts below where most laptops can even
-    // move air, so the swell reads as pressure building before it reads as a
-    // pitch, then arrives as a note right as the flash hits.
-    const sub = sweep(ac, bus.dry, "sine", 28, 52, t, gasp, stop);
-    sub.g.gain.exponentialRampToValueAtTime(0.62, gasp);
-    sub.g.gain.exponentialRampToValueAtTime(0.0001, end);
-
-    // Ghost octave. Small speakers roll off hard below ~120Hz, so the sub above
-    // is felt on desks and inaudible on a laptop. A quiet triangle an octave up
-    // gives those speakers a harmonic to imply the missing fundamental from.
-    const ghost = sweep(ac, bus.dry, "triangle", 56, 104, t, gasp, stop);
-    ghost.g.gain.exponentialRampToValueAtTime(0.085, gasp);
-    ghost.g.gain.exponentialRampToValueAtTime(0.0001, end);
-
-    // ENGINE — two saws 18 cents apart. The beating between them is the whole
-    // point: a single saw sounds synthetic and static, a detuned pair sounds
-    // like a machine with moving parts.
-    const lp = ac.createBiquadFilter();
-    lp.type = "lowpass";
-    // Q is in dB for lowpass/highpass in WebAudio, so 11 is ~+11dB at the
-    // cutoff — resonant enough that the sweep itself sings, well short of the
-    // self-oscillating screech that would fight the sub.
-    lp.Q.value = 11;
-    lp.frequency.setValueAtTime(150, t);
-    lp.frequency.exponentialRampToValueAtTime(5200, gasp);
-
-    // Accelerating turbine flutter: an LFO whose *own* rate ramps 5.5→30Hz.
-    // Automating the modulator is what sells "spooling up" — a fixed-rate
-    // tremolo just sounds like a stutter. It rides a unity-ish gain stage so
-    // the depth can never drive the signal negative (which would read as a
-    // phase flip at full volume rather than as a dip).
-    const trem = ac.createGain();
-    trem.gain.setValueAtTime(0.78, t);
-    const lfo = ac.createOscillator();
-    const depth = ac.createGain();
-    lfo.type = "sine";
-    lfo.frequency.setValueAtTime(5.5, t);
-    lfo.frequency.exponentialRampToValueAtTime(30, gasp);
-    depth.gain.setValueAtTime(0.04, t);
-    depth.gain.linearRampToValueAtTime(0.34, gasp);
-    lfo.connect(depth).connect(trem.gain);
-    lfo.start(t);
-    lfo.stop(stop);
-
-    const engine = ac.createGain();
-    engine.gain.setValueAtTime(0.0001, t);
-    engine.gain.exponentialRampToValueAtTime(0.38, gasp);
-    engine.gain.exponentialRampToValueAtTime(0.0001, end);
-    lp.connect(trem).connect(engine).connect(bus.dry);
-
-    const sawA = sweep(ac, lp, "sawtooth", 55, 330, t, gasp, stop, -9);
-    sawA.g.gain.linearRampToValueAtTime(0.32, t + 0.05);
-    const sawB = sweep(ac, lp, "sawtooth", 55, 330, t, gasp, stop, +9);
-    sawB.g.gain.linearRampToValueAtTime(0.32, t + 0.05);
-
-    // AIR — bandpassed noise climbing 240→6500Hz. The upward sweep is what the
-    // ear hears as "accelerating", independent of the pitched layers.
-    const bp = ac.createBiquadFilter();
-    bp.type = "bandpass";
-    bp.Q.value = 1.1;
-    bp.frequency.setValueAtTime(240, t);
-    bp.frequency.exponentialRampToValueAtTime(6500, gasp);
-    const air = ac.createGain();
-    air.gain.setValueAtTime(0.0001, t);
-    air.gain.exponentialRampToValueAtTime(0.34, gasp);
-    air.gain.exponentialRampToValueAtTime(0.0001, end);
-    bp.connect(air).connect(bus.dry);
-    noiseVoice(bus, bp, t, RISE + 0.05);
-    // A touch of plate on the air so the space appears to open up as we go.
-    send(bus, air, 0.22);
-  } catch {
-    /* Garnish sound: never let an audio failure throw into React. */
-  }
+/** Air moving past: filtered noise whose pitch goes from `f0` to `f1`. */
+function rush(bus: WarpBus, t: number, seconds: number, f0: number, f1: number, level: number) {
+  const { ac } = bus;
+  const bp = ac.createBiquadFilter();
+  bp.type = "bandpass";
+  bp.Q.value = 0.9;
+  bp.frequency.setValueAtTime(f0, t);
+  bp.frequency.exponentialRampToValueAtTime(f1, t + seconds);
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(level, t + seconds * 0.45);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+  bp.connect(g).connect(bus.dry);
+  noiseVoice(bus, bp, t, seconds + 0.05);
+  send(bus, g, 0.5);
 }
 
-/** Impact: sub drop + body + click + blast, ringing out over ~1.2s. The four
-    hit within 10ms of each other on purpose — a single "boom" oscillator has
-    no transient, and a transient with no sub has no weight. */
-export function warpBoom() {
+/** The ink catching. Fifths, each entering a little after the last. */
+export function inkLight(seconds: number) {
   try {
     const ac = audioContext();
-    if (!ac) return;
-    const bus = warpBus(ac);
-    if (!bus) return;
+    const bus = ac && warpBus(ac);
+    if (!ac || !bus) return;
     const t = ac.currentTime;
-
-    // SUB DROP — 120→30Hz in 140ms, then a slow crawl to 24Hz. The fast drop
-    // is the classic cinematic hit: the pitch fall itself reads as impact,
-    // and the long crawl keeps the floor rumbling under the tail.
-    const sub = sweep(ac, bus.dry, "sine", 120, 30, t, t + 0.14, t + 1.3);
-    sub.osc.frequency.exponentialRampToValueAtTime(24, t + 0.9);
-    sub.g.gain.linearRampToValueAtTime(0.9, t + 0.008);
-    sub.g.gain.exponentialRampToValueAtTime(0.0001, t + 1.15);
-
-    // BODY — 90→52Hz triangle. This is the part that actually survives laptop
-    // speakers; the sub above is mostly felt, this is what's heard as "thump".
-    const body = sweep(ac, bus.dry, "triangle", 90, 52, t, t + 0.2, t + 0.7);
-    body.g.gain.linearRampToValueAtTime(0.3, t + 0.01);
-    body.g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
-
-    // CLICK — 4ms highpassed noise. Almost inaudible alone, but it's what
-    // makes the hit sound like it has an edge rather than a fade-in.
-    const hp = ac.createBiquadFilter();
-    hp.type = "highpass";
-    hp.frequency.setValueAtTime(1400, t);
-    const clickG = ac.createGain();
-    clickG.gain.setValueAtTime(0.0001, t);
-    clickG.gain.linearRampToValueAtTime(0.34, t + 0.004);
-    clickG.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
-    hp.connect(clickG).connect(bus.dry);
-    noiseVoice(bus, hp, t, 0.12);
-
-    // BLAST — noise through a lowpass collapsing 9k→180Hz over a second. The
-    // closing filter is the shockwave passing and the air settling behind it.
-    const lp = ac.createBiquadFilter();
-    lp.type = "lowpass";
-    lp.Q.value = 1.4;
-    lp.frequency.setValueAtTime(9000, t);
-    lp.frequency.exponentialRampToValueAtTime(180, t + 1.0);
-    const blast = ac.createGain();
-    blast.gain.setValueAtTime(0.0001, t);
-    blast.gain.linearRampToValueAtTime(0.42, t + 0.012);
-    blast.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
-    lp.connect(blast).connect(bus.dry);
-    noiseVoice(bus, lp, t, 1.15);
-    send(bus, blast, 0.4);
-
-    // RING — a quiet stack of fifths struck by the impact, mostly into the
-    // plate. Deliberately 220/330/495: warpLand's chime lands 80ms later on
-    // 660/990/1320, i.e. the same harmonic series an octave-and-a-fifth up, so
-    // the arrival sounds like a consequence of the impact rather than a new
-    // sound effect.
-    for (const [i, f] of [220, 330, 495].entries()) {
-      const p = sweep(ac, bus.dry, "triangle", f, f * 0.985, t, t + 1.1, t + 1.25, i * 4);
-      p.g.gain.linearRampToValueAtTime(0.05, t + 0.01);
-      p.g.gain.exponentialRampToValueAtTime(0.0001, t + 1.05);
-      send(bus, p.g, 0.65);
+    for (const [i, f] of [330, 495, 742.5, 990].entries()) {
+      const at = t + (i / 4) * seconds;
+      const n = sweep(ac, bus.dry, "sine", f, f * 1.004, at, at + seconds, at + seconds + 0.7, i * 3);
+      n.g.gain.exponentialRampToValueAtTime(0.045, at + seconds * 0.6);
+      n.g.gain.exponentialRampToValueAtTime(0.0001, at + seconds + 0.6);
+      send(bus, n.g, 0.7);
     }
   } catch {
-    /* see warpCharge */
+    /* Garnish: an audio failure never reaches the page. */
   }
 }
 
-/** Land: the Grid rezzing in. Keeps the original cyan two-note chime identity
-    but sets it on a settling sub pad and pushes it hard into the plate, so the
-    arrival has a room rather than ending dead. Settles in ~1.2s. */
-export function warpLand() {
+/** The Grid sweeping out: a swell under rising air, then the landing chime. */
+export function inkArrive(seconds: number) {
   try {
     const ac = audioContext();
-    if (!ac) return;
-    const bus = warpBus(ac);
-    if (!bus) return;
+    const bus = ac && warpBus(ac);
+    if (!ac || !bus) return;
     const t = ac.currentTime;
+    rush(bus, t, seconds, 260, 4200, 0.2);
+    const swell = sweep(ac, bus.dry, "sine", 48, 82, t, t + seconds * 0.8, t + seconds + 0.5);
+    swell.g.gain.exponentialRampToValueAtTime(0.42, t + seconds * 0.7);
+    swell.g.gain.exponentialRampToValueAtTime(0.0001, t + seconds + 0.45);
+    landing(ac, bus, t + seconds * 0.72);
+  } catch {
+    /* see inkLight */
+  }
+}
 
-    // Ground settling — a soft, slowly sagging sub pad under the chime. Slow
-    // attack (55ms) so it never reads as a second impact.
-    const pad = sweep(ac, bus.dry, "sine", 46, 33, t, t + 0.9, t + 1.35);
-    pad.g.gain.linearRampToValueAtTime(0.28, t + 0.055);
-    pad.g.gain.exponentialRampToValueAtTime(0.0001, t + 1.2);
-
-    // The chime. Each note is a pair a few cents apart so it shimmers instead
-    // of sitting still; the sag from f to f*0.997 is a slight downward drift
-    // that makes it sound like it's coming to rest.
-    const notes: Array<[freq: number, at: number, dur: number, level: number]> = [
-      [660, 0, 0.95, 0.075],
-      [990, 0.08, 1.15, 0.06],
-      [1320, 0.16, 0.7, 0.035],
-    ];
-    for (const [f, at, dur, level] of notes) {
-      for (const cents of [-4, +4]) {
-        const n = sweep(
-          ac, bus.dry, f > 1000 ? "sine" : "triangle",
-          f, f * 0.997, t + at, t + at + dur, t + at + dur + 0.1, cents,
-        );
-        n.g.gain.linearRampToValueAtTime(level, t + at + 0.012);
-        n.g.gain.exponentialRampToValueAtTime(0.0001, t + at + dur);
-        send(bus, n.g, 0.85);
-      }
+/** The Grid drawing back in. */
+export function inkLeave(seconds: number) {
+  try {
+    const ac = audioContext();
+    const bus = ac && warpBus(ac);
+    if (!ac || !bus) return;
+    const t = ac.currentTime;
+    rush(bus, t, seconds, 3600, 240, 0.17);
+    for (const [i, f] of [660, 495, 330].entries()) {
+      const at = t + i * seconds * 0.3;
+      const n = sweep(ac, bus.dry, "triangle", f, f * 0.985, at, at + 0.7, at + 0.85);
+      n.g.gain.linearRampToValueAtTime(0.05, at + 0.02);
+      n.g.gain.exponentialRampToValueAtTime(0.0001, at + 0.75);
+      send(bus, n.g, 0.6);
     }
-
-    // Rez sparkle: a very short high noise chirp, almost entirely wet, so the
-    // plate catches it and it dissolves into the tail.
-    const bp = ac.createBiquadFilter();
-    bp.type = "bandpass";
-    bp.Q.value = 2.2;
-    bp.frequency.setValueAtTime(3200, t);
-    bp.frequency.exponentialRampToValueAtTime(7200, t + 0.3);
-    const spark = ac.createGain();
-    spark.gain.setValueAtTime(0.0001, t);
-    spark.gain.linearRampToValueAtTime(0.09, t + 0.02);
-    spark.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
-    bp.connect(spark).connect(bus.dry);
-    noiseVoice(bus, bp, t, 0.36);
-    send(bus, spark, 1.0);
   } catch {
-    /* see warpCharge */
+    /* see inkLight */
   }
 }
 
-/** The jump home: warpCharge run backwards. Pitch falls, the resonant filter
-    closes, the turbine flutter decelerates, and it lands on a muted thud
-    instead of the full impact — leaving the Grid should feel like powering
-    down, not like a second explosion.
-    @param fallSeconds when the reverse flash hits (see warpCharge). */
-export function warpDown(fallSeconds: number = 0.7) {
-  try {
-    const ac = audioContext();
-    if (!ac) return;
-    const bus = warpBus(ac);
-    if (!bus) return;
-    const t = ac.currentTime;
-    const fall = Math.max(0.25, Math.min(2, fallSeconds)); // the reverse flash
-    const hit = t + fall;
+/** The chime you land on, over a settling low pad and mostly into the plate,
+    so the arrival has a room rather than ending dead. Settles in ~1.2s. */
+function landing(ac: AudioContext, bus: WarpBus, t: number) {
+  // Ground settling — a soft, slowly sagging sub pad under the chime. Slow
+  // attack (55ms) so it never reads as a second impact.
+  const pad = sweep(ac, bus.dry, "sine", 46, 33, t, t + 0.9, t + 1.35);
+  pad.g.gain.linearRampToValueAtTime(0.28, t + 0.055);
+  pad.g.gain.exponentialRampToValueAtTime(0.0001, t + 1.2);
 
-    // ENGINE — the same detuned pair, falling, with the lowpass closing down
-    // over it. Resonance is a little lower than the riser's so the descent
-    // sounds like it's losing energy rather than screaming.
-    const lp = ac.createBiquadFilter();
-    lp.type = "lowpass";
-    lp.Q.value = 8;
-    lp.frequency.setValueAtTime(5000, t);
-    lp.frequency.exponentialRampToValueAtTime(240, hit);
-
-    // Flutter running down: 26→4Hz, the turbine winding to a stop.
-    const trem = ac.createGain();
-    trem.gain.setValueAtTime(0.8, t);
-    const lfo = ac.createOscillator();
-    const depth = ac.createGain();
-    lfo.type = "sine";
-    lfo.frequency.setValueAtTime(26, t);
-    lfo.frequency.exponentialRampToValueAtTime(4, hit);
-    depth.gain.setValueAtTime(0.3, t);
-    depth.gain.linearRampToValueAtTime(0.05, hit);
-    lfo.connect(depth).connect(trem.gain);
-    lfo.start(t);
-    lfo.stop(hit + 0.1);
-
-    const engine = ac.createGain();
-    engine.gain.setValueAtTime(0.0001, t);
-    engine.gain.linearRampToValueAtTime(0.36, t + 0.05);
-    engine.gain.exponentialRampToValueAtTime(0.0001, hit + 0.06);
-    lp.connect(trem).connect(engine).connect(bus.dry);
-
-    const sawA = sweep(ac, lp, "sawtooth", 340, 48, t, hit, hit + 0.1, -9);
-    sawA.g.gain.linearRampToValueAtTime(0.32, t + 0.03);
-    const sawB = sweep(ac, lp, "sawtooth", 340, 48, t, hit, hit + 0.1, +9);
-    sawB.g.gain.linearRampToValueAtTime(0.32, t + 0.03);
-
-    // AIR sweeping down — the mirror of the riser's climb.
-    const bp = ac.createBiquadFilter();
-    bp.type = "bandpass";
-    bp.Q.value = 1.1;
-    bp.frequency.setValueAtTime(5400, t);
-    bp.frequency.exponentialRampToValueAtTime(260, hit);
-    const air = ac.createGain();
-    air.gain.setValueAtTime(0.0001, t);
-    air.gain.linearRampToValueAtTime(0.3, t + 0.04);
-    air.gain.exponentialRampToValueAtTime(0.0001, hit + 0.06);
-    bp.connect(air).connect(bus.dry);
-    noiseVoice(bus, bp, t, fall + 0.1);
-    send(bus, air, 0.2);
-
-    // SUB — a bed that sinks with the engine, then a soft landing thud at the
-    // flash. Roughly half the boom's level and with a 12ms attack instead of
-    // 8ms, which is enough to read as "muffled" rather than "hit".
-    const bed = sweep(ac, bus.dry, "sine", 60, 27, t, hit, hit + 0.05);
-    bed.g.gain.exponentialRampToValueAtTime(0.34, t + 0.12);
-    bed.g.gain.exponentialRampToValueAtTime(0.0001, hit + 0.04);
-
-    const thud = sweep(ac, bus.dry, "sine", 68, 26, hit, hit + 0.18, hit + 0.85);
-    thud.g.gain.linearRampToValueAtTime(0.5, hit + 0.012);
-    thud.g.gain.exponentialRampToValueAtTime(0.0001, hit + 0.75);
-    const thudBody = sweep(ac, bus.dry, "triangle", 82, 48, hit, hit + 0.2, hit + 0.6);
-    thudBody.g.gain.linearRampToValueAtTime(0.16, hit + 0.015);
-    thudBody.g.gain.exponentialRampToValueAtTime(0.0001, hit + 0.5);
-
-    // Muffled noise puff on the landing — lowpassed hard so it's a "whump",
-    // not the boom's bright blast.
-    const tlp = ac.createBiquadFilter();
-    tlp.type = "lowpass";
-    tlp.frequency.setValueAtTime(1200, hit);
-    tlp.frequency.exponentialRampToValueAtTime(160, hit + 0.5);
-    const puff = ac.createGain();
-    puff.gain.setValueAtTime(0.0001, hit);
-    puff.gain.linearRampToValueAtTime(0.2, hit + 0.012);
-    puff.gain.exponentialRampToValueAtTime(0.0001, hit + 0.55);
-    tlp.connect(puff).connect(bus.dry);
-    noiseVoice(bus, tlp, hit, 0.6);
-    send(bus, puff, 0.3);
-  } catch {
-    /* see warpCharge */
+  // The chime. Each note is a pair a few cents apart so it shimmers instead
+  // of sitting still; the sag from f to f*0.997 is a slight downward drift
+  // that makes it sound like it's coming to rest.
+  const notes: Array<[freq: number, at: number, dur: number, level: number]> = [
+    [660, 0, 0.95, 0.075],
+    [990, 0.08, 1.15, 0.06],
+    [1320, 0.16, 0.7, 0.035],
+  ];
+  for (const [f, at, dur, level] of notes) {
+    for (const cents of [-4, +4]) {
+      const n = sweep(
+        ac, bus.dry, f > 1000 ? "sine" : "triangle",
+        f, f * 0.997, t + at, t + at + dur, t + at + dur + 0.1, cents,
+      );
+      n.g.gain.linearRampToValueAtTime(level, t + at + 0.012);
+      n.g.gain.exponentialRampToValueAtTime(0.0001, t + at + dur);
+      send(bus, n.g, 0.85);
+    }
   }
+
+  // Rez sparkle: a very short high noise chirp, almost entirely wet, so the
+  // plate catches it and it dissolves into the tail.
+  const bp = ac.createBiquadFilter();
+  bp.type = "bandpass";
+  bp.Q.value = 2.2;
+  bp.frequency.setValueAtTime(3200, t);
+  bp.frequency.exponentialRampToValueAtTime(7200, t + 0.3);
+  const spark = ac.createGain();
+  spark.gain.setValueAtTime(0.0001, t);
+  spark.gain.linearRampToValueAtTime(0.09, t + 0.02);
+  spark.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
+  bp.connect(spark).connect(bus.dry);
+  noiseVoice(bus, bp, t, 0.36);
+  send(bus, spark, 1.0);
 }

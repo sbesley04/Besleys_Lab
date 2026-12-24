@@ -3,7 +3,7 @@
 // Shared state for "the Grid" (the Konami/Tron egg). The active flag lives on
 // <html data-egg="tron">; this module is the one place that flips it, persists
 // it for the session, and announces the change so React components can react
-// (the HUD, the GridText copy swaps). EggEffects and HyperspaceJump both call
+// (the HUD, the GridText copy swaps). EggEffects.tsx and inkSweep.ts call
 // setGrid; SiteHeader / GridText subscribe via useOnGrid.
 
 import { useEffect, useState } from "react";
@@ -11,6 +11,8 @@ import { unlock } from "@/lib/arcade";
 
 export const GRID_EGG = "tron";
 export const GRID_EVENT = "bl:egg-change";
+/** Fire this from a button to leave by the scenic route. */
+export const LEAVE_GRID_EVENT = "bl:leave-grid";
 
 export function isOnGrid(): boolean {
   if (typeof document === "undefined") return false;
@@ -31,6 +33,15 @@ export function setGrid(on: boolean): void {
   }
   if (on) unlock("egg-grid"); // idempotent — toasts "End of Line" on first jump in
   window.dispatchEvent(new Event(GRID_EVENT));
+}
+
+/** Where GridBorder is taking us, until we get there. The transition waits for
+ *  it so that it sweeps in the right page. */
+let crossing: string | null = null;
+export const setCrossing = (path: string) => { crossing = path; };
+export function crossingTo(): string | null {
+  if (crossing !== null && window.location.pathname === new URL(crossing, window.location.origin).pathname) crossing = null;
+  return crossing;
 }
 
 /** Reactive "are we on the Grid?" for client components. Starts false (matches
