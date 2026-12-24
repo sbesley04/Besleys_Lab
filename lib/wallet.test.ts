@@ -208,6 +208,7 @@ ok(winPay("tetris") > RATE_PER_HOUR * 4, "one win beats hours of waiting");
   ok(n.balance === 731 && n.dailyOn === "2026-09-22" && n.accruedAt === T0, "an old wallet keeps its money and its clock");
   ok(n.owned["lava-lamp"] === 1 && n.owned["capsule:d20"] === 2 && n.stats.spins === 5, "and everything it owned");
   ok(payFor(n, "tetris", undefined, TODAY) < winPay("tetris"), "games already won today still count as repeats");
+  ok(n.wins.tetris === 1 && n.wins.sudoku === 1, "and as wins");
   ok(needsBackfill(old) && !needsBackfill(n) && !needsBackfill(null), "only a wallet from before wins were counted asks for a backfill");
   ok(equippedIn(n, "deck") === "house" && n.neon === DEFAULT_NEON, "new fields start at their defaults");
   ok(JSON.stringify(normalizeWallet(JSON.parse(JSON.stringify(n)), T0 + 2)) === JSON.stringify(n), "a wallet survives being saved and read back");

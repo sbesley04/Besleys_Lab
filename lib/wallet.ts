@@ -184,7 +184,7 @@ export function normalizeWallet(raw: unknown, now: number): Wallet {
     dailyOn: typeof r.dailyOn === "string" ? r.dailyOn : null,
     winDay: typeof r.winDay === "string" ? r.winDay : null,
     winsToday,
-    wins: counts(r.wins),
+    wins: counts(r.wins ?? winsToday),
     best: counts(r.best),
     flags,
     equipped,
