@@ -222,6 +222,10 @@ Per-game re-skins live in each game's own `*.module.css`.
   Prisma datasource sqlite → postgresql *in the build container only*. Keep
   the datasource block line-anchored and SQLite-compatible (no enums, no
   scalar lists — JSON goes in `String` columns).
+- **Only production builds touch the database** (`db push` + seed, gated on
+  `VERCEL_ENV`). Previews share production's database, so a preview of a branch
+  that adds a column can't use it until the branch is merged. Don't loosen the
+  gate: a preview push once dropped another branch's column.
 - **Verifying in the browser:** background tabs are timer-throttled, so
   animation-driven demos look frozen. Front the tab (`tabs_select`) before
   timing anything.

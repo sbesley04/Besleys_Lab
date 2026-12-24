@@ -49,6 +49,6 @@ In order:
 - **Sprites are placeholders.** The Junimo, sheep, bladderfish, grub, and Zote are
   hand-drawn SVG standing in for real pixel art.
 - **The Grid needs a keyboard to enter.** Phones can leave it but not get in.
-- **Deploys run `prisma db push --accept-data-loss`**
+- **Production deploys run `prisma db push --accept-data-loss`**
   (`scripts/prepare-vercel.mjs`), so a schema change that drops or narrows a
   column deletes that data without asking. Only add columns until that changes.

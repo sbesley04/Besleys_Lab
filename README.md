@@ -260,8 +260,9 @@ every build:
    `DATABASE_URL` (Postgres) or `NEXTAUTH_SECRET` is missing.
 2. **Swap the provider.** It switches the Prisma provider to `postgresql`, but
    only inside the build container.
-3. **Sync the schema.** It syncs the schema with `prisma db push`.
-4. **Seed the admin.** It creates or updates the admin account from
+3. **Sync the schema (production only).** It syncs the schema with
+   `prisma db push`. Previews share production's database, so they leave it alone.
+4. **Seed the admin (production only).** It creates or updates the admin account from
    `ADMIN_EMAIL` and `ADMIN_PASSWORD`.
 
 | Variable | Purpose |
@@ -275,16 +276,14 @@ every build:
 reachable.
 
 > [!NOTE]
-> Deploys use `prisma db push --accept-data-loss` so they can run without
+> Production deploys use `prisma db push --accept-data-loss` so they can run without
 > prompts. That is safe for additive schema changes. For destructive changes,
 > run a reviewed `prisma migrate` against production first.
 
 ## Roadmap
 
-Planned next: global leaderboards, daily challenges for every game, achievement
-rarity stats, public profile pages, and new Lab demos covering bias–variance,
-decision trees, and attention. See [`docs/ROADMAP.md`](docs/ROADMAP.md) for the
-full list.
+What's decided, what's next, and known loose ends are in
+[`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ---
 

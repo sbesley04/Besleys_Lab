@@ -6,11 +6,18 @@
 // Local dev uses zero-setup SQLite; serverless needs a hosted Postgres. Prisma
 // can't switch datasource providers via env vars, so on Vercel this script
 // rewrites the provider in prisma/schema.prisma to match DATABASE_URL (the edit
-// happens only inside the build container, never in the committed repo) and
-// then creates/updates the database schema and seeds the admin.
+// happens only inside the build container, never in the committed repo).
+//
+// Only a production build then updates the database schema and seeds the admin.
+// Previews share production's database, and `db push` makes a database match the
+// branch being built, dropping whatever that branch doesn't know about. Pushing
+// one branch once deleted a column belonging to another. So previews read the
+// database as it is: a page that needs a column added on the branch won't work
+// in its preview until the change reaches production.
 //
 //   LOCAL  (no VERCEL):        generate the sqlite client, done.
-//   VERCEL + postgres URL:     swap provider → generate → db push → seed.
+//   VERCEL production:         swap provider → generate → db push → seed.
+//   VERCEL anything else:      swap provider → generate, database untouched.
 //   VERCEL + missing/bad env:  fail the build with a clear message.
 
 import { readFileSync, writeFileSync } from "node:fs";
@@ -18,6 +25,7 @@ import { execSync } from "node:child_process";
 
 const SCHEMA = new URL("../prisma/schema.prisma", import.meta.url);
 const onVercel = Boolean(process.env.VERCEL);
+const isProduction = process.env.VERCEL_ENV === "production";
 const url = process.env.DATABASE_URL ?? "";
 const isPostgres = /^postgres(ql)?:\/\//i.test(url);
 
@@ -62,11 +70,20 @@ if (problems.length) {
   process.exit(1);
 }
 
-// Swap sqlite → postgresql for this build, generate the matching client, sync
-// the schema to the database, and seed the admin (seed self-skips if the
-// ADMIN_* vars aren't set).
+// Swap sqlite → postgresql for this build and generate the matching client.
 swapProviderToPostgres();
 run("npx --no-install prisma generate");
+
+// Anything not explicitly production stops here, before the database is touched.
+if (!isProduction) {
+  console.log(
+    `[prepare-vercel] ${process.env.VERCEL_ENV ?? "unknown"} build prepared (postgres client only, database untouched).`,
+  );
+  process.exit(0);
+}
+
+// Production: sync the schema to the database and seed the admin (seed
+// self-skips if the ADMIN_* vars aren't set).
 run("npx --no-install prisma db push --skip-generate --accept-data-loss");
 try {
   run("npx --no-install tsx prisma/seed.ts");
@@ -75,7 +92,7 @@ try {
   // without a seeded admin, and it can be re-seeded later.
   console.warn("[prepare-vercel] seed step failed — continuing build without it.");
 }
-console.log("[prepare-vercel] Vercel build prepared (postgres, schema pushed, admin seeded).");
+console.log("[prepare-vercel] production build prepared (postgres, schema pushed, admin seeded).");
 
 // --- helpers -----------------------------------------------------------------
 function swapProviderToPostgres() {
