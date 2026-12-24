@@ -3,6 +3,7 @@
 import {
   createBoard, seedMines, reveal, toggleFlag, chord, neighbors, isWon,
   minesRemaining, progress, LEVELS, LEVELS_BY_KEY, type Board,
+  deduce, seedFair, workThrough, clicksNeeded, dailyBoard, DAILY,
 } from "./engine.ts";
 import {
   createWorld, stepWorld, nextGeneration, runGeneration, energyCost,
@@ -107,6 +108,46 @@ if (numIdx >= 0) {
   }
 }
 ok(LEVELS.length === 3 && LEVELS[2].mines === 99, "expert level has 99 mines");
+
+// ---------- WORKING IT OUT ----------
+// What deduce says is safe is safe, and what it says is a mine is a mine.
+{
+  let honest = true;
+  let guessless = 0;
+  for (let k = 0; k < 40; k++) {
+    const rng = seeded(900 + k);
+    const level = LEVELS[k % 2];
+    const start = Math.floor(rng() * level.cols * level.rows);
+    let open = reveal(createBoard(level), start, rng);
+    for (let turn = 0; turn < 200 && open.status === "playing"; turn++) {
+      const { safe, mines } = deduce(open);
+      if (safe.some((i) => open.cells[i].mine) || mines.some((i) => !open.cells[i].mine)) honest = false;
+      if (safe.length === 0) break;
+      open = reveal(open, safe[0], rng);
+    }
+    const fair = seedFair(createBoard(level), start, rng);
+    if (workThrough(fair, start).status === "won") guessless++;
+    ok(fair.cells.filter((c) => c.mine).length === level.mines, `a fair board still has all its mines (${k})`);
+    ok(!fair.cells[start].mine && fair.cells[start].adjacent === 0, `a fair board opens clear (${k})`);
+    ok(fair.cells.every((c, i) => c.adjacent === neighbors(fair, i).filter((n) => fair.cells[n].mine).length), `fair numbers are right (${k})`);
+  }
+  ok(honest, "deduce never says anything untrue");
+  ok(guessless === 40, "fair boards never need a guess");
+}
+{
+  const expert = LEVELS_BY_KEY.get("expert")!;
+  const fair = seedFair(createBoard(expert), 200, seeded(7));
+  ok(workThrough(fair, 200).status === "won", "nor does a fair expert board");
+  const n = clicksNeeded(fair);
+  ok(n > 0 && n <= expert.cols * expert.rows - expert.mines, "the fewest clicks is a sensible number");
+}
+{
+  const a = dailyBoard(seeded(5));
+  const b2 = dailyBoard(seeded(5));
+  ok(JSON.stringify(a) === JSON.stringify(b2), "today's board is the same for everyone");
+  ok(a.status === "playing" && progress(a) > 0, "today's board starts open");
+  ok(a.cells.filter((c) => c.mine).length === DAILY.mines, "today's board has all its mines");
+}
 
 // ---------- EVOLUTION ----------
 const erng = seeded(4);

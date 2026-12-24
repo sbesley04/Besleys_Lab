@@ -1,308 +1,92 @@
-/* Minesweeper — pencil grid on graph paper. Hidden cells are lightly shaded
-   paper; revealed cells are the page itself, with the classic number colors
-   restated in the site's ink palette. */
+/* Minesweeper: graph paper with the squares inked over. The mat and column come
+   from ../_components/play.module.css. */
 
-.layout {
-  display: flex;
-  flex-direction: column;
-  gap: 0.9rem;
-  align-items: flex-start;
-}
-
-.controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: center;
-}
-
-.button {
-  font-family: var(--font-body);
-  font-size: 0.85rem;
-  padding: 0.4rem 0.8rem;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--paper);
-  color: var(--ink);
-  cursor: pointer;
-}
-.button:hover { background: var(--paper-deep); }
-.button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-/* Keep the active button readable under the cursor: the plain .button:hover
-   rule above outranks a lone .buttonActive, so hovering the selected option
-   repainted its background under its paper-coloured label. */
-.buttonActive,
-.buttonActive:hover {
-  background: var(--accent);
-  color: var(--paper);
-  border-color: var(--accent);
-}
-.buttonActive:hover {
-  background: color-mix(in srgb, var(--accent) 86%, var(--ink));
-}
-
-.statusRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem 1.2rem;
-  font-size: 0.9rem;
-  color: var(--ink-soft);
-  align-items: center;
-}
-.statValue {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  color: var(--ink);
-}
-
-.boardWrap {
-  overflow-x: auto;
-  max-width: 100%;
-  padding-bottom: 0.35rem;
-}
+.fit { container-type: inline-size; width: 100%; }
+.scroll { overflow-x: auto; overscroll-behavior-x: contain; }
 
 .board {
-  display: grid;
-  gap: 0;
-  border: 2px solid var(--ink);
-  background: var(--paper);
+  --cell: clamp(28px, min(100cqw / var(--cols), (100svh - 330px) / var(--rows)), 44px);
+  width: max-content;
+  margin-inline: auto;
+  border: 1px solid color-mix(in srgb, var(--ink) 70%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--ink) 24%, transparent);
+  outline-offset: 3px;
+  background: var(--print);
+  touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
-  width: max-content;
-  touch-action: manipulation;
 }
+.scroll { padding: 5px; }
+@container (min-width: 700px) { .board { --cell: clamp(23px, min((100cqw - 14px) / var(--cols), (100svh - 330px) / var(--rows)), 44px); } }
+.row { display: flex; }
 
 .cell {
-  width: var(--cell, 30px);
-  height: var(--cell, 30px);
-  border: 1px solid var(--line);
-  background: var(--paper-deep);
-  font-family: var(--font-body);
-  font-weight: 600;
-  font-size: calc(var(--cell, 30px) * 0.52);
-  line-height: 1;
   display: grid;
+  width: var(--cell);
+  height: var(--cell);
   place-items: center;
-  cursor: pointer;
   padding: 0;
+  border: 0;
+  /* Unopened: hatched over in pen. */
+  background:
+    repeating-linear-gradient(45deg, transparent 0 3px, color-mix(in srgb, var(--ink) 9%, transparent) 3px 4px),
+    color-mix(in srgb, var(--accent) 24%, var(--paper-deep));
+  box-shadow: inset 1px 1px 0 color-mix(in srgb, #fff 34%, transparent), inset -1px -1px 0 color-mix(in srgb, var(--ink) 26%, transparent);
   color: var(--ink);
+  cursor: pointer;
+  font: 700 calc(var(--cell) * 0.6) / 1 var(--font-display);
+  font-variant-numeric: lining-nums;
 }
-.cell:hover { background: var(--paper); }
-.cell:focus-visible {
-  position: relative;
-  z-index: 1;
-  outline: 2px solid var(--accent);
-  outline-offset: -3px;
-}
+.cell:hover:not(.open) { filter: brightness(1.07); }
+.cell:focus-visible { z-index: 1; outline: 2px solid var(--accent); outline-offset: -3px; }
+.board[data-over] .cell { cursor: default; }
 
-.revealed {
-  background: var(--print);
+.open {
+  background: #fbf7ec;
+  box-shadow: inset -1px -1px 0 rgba(40, 32, 20, 0.12);
   cursor: default;
-  border-color: rgba(0, 0, 0, 0.07);
 }
-.revealed:hover { background: var(--print); }
-
-.flagged { color: #a03c2e; }
-.wrongFlag { color: #6b6b6b; background: rgba(160, 60, 46, 0.12); text-decoration: none; }
-.boom { background: #c0503f !important; }
-.mine { background: rgba(160, 60, 46, 0.22); }
-
-/* Classic number colors, restated for cream paper. */
 .n1 { color: #2b5f8b; }
-.n2 { color: #3f7d4f; }
-.n3 { color: #a03c2e; }
-.n4 { color: #6b4d92; }
-.n5 { color: #8a5a2b; }
-.n6 { color: #2f7d78; }
+.n2 { color: #3a7345; }
+.n3 { color: #a63a29; }
+.n4 { color: #5a3f86; }
+.n5 { color: #865122; }
+.n6 { color: #27716c; }
 .n7 { color: #2f2b24; }
 .n8 { color: #6b6b6b; }
 
-.banner {
-  padding: 0.85rem 1.1rem;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius);
-  background: var(--paper);
-  text-align: center;
-  align-self: stretch;
-}
+.cell[data-is="flag"] { color: #a4311f; }
+.cell[data-is="wrong"] { color: var(--ink); opacity: 0.6; }
+.cell[data-is="mine"] { background: #f0dcd0; color: #3a2a20; }
+.cell[data-is="boom"] { background: #b8433a; color: #fff6ea; }
+.cell[data-nudge] { z-index: 1; outline: 3px solid var(--accent); outline-offset: -2px; }
 
-.scoreTable {
-  border-collapse: collapse;
-  font-size: 0.85rem;
-  min-width: 260px;
-}
-.scoreTable th, .scoreTable td {
-  border: 1px solid var(--line);
-  padding: 0.35rem 0.6rem;
-  text-align: left;
-}
-.scoreTable th { background: var(--paper-deep); font-weight: 600; }
+.check { display: inline-flex; gap: 0.5rem; align-items: center; min-height: 40px; cursor: pointer; font-size: 0.86rem; }
+.check input { width: 18px; height: 18px; accent-color: var(--accent); }
+.says { margin: 0; color: var(--ink-soft); font-size: 0.9rem; line-height: 1.5; }
 
-.help { font-size: 0.82rem; color: var(--ink-soft); margin: 0; max-width: 60ch; }
+.modes { display: none; justify-self: center; }
+@media (pointer: coarse) { .modes { display: block; } }
 
-.srOnly {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-  border: 0;
-}
+/* --- the Grid: a dark field, lit where you've been ------------------------- */
 
-@media (max-width: 520px) {
-  .controls > .button { flex: 1 1 calc(50% - 0.5rem); }
-  .boardWrap { width: 100%; }
-}
-
-/* ===========================================================================
-   THE GRID — the Konami mode (:root[data-egg="tron"]). The graph-paper field
-   becomes a minefield readout: unswept cells sit proud of the board, swept
-   cells are punched into it, and the adjacency digits — the only real
-   information the game gives you — climb a neon ramp.
-
-   Two structural notes:
-   1. Every rule below is scoped to the egg attribute, so paper mode and the
-      nine data-theme variants are untouched.
-   2. The section lives at the END of the file, and its own rules stay in the
-      same order as the paper rules they shadow. Almost everything here is
-      (0,3,0) — `.revealed`/`.mine`/`.flagged` all tie with `.cell` — so the
-      cascade is resolved by source order exactly as it is above.
-   =========================================================================== */
-
-:global(:root[data-egg="tron"]) .board {
-  background: #03060a;
-  border: 1px solid rgba(125, 249, 255, 0.45);
-  box-shadow: 0 0 22px rgba(0, 184, 212, 0.28), 0 0 2px rgba(125, 249, 255, 0.5);
-}
-
-/* Unswept: raised. A top-lit gradient plus a bright top edge and a dark bottom
-   one is the whole trick — no radius, no bevel, just light falling from above
-   on a slab that hasn't been touched yet. */
+:global(:root[data-egg="tron"]) .board { border-color: rgba(125, 249, 255, 0.6); outline-color: rgba(125, 249, 255, 0.2); background: #03060a; }
 :global(:root[data-egg="tron"]) .cell {
-  background:
-    linear-gradient(rgba(125, 249, 255, 0.11), rgba(125, 249, 255, 0.02));
-  border-color: rgba(125, 249, 255, 0.22);
-  box-shadow:
-    inset 0 1px 0 rgba(125, 249, 255, 0.3),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.55);
+  background: rgba(10, 60, 76, 0.75);
+  box-shadow: inset 0 0 0 1px rgba(125, 249, 255, 0.22);
+  font-family: var(--font-mono);
+  font-weight: 400;
 }
-/* Hover touches background only — same as the paper rule. A hover selector is
-   (0,4,0) and would otherwise outrank the .flagged/.mine rules below, wiping
-   their amber and magenta rims off the moment the pointer crossed them. */
-:global(:root[data-egg="tron"]) .cell:hover {
-  background: linear-gradient(rgba(125, 249, 255, 0.22), rgba(125, 249, 255, 0.06));
-}
-
-/* Swept: recessed. Same near-black as the board with the light coming from
-   below instead, so a cleared region reads as a hole rather than a panel.
-   The digit colour and its bloom are driven by the --num pair the .nN classes
-   set on this very element; the fallback keeps unnumbered cells inert. */
-:global(:root[data-egg="tron"]) .revealed {
-  background: #03060a;
-  border-color: rgba(125, 249, 255, 0.1);
-  color: var(--num, var(--ink-soft));
-  /* 9px scaled to a 13.5px halo behind an ~15px numeral at n8, which smears the
-     glyph it is meant to emphasise. 4px keeps the ember read while the digit
-     stays sharp — the digit itself is the information, the glow is garnish. */
-  text-shadow: 0 0 calc(var(--num-glow, 0) * 4px) color-mix(in srgb, var(--num, transparent) 65%, transparent);
-  box-shadow: inset 0 1px 0 rgba(0, 0, 0, 0.6), inset 0 0 10px rgba(0, 0, 0, 0.7);
-}
-:global(:root[data-egg="tron"]) .revealed:hover {
-  background: #03060a;
-}
-
-/* The adjacency ramp. Two channels carry the value, not one: hue climbs the
-   neon set cool→hot (the same order 2048's tiles use, so the arcade reads as
-   one system), and the bloom climbs with it — a 1 is a cool ember, an 8 is
-   white-hot. The second channel is what keeps neighbouring steps apart at a
-   glance, since hue alone would leave 1/2 and 4/5 close on a small glyph. */
-:global(:root[data-egg="tron"]) .n1 { --num: #7df9ff; --num-glow: 0.45; } /* cyan    */
-:global(:root[data-egg="tron"]) .n2 { --num: #31e5c0; --num-glow: 0.6; }  /* teal    */
-:global(:root[data-egg="tron"]) .n3 { --num: #a6ff4d; --num-glow: 0.75; } /* lime    */
-:global(:root[data-egg="tron"]) .n4 { --num: #ffb020; --num-glow: 0.9; }  /* amber   */
-/* 5 was #ff7a1a, which differs from 4's amber almost only in the green channel
-   and read as the same colour on a ~15px glyph; the glow ramp between adjacent
-   steps is barely a pixel of blur, so it can't carry the difference on its own.
-   A warm red separates them by hue. */
-:global(:root[data-egg="tron"]) .n5 { --num: #ff4d4d; --num-glow: 1.05; } /* red     */
-:global(:root[data-egg="tron"]) .n6 { --num: #ff3ca0; --num-glow: 1.2; }  /* magenta */
-:global(:root[data-egg="tron"]) .n7 { --num: #c07dff; --num-glow: 1.35; } /* violet  */
-:global(:root[data-egg="tron"]) .n8 { --num: #ffffff; --num-glow: 1.5; }  /* white   */
-
-/* A flag is a claim, and it sits on an unswept cell — amber so it can never be
-   confused with either the cyan field or the magenta mines it marks. */
-:global(:root[data-egg="tron"]) .flagged {
-  color: #ffb020;
-  border-color: rgba(255, 176, 32, 0.55);
-  text-shadow: 0 0 9px rgba(255, 176, 32, 0.8);
-  box-shadow: inset 0 0 12px rgba(255, 176, 32, 0.18), 0 0 8px rgba(255, 176, 32, 0.2);
-}
-
-/* Mines exposed at game over: lit magenta, but still clearly *revealed* cells
-   rather than live threats. */
-:global(:root[data-egg="tron"]) .mine {
-  background: rgba(255, 60, 160, 0.14);
-  border-color: rgba(255, 60, 160, 0.45);
-  color: #ff3ca0;
-  text-shadow: 0 0 10px rgba(255, 60, 160, 0.85);
-  box-shadow: inset 0 0 14px rgba(255, 60, 160, 0.22);
-}
-
-/* The one you actually stepped on. Solid magenta with a near-black glyph, and
-   a single non-looping pop on arrival — exactly one cell per game ever carries
-   it, and it animates transform only. */
-:global(:root[data-egg="tron"]) .boom {
-  background: #ff3ca0 !important;
-  border-color: #ffd6e9;
-  color: #03060a;
-  text-shadow: none;
-  box-shadow: 0 0 18px rgba(255, 60, 160, 0.85), 0 0 44px rgba(255, 60, 160, 0.4);
-  animation: ms-grid-detonate 460ms cubic-bezier(0.2, 0.8, 0.3, 1) 1;
-}
-@keyframes ms-grid-detonate {
-  from { transform: scale(1.4); }
-  to   { transform: scale(1); }
-}
-
-:global(:root[data-egg="tron"]) .button {
-  border-radius: 0;
-  background: transparent;
-  border-color: rgba(125, 249, 255, 0.28);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  font-size: 0.76rem;
-}
-:global(:root[data-egg="tron"]) .button:hover {
-  background: rgba(125, 249, 255, 0.1);
-  border-color: rgba(125, 249, 255, 0.55);
-}
-:global(:root[data-egg="tron"]) .buttonActive {
-  background: var(--accent);
-  /* border-color has to be restated: the .button rule above dims it at (0,3,0),
-     which outranks the paper .buttonActive rule that sets it. */
-  border-color: var(--accent);
-  color: #03060a;
-  box-shadow: 0 0 18px rgba(0, 184, 212, 0.4), 0 0 2px rgba(125, 249, 255, 0.7);
-}
-
-:global(:root[data-egg="tron"]) .banner {
-  background: rgba(6, 18, 26, 0.6);
-  border-radius: 0;
-  box-shadow: 0 0 22px rgba(0, 184, 212, 0.28), inset 0 0 0 1px rgba(125, 249, 255, 0.14);
-}
-
-:global(:root[data-egg="tron"]) .scoreTable th {
-  background: rgba(125, 249, 255, 0.08);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :global(:root[data-egg="tron"]) .boom { animation: none; }
-}
+:global(:root[data-egg="tron"]) .open { background: #03060a; box-shadow: inset 0 0 0 1px rgba(125, 249, 255, 0.09); }
+:global(:root[data-egg="tron"]) .n1 { color: #7df9ff; }
+:global(:root[data-egg="tron"]) .n2 { color: #a6ff4d; }
+:global(:root[data-egg="tron"]) .n3 { color: #ff3ca0; }
+:global(:root[data-egg="tron"]) .n4 { color: #c07dff; }
+:global(:root[data-egg="tron"]) .n5 { color: #ffb020; }
+:global(:root[data-egg="tron"]) .n6 { color: #31e5c0; }
+:global(:root[data-egg="tron"]) .n7,
+:global(:root[data-egg="tron"]) .n8 { color: #eaf9ff; }
+:global(:root[data-egg="tron"]) .cell[data-is="flag"] { color: #ffb020; }
+:global(:root[data-egg="tron"]) .cell[data-is="mine"] { background: rgba(255, 60, 160, 0.2); color: #ff3ca0; }
+:global(:root[data-egg="tron"]) .cell[data-is="boom"] { background: #ff3ca0; color: #03060a; }

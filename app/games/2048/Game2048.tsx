@@ -1,203 +1,190 @@
 "use client";
 
-import { useEffect, useReducer, useRef, useState } from "react";
-import styles from "./game2048.module.css";
+import { useEffect, useReducer, useRef, useState, type CSSProperties } from "react";
+import { Bar, Button, Choice, Ledger, Mat, Pad, Panel, Plate, Play, Side, Veil } from "../_components/Play";
 import SaveSlot from "../_components/SaveSlot";
+import Icon from "@/app/_components/Icon";
+import type { IconName } from "@/app/_components/icons";
 import { unlock, recordPlayed, recordScore, recordWin } from "@/lib/arcade";
+import { forThePage } from "@/lib/useHeldKeys";
+import { useRecord } from "@/lib/useRecord";
+import { useSwipe } from "@/lib/useSwipe";
 import { summonZote } from "@/app/_components/eggs/ZoteHeckler";
-import { reducer, SIZE, type Dir, type GameState } from "./engine";
+import { SIZE, reducer, sizeOf, type Dir, type GameState, type Tile } from "./engine";
+import styles from "./game2048.module.css";
 
-// 2048 rendered as a CSS grid of tiles. Logic lives in engine.ts. No game loop
-// here — it's turn-based, advancing only on arrow-key input.
+// 2048, as a set of stamps. The rules are in engine.ts, which also keeps track
+// of which stamp went where, so each one can slide to its new place.
 
 const KEY_DIR: Record<string, Dir> = {
-  ArrowLeft: "left",
-  ArrowRight: "right",
-  ArrowUp: "up",
-  ArrowDown: "down",
-  a: "left",
-  d: "right",
-  w: "up",
-  s: "down",
+  ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down",
+  a: "left", d: "right", w: "up", s: "down",
+};
+const SIZES = [
+  { value: 4, label: "4 × 4", title: "The usual" },
+  { value: 5, label: "5 × 5", title: "Room to plan, and worth less" },
+] as const;
+
+/** What's engraved on each stamp. They get grander. */
+const ENGRAVED: Record<number, IconName> = {
+  2: "sprout", 4: "flower", 8: "fruit", 16: "feather", 32: "fish", 64: "duck",
+  128: "hare", 256: "sheep", 512: "elephant", 1024: "comet", 2048: "crown",
 };
 
-const BEST_KEY = "bl:2048-best";
-
-function readBest(): number {
-  try {
-    return parseInt(localStorage.getItem(BEST_KEY) ?? "0", 10) || 0;
-  } catch {
-    return 0;
-  }
-}
-
-function tileClass(v: number): string {
-  if (v === 0) return styles.empty;
-  if (v > 2048) return styles.vbig;
-  return styles[`v${v}` as keyof typeof styles] as string;
-}
+const BLANK: GameState = { board: Array<number>(SIZE * SIZE).fill(0), score: 0, status: "playing", won: false };
+/** Where the best score was kept before there was one place for them all. */
+const OLD_BEST = "bl:2048-best";
 
 export default function Game2048() {
-  // Seed lazily on the client so server and client markup agree (the initial
-  // board is random; rendering it only after mount avoids hydration mismatch).
-  const [state, dispatch] = useReducer(reducer, undefined, () => ({
-    board: Array<number>(SIZE * SIZE).fill(0),
-    score: 0,
-    status: "playing" as const,
-    won: false,
-  }));
-  const started = useRef(false);
-  const [best, setBest] = useState(0);
-  const swipeStart = useRef<{ x: number; y: number; pointerId: number } | null>(null);
-  const stateRef2048 = useRef(state);
-  stateRef2048.current = state;
+  // The board is random, so it's dealt after mount and not on the server.
+  const [state, dispatch] = useReducer(reducer, BLANK);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const boardRef = useRef<HTMLDivElement>(null);
+  const size = sizeOf(state.board);
+  const best = useRecord("2048", String(size), "high", size === SIZE);
+  // Set by the move that makes 2048, cleared by pressing on.
+  const [reached, setReached] = useState(false);
 
+  const dealt = useRef(false);
   useEffect(() => {
-    if (!started.current) {
-      started.current = true;
-      dispatch({ type: "START" });
-      recordPlayed("2048");
-      setBest(readBest());
-    }
+    if (dealt.current) return;
+    dealt.current = true;
+    dispatch({ type: "START" });
+    recordPlayed("2048");
   }, []);
 
-  // Personal best, kept in this browser (the signed-in record lives on the
-  // server, but a guest's run deserves a number to beat too).
+  const { offer } = best;
   useEffect(() => {
-    if (state.score <= best) return;
-    setBest(state.score);
     try {
-      localStorage.setItem(BEST_KEY, String(state.score));
-    } catch { /* storage blocked — the best score just won't persist */ }
-  }, [state.score, best]);
+      const old = Number(localStorage.getItem(OLD_BEST));
+      if (old > 0 && size === SIZE) offer(old);
+    } catch { /* storage blocked */ }
+  }, [offer, size]);
 
-  // Progression + cameo hooks.
-  const prevStatus = useRef(state.status);
-  const topTile = useRef(0);
+  const before = useRef(state);
   useEffect(() => {
-    const top = Math.max(...state.board);
-    if (top >= 2048) {
-      unlock("g2048-namesake");
-      // The merge that makes the first 2048, once per board.
-      if (topTile.current === 1024) recordWin("2048");
+    const was = before.current;
+    before.current = state;
+    if (was === state) return;
+    if (state.score > 0) offer(state.score);
+    const classic = size === SIZE;
+    if (classic && state.board.includes(2048)) unlock("g2048-namesake");
+    if (classic && state.board.includes(4096)) unlock("g2048-overachiever");
+    // The merge that makes the first one, once per board.
+    if (state.won && !was.won && state.moveCount === (was.moveCount ?? 0) + 1 && was.board.length === state.board.length) {
+      recordWin("2048", classic ? undefined : "roomy");
+      setReached(true);
     }
-    topTile.current = top;
-    if (state.board.includes(4096)) unlock("g2048-overachiever");
-
-    if (state.status === "over" && prevStatus.current !== "over") {
-      recordScore("2048", state.score);
+    if (state.status === "over" && was.status !== "over") {
+      if (classic) recordScore("2048", state.score);
       if (state.score < 400) summonZote("score");
     }
-    prevStatus.current = state.status;
-  }, [state]);
+  }, [state, size, offer]);
 
+  const deal = (n: number = size) => { setReached(false); dispatch({ type: "START", size: n }); };
+  const slide = (dir: Dir) => { if (!reached) dispatch({ type: "MOVE", dir }); };
+  const undo = () => dispatch({ type: "UNDO" });
+
+  const act = useRef({ slide, undo });
+  act.current = { slide, undo };
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      const target = e.target as HTMLElement | null;
-      if (target?.closest("input, select, textarea, [contenteditable='true']")) return;
+      if (e.key.toLowerCase() === "z" && (e.metaKey || e.ctrlKey) && !e.shiftKey) {
+        e.preventDefault();
+        act.current.undo();
+        return;
+      }
+      if (forThePage(e)) return;
       const dir = KEY_DIR[e.key] ?? KEY_DIR[e.key.toLowerCase()];
       if (dir) {
         e.preventDefault();
-        dispatch({ type: "MOVE", dir });
-      }
+        act.current.slide(dir);
+      } else if (e.key.toLowerCase() === "u") act.current.undo();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+  useSwipe(boardRef, slide, { min: 24, once: true });
 
-  function move(dir: Dir) {
-    dispatch({ type: "MOVE", dir });
-  }
-
-  function beginSwipe(e: React.PointerEvent<HTMLDivElement>) {
-    if (e.pointerType === "mouse" || !e.isPrimary) return;
-    swipeStart.current = { x: e.clientX, y: e.clientY, pointerId: e.pointerId };
-    e.currentTarget.setPointerCapture(e.pointerId);
-  }
-
-  function finishSwipe(e: React.PointerEvent<HTMLDivElement>) {
-    const start = swipeStart.current;
-    swipeStart.current = null;
-    if (!start || start.pointerId !== e.pointerId) return;
-    const dx = e.clientX - start.x;
-    const dy = e.clientY - start.y;
-    if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
-    move(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up");
-  }
+  const undos = state.undos ?? 0;
+  const canUndo = undos > 0 && (state.past?.length ?? 0) > 0;
+  const top = Math.max(...state.board);
 
   return (
-    <div className={styles.layout}>
-      <div className={styles.boardWrap}>
-        <div
-          className={styles.board}
-          role="grid"
-          aria-label={`2048 board, score ${state.score}${state.status === "over" ? ", game over" : ""}`}
-          onPointerDown={beginSwipe}
-          onPointerUp={finishSwipe}
-          onPointerCancel={() => { swipeStart.current = null; }}
-        >
-          {state.board.map((v, i) => (
+    <Play>
+      <Bar>
+        <Choice label="Board" options={SIZES} value={size as 4 | 5} onChange={deal} />
+        <Button icon="undo" onClick={undo} disabled={!canUndo}>Undo ({undos} left)</Button>
+        <Button icon="again" onClick={() => deal()}>New game</Button>
+      </Bar>
+
+      <Mat>
+        <div className={styles.size}>
+          <Plate>
             <div
-              // The move count is part of the key so a cell that merges twice
-              // in a row remounts and replays its pop.
-              key={`${i}-${state.moveCount ?? 0}`}
-              className={`${styles.cell} ${tileClass(v)} ${
-                state.merged?.includes(i) ? styles.merged : state.spawned === i ? styles.spawned : ""
-              }`}
-              role="gridcell"
-              aria-label={`Row ${Math.floor(i / SIZE) + 1}, column ${(i % SIZE) + 1}: ${v || "empty"}`}
+              ref={boardRef}
+              className={styles.board}
+              style={{ "--n": size } as CSSProperties}
+              role="img"
+              aria-label={`2048 board, score ${state.score}${state.status === "over" ? ", game over" : ""}. ${rows(state.board, size)}`}
             >
-              {v !== 0 ? v : ""}
+              {state.board.map((_, i) => <span key={`s${i}`} className={styles.slot} style={place(i, size)} />)}
+              {[...(state.tiles ?? [])].sort((a, b) => a.id - b.id).map((t) => <Stamp key={t.id} tile={t} size={size} move={state.moveCount ?? 0} />)}
             </div>
-          ))}
+            {reached && (
+              <Veil title="2048" note="That's the one. The board is still good for more.">
+                <Button kind="primary" onClick={() => setReached(false)}>Keep going</Button>
+                <Button onClick={() => deal()}>New game</Button>
+              </Veil>
+            )}
+            {!reached && state.status === "over" && (
+              <Veil title="No moves left" note={`You got to ${top}, for ${state.score.toLocaleString()} points.`}>
+                {canUndo && <Button icon="undo" onClick={undo}>Take that back</Button>}
+                <Button kind="primary" onClick={() => deal()}>Play again</Button>
+              </Veil>
+            )}
+          </Plate>
         </div>
+        <Pad label="Slide the tiles" verb="Slide" onPress={slide} />
+      </Mat>
 
-        {state.status === "over" && (
-          <div className={styles.overlay}>
-            <div className={styles.overlayInner}>
-              <h2>Game over</h2>
-              <button className={styles.button} onClick={() => dispatch({ type: "START" })}>
-                Play again
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
+      <Side>
+        <Panel>
+          <Ledger rows={[
+            ["Score", state.score.toLocaleString()],
+            ["Best", Math.max(best.best ?? 0, state.score).toLocaleString()],
+            ["Highest stamp", top || "–"],
+            ["Moves", state.moveCount ?? 0],
+          ]} />
+        </Panel>
+        <Panel>
+          <SaveSlot<GameState>
+            game="2048"
+            getState={() => stateRef.current}
+            onLoad={(s) => { setReached(false); dispatch({ type: "LOAD", state: s }); }}
+            validate={(s): s is GameState => {
+              const saved = (s as GameState | null)?.board;
+              return Array.isArray(saved) && (saved.length === 16 || saved.length === 25);
+            }}
+          />
+        </Panel>
+      </Side>
+    </Play>
+  );
+}
 
-      <aside className={styles.sidebar}>
-        <div className={styles.panel}>
-          <h3>Score</h3>
-          <div className={styles.stat} aria-live="polite">{state.score}</div>
-        </div>
-        <div className={styles.panel}>
-          <h3>Best</h3>
-          <div className={styles.stat}>{Math.max(best, state.score)}</div>
-        </div>
-        <div className={styles.panel}>
-          <h3>Status</h3>
-          <div className={styles.stat} style={{ fontSize: "1.1rem" }}>
-            {state.won ? "2048 reached ✦" : "Keep merging"}
-          </div>
-        </div>
-        <button className={styles.button} onClick={() => dispatch({ type: "START" })}>
-          New game
-        </button>
-        <div className={styles.directionPad} aria-label="Slide tiles">
-          <button type="button" onClick={() => move("up")} aria-label="Slide up">↑</button>
-          <button type="button" onClick={() => move("left")} aria-label="Slide left">←</button>
-          <button type="button" onClick={() => move("down")} aria-label="Slide down">↓</button>
-          <button type="button" onClick={() => move("right")} aria-label="Slide right">→</button>
-        </div>
-        <SaveSlot<GameState>
-          game="2048"
-          getState={() => stateRef2048.current}
-          onLoad={(s) => dispatch({ type: "LOAD", state: s })}
-          validate={(s): s is GameState =>
-            !!s && typeof s === "object" && Array.isArray((s as GameState).board) &&
-            (s as GameState).board.length === SIZE * SIZE
-          }
-        />
-      </aside>
+const place = (cell: number, size: number) => ({ "--r": Math.floor(cell / size), "--c": cell % size }) as CSSProperties;
+const rows = (board: number[], size: number) =>
+  Array.from({ length: size }, (_, r) => `Row ${r + 1}: ${board.slice(r * size, (r + 1) * size).map((v) => v || "empty").join(", ")}`).join(". ");
+
+function Stamp({ tile, size, move }: { tile: Tile; size: number; move: number }) {
+  const { v, cell, gone } = tile;
+  const state = gone ? styles.gone : tile.merged === move && move > 0 ? styles.merged : tile.born === move ? styles.born : "";
+  return (
+    <div className={`${styles.tile} ${styles[v > 2048 ? "vbig" : `v${v}`]} ${state}`} style={place(cell, size)}>
+      {/* Keyed by the merge, so doubling twice in a row presses twice. */}
+      <div key={tile.merged ?? 0}><Icon name={ENGRAVED[v] ?? "infinity"} /><b>{v}</b></div>
     </div>
   );
 }

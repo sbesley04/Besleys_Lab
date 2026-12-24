@@ -1,19 +1,24 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useSession } from "next-auth/react";
-import styles from "./sudoku.module.css";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Bar, Button, Choice, Ledger, Mat, Panel, Play, Side, clock } from "../_components/Play";
+import CopyLine from "../_components/CopyLine";
 import SaveSlot from "../_components/SaveSlot";
-import { unlock, recordPlayed, recordWin, postResult } from "@/lib/arcade";
-import {
-  generate, seededRng, dailySeed, todayString, isSolved, streakEndingToday, currentStreak,
-  peers, DIFFICULTIES, type Difficulty, type Grid,
-} from "./engine";
 import Icon from "@/app/_components/Icon";
+import { postResult, recordPlayed, recordWin, unlock } from "@/lib/arcade";
+import { forThePage } from "@/lib/useHeldKeys";
+import { readKept, useKeep } from "@/lib/useKept";
+import { useRecord } from "@/lib/useRecord";
+import { useResults } from "@/lib/useResults";
+import { useStopwatch } from "@/lib/useStopwatch";
+import {
+  DIFFICULTIES, candidates, currentStreak, dailySeed, generate, isSolved, needs, nextStep, peers, seededRng, streakEndingToday, todayString,
+  type Difficulty, type Grid, type Step,
+} from "./engine";
+import styles from "./sudoku.module.css";
 
-// Sudoku with pencil marks, hints, mistake tracking, four difficulties, and a
-// shared daily puzzle (seeded from the date, so every visitor gets the same
-// board). Solves post to /api/results; streaks and stats render below.
+// Sudoku on squared paper: printed clues, your digits in pen, pencil marks. The
+// generator and the reasoning behind the hints are in engine.ts.
 
 interface Game {
   puzzle: Grid;
@@ -32,475 +37,370 @@ export interface SavePayload {
   elapsed: number;
 }
 
-const DIFF_LABELS: Record<Difficulty, string> = {
-  easy: "Easy", medium: "Medium", hard: "Hard", expert: "Expert",
-};
+type Marks = Pick<SavePayload, "entries" | "notes">;
+interface Table extends Omit<SavePayload, "elapsed"> { past: Marks[]; future: Marks[] }
 
-function fmtTime(ms: number): string {
-  const s = Math.floor(ms / 1000);
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+const NAMES: Record<Difficulty, string> = { easy: "Easy", medium: "Medium", hard: "Hard", expert: "Expert" };
+const CHOICES = [...DIFFICULTIES.map((d) => ({ value: d as string, label: NAMES[d] })), { value: "daily", label: "Today's", title: "The same puzzle for everyone today" }];
+const NEEDS = { singles: "Single", lines: "Line", pairs: "Pair", more: "Past pairs" };
+const DIGITS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+const UNDO_LIMIT = 200;
+
+const prettyDay = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString("en-US", { month: "long", day: "numeric" });
+const some = (n: number, one: string) => `${n === 0 ? "no" : n} ${n === 1 ? one : `${one}s`}`;
+const place = (i: number) => `row ${Math.floor(i / 9) + 1}, column ${(i % 9) + 1}`;
+
+const isSave = (s: unknown): s is SavePayload =>
+  !!s && typeof s === "object" &&
+  Array.isArray((s as SavePayload).entries) && (s as SavePayload).entries.length === 81 &&
+  Array.isArray((s as SavePayload).notes) && (s as SavePayload).notes.length === 81 &&
+  !!(s as SavePayload).game?.solution;
+
+const lay = (game: Game): Table => ({ game, entries: game.puzzle.slice(), notes: Array(81).fill(0), mistakes: 0, hints: 0, notesUsed: false, past: [], future: [] });
+
+function deal(kind: string): Table {
+  const daily = kind === "daily" ? todayString() : null;
+  const difficulty = daily ? "medium" : (kind as Difficulty);
+  const { puzzle, solution } = generate(difficulty, daily ? seededRng(dailySeed(daily)) : Math.random);
+  return lay({ puzzle, solution, difficulty, daily });
 }
 
-function addDate(key: string, date: string): Set<string> {
+/** Write a digit (or 0 to rub it out), and clear that pencil mark around it. */
+function write(t: Table, i: number, v: number): Table {
+  if (t.game.puzzle[i] !== 0 || t.entries[i] === v) return t;
+  const entries = t.entries.slice();
+  const notes = t.notes.slice();
+  entries[i] = v;
+  notes[i] = 0;
+  if (v !== 0) for (const j of peers(i)) notes[j] &= ~(1 << (v - 1));
+  return { ...step(t, { entries, notes }), mistakes: t.mistakes + (v !== 0 && v !== t.game.solution[i] ? 1 : 0) };
+}
+
+function pencilIn(t: Table, i: number, v: number): Table {
+  if (t.entries[i] !== 0) return t;
+  const notes = t.notes.slice();
+  notes[i] ^= 1 << (v - 1);
+  return { ...step(t, { entries: t.entries, notes }), notesUsed: true };
+}
+
+const step = (t: Table, next: Marks): Table =>
+  ({ ...t, ...next, past: [...t.past, { entries: t.entries, notes: t.notes }].slice(-UNDO_LIMIT), future: [] });
+
+function undo(t: Table): Table {
+  const back = t.past.at(-1);
+  return back ? { ...t, ...back, past: t.past.slice(0, -1), future: [...t.future, { entries: t.entries, notes: t.notes }] } : t;
+}
+function redo(t: Table): Table {
+  const next = t.future.at(-1);
+  return next ? { ...t, ...next, future: t.future.slice(0, -1), past: [...t.past, { entries: t.entries, notes: t.notes }] } : t;
+}
+
+/** Dates solved in this browser. */
+function days(key: string, add?: string): Set<string> {
   try {
     const set = new Set<string>(JSON.parse(localStorage.getItem(key) ?? "[]"));
-    set.add(date);
-    localStorage.setItem(key, JSON.stringify([...set].slice(-400)));
+    if (add) localStorage.setItem(key, JSON.stringify([...set.add(add)].slice(-400)));
     return set;
   } catch {
-    return new Set([date]);
+    return new Set(add ? [add] : []);
   }
+}
+
+interface Help { cell: number; says: string; value: number | null }
+
+function explain(t: Table): Help {
+  const wrong = t.entries.findIndex((v, i) => v !== 0 && v !== t.game.solution[i]);
+  if (wrong >= 0) return { cell: wrong, says: `The ${t.entries[wrong]} in ${place(wrong)} is wrong. Start there.`, value: null };
+  const s: Step | null = nextStep(t.entries);
+  if (!s) {
+    const cell = t.entries.indexOf(0);
+    return { cell, says: "No simple step from here. You'd have to try something and see, so here's a square to start from.", value: t.game.solution[cell] };
+  }
+  const first = s.after === "line" ? "Once you see which line a digit is stuck to in its box, " : s.after === "pair" ? "Two squares nearby can only hold the same two digits. With those spoken for, " : "";
+  const then = s.why === "square" ? "only one digit still fits this square." : `this is the only square in its ${s.unit} that can take a ${s.value}.`;
+  const says = first + then;
+  return { cell: s.cell, says: says[0].toUpperCase() + says.slice(1), value: s.value };
 }
 
 export default function Sudoku() {
-  // SSR placeholder puzzle from a fixed seed — server and client must render
-  // the same markup. The real random puzzle deals after mount (see below).
-  const [game, setGame] = useState<Game>(() => ({
-    ...pick(generate("easy", seededRng(0x5eed)), "easy"), daily: null,
-  }));
-  const [entries, setEntries] = useState<Grid>(() => game.puzzle.slice());
-  const [notes, setNotes] = useState<number[]>(() => Array(81).fill(0));
+  // The server and the browser have to draw the same first puzzle, so it comes
+  // from a fixed seed. The real one is dealt after mount.
+  const [table, setTable] = useState<Table>(() => {
+    const { puzzle, solution } = generate("easy", seededRng(0x5eed));
+    return lay({ puzzle, solution, difficulty: "easy", daily: null });
+  });
+  const [ready, setReady] = useState(false);
   const [selected, setSelected] = useState<number | null>(null);
+  const [held, setHeld] = useState(0); // a digit picked up before a square
   const [pencil, setPencil] = useState(false);
-  const [mistakes, setMistakes] = useState(0);
-  const [hints, setHints] = useState(0);
-  const [notesUsed, setNotesUsed] = useState(false);
-  const [wrongCells, setWrongCells] = useState<Set<number>>(new Set());
-  const [startedAt, setStartedAt] = useState(Date.now());
-  const [baseElapsed, setBaseElapsed] = useState(0);
-  const [finalElapsed, setFinalElapsed] = useState<number | null>(null);
-  const [now, setNow] = useState(Date.now());
-  const [statRefresh, setStatRefresh] = useState(0);
-  const [generating, setGenerating] = useState(false);
-  const generationTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [marking, setMarking] = useState(true); // show wrong digits as they're written
+  const [paused, setPaused] = useState(false);
+  const [help, setHelp] = useState<Help | null>(null);
+  const [beaten, setBeaten] = useState(false);
+  const [streak, setStreak] = useState(0);
 
-  function pick(p: { puzzle: Grid; solution: Grid }, difficulty: Difficulty) {
-    return { puzzle: p.puzzle, solution: p.solution, difficulty };
-  }
-
+  const { game, entries, notes, mistakes, hints, notesUsed } = table;
   const solved = isSolved(entries, game.solution);
+  const mode = game.daily ? "daily" : game.difficulty;
+  const watch = useStopwatch(ready && !solved && !paused, 250);
+  const best = useRecord("sudoku", mode, "low");
+  const results = useResults("sudoku");
+  const asks = useMemo(() => needs(game.puzzle), [game.puzzle]);
 
+  const solvedGame = useRef<Game | null>(null);
+  const boardRef = useRef<HTMLDivElement>(null);
+
+  function put(t: Table, elapsed = 0) {
+    if (isSolved(t.entries, t.game.solution)) solvedGame.current = t.game; // it counted when it was solved
+    setTable(t);
+    setSelected(null);
+    setHeld(0);
+    setPencil(false);
+    setPaused(false);
+    setHelp(null);
+    setBeaten(false);
+    watch.set(elapsed);
+    setReady(true);
+  }
+  function begin(kind: string) {
+    setReady(false);
+    // Let the page paint first: a hard one takes a moment to make.
+    setTimeout(() => put(deal(kind)), 30);
+  }
+
+  const first = useRef(true);
   useEffect(() => {
+    if (!first.current) return;
+    first.current = false;
     recordPlayed("sudoku");
-    newGame("easy");
+    try { setMarking(localStorage.getItem("bl:sudoku-marks") !== "off"); } catch { /* storage blocked */ }
+    const kept = readKept("sudoku", isSave);
+    // Yesterday's daily isn't today's any more, but a half-done one is still worth finishing.
+    if (kept) put({ ...kept, past: [], future: [] }, kept.elapsed);
+    else begin("easy");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const save = (): SavePayload => ({ game, entries, notes, mistakes, hints, notesUsed, elapsed: watch.read() });
+  useKeep("sudoku", () => (!ready ? undefined : solved || table.past.length + mistakes + hints === 0 && entries.every((v, i) => v === game.puzzle[i]) ? null : save()));
 
   useEffect(() => {
-    if (solved) return;
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [solved]);
-
-  useEffect(() => () => {
-    if (generationTimer.current) clearTimeout(generationTimer.current);
+    const onHide = () => { if (document.hidden) setPaused(true); };
+    document.addEventListener("visibilitychange", onHide);
+    return () => document.removeEventListener("visibilitychange", onHide);
   }, []);
-  // Once solved the clock stops, but it must keep *showing* the finishing
-  // time — hence finalElapsed, frozen by the win effect below. (Reading the
-  // live expression here would collapse to baseElapsed, i.e. 0:00 on a fresh
-  // puzzle, which is exactly what the win banner used to display.)
-  const elapsed = solved && finalElapsed !== null ? finalElapsed : baseElapsed + (now - startedAt);
 
-  const stateRef = useRef({ game, entries, notes, mistakes, hints, notesUsed, startedAt, baseElapsed });
-  stateRef.current = { game, entries, notes, mistakes, hints, notesUsed, startedAt, baseElapsed };
-
-  function newGame(difficulty: Difficulty, daily = false) {
-    setGenerating(true);
-    if (generationTimer.current) clearTimeout(generationTimer.current);
-    // Let the button repaint before the generator blocks the main thread.
-    generationTimer.current = setTimeout(() => {
-      const date = daily ? todayString() : null;
-      const g = daily
-        ? generate("medium", seededRng(dailySeed(date!)))
-        : generate(difficulty);
-      setGame({ puzzle: g.puzzle, solution: g.solution, difficulty: daily ? "medium" : difficulty, daily: date });
-      setEntries(g.puzzle.slice());
-      setNotes(Array(81).fill(0));
-      setSelected(null);
-      setMistakes(0);
-      setHints(0);
-      setNotesUsed(false);
-      setPencil(false);
-      setWrongCells(new Set());
-      setStartedAt(Date.now());
-      setBaseElapsed(0);
-      setFinalElapsed(null);
-      setGenerating(false);
-      generationTimer.current = null;
-    }, 30);
-  }
-
-  const given = useCallback((i: number) => game.puzzle[i] !== 0, [game.puzzle]);
-
-  function enter(i: number, v: number) {
-    if (given(i) || solved) return;
-    if (pencil && v !== 0) {
-      setNotesUsed(true);
-      setNotes((n) => {
-        const next = n.slice();
-        next[i] ^= 1 << (v - 1);
-        return next;
-      });
-      return;
+  // The daily streak, from this browser and the account.
+  useEffect(() => {
+    const dates = days("bl:sudoku-daily");
+    for (const r of results?.recent ?? []) {
+      if (r.mode !== "daily" || r.event !== "win") continue;
+      try {
+        const date: unknown = JSON.parse(r.meta)?.date;
+        if (typeof date === "string") dates.add(date);
+      } catch { /* an odd row */ }
     }
-    setEntries((e) => {
-      const next = e.slice();
-      next[i] = v;
-      return next;
-    });
-    setNotes((n) => {
-      const next = n.slice();
-      let changed = next[i] !== 0;
-      next[i] = 0;
-      if (v !== 0) {
-        const bit = 1 << (v - 1);
-        for (const peer of peers(i)) {
-          if (next[peer] & bit) {
-            next[peer] &= ~bit;
-            changed = true;
-          }
-        }
-      }
-      return changed ? next : n;
-    });
-    setWrongCells((w) => {
-      const next = new Set(w);
-      if (v !== 0 && v !== game.solution[i]) next.add(i);
-      else next.delete(i);
-      return next;
-    });
-    if (v !== 0 && v !== game.solution[i] && entries[i] !== v) setMistakes((m) => m + 1);
+    setStreak(currentStreak(dates, todayString()));
+  }, [results, solved]);
+
+  const live = ready && !solved && !paused;
+  const fixed = (i: number) => game.puzzle[i] !== 0;
+
+  function enter(i: number, v: number, marks = pencil) {
+    if (!live || fixed(i)) return;
+    setHelp(null);
+    setTable((t) => (marks && v !== 0 ? pencilIn(t, i, v) : write(t, i, v)));
+  }
+  function press(v: number, marks = pencil) {
+    if (selected !== null && !fixed(selected)) enter(selected, v, marks);
+    else { setHeld((h) => (h === v ? 0 : v)); setSelected(null); }
+  }
+  function touch(i: number) {
+    if (held && !fixed(i)) enter(i, entries[i] === held ? 0 : held);
+    else { setHeld(0); setSelected((s) => (s === i && held === 0 ? null : i)); }
+  }
+  function ask() {
+    if (!live) return;
+    const found = explain(table);
+    setTable((t) => ({ ...t, hints: t.hints + 1 }));
+    setHelp(found);
+    setHeld(0);
+    setSelected(found.cell);
+  }
+  function pencilAll() {
+    if (!live) return;
+    setHelp(null);
+    setTable((t) => ({ ...step(t, { entries: t.entries, notes: candidates(t.entries) }), notesUsed: true }));
   }
 
-  function hint() {
-    if (solved) return;
-    // Fill the selected cell if empty/wrong, else the first empty cell.
-    let target = selected;
-    if (target == null || given(target) || entries[target] === game.solution[target]) {
-      target = entries.findIndex((v, i) => v !== game.solution[i]);
-    }
-    if (target == null || target < 0) return;
-    setHints((h) => h + 1);
-    const t = target;
-    setEntries((e) => {
-      const next = e.slice();
-      next[t] = game.solution[t];
-      return next;
-    });
-    setWrongCells((w) => {
-      const next = new Set(w);
-      next.delete(t);
-      return next;
-    });
-    setNotes((n) => {
-      if (n[t] === 0) return n;
-      const next = n.slice();
-      next[t] = 0;
-      return next;
-    });
-    setSelected(t);
-  }
-
-  // Keyboard input.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      const target = e.target as HTMLElement | null;
-      if (target?.closest("input, select, textarea, [contenteditable='true']")) return;
-      if (selected == null) {
-        // An arrow key with nothing chosen starts in the middle of the board,
-        // so the grid is reachable without clicking first.
-        if (e.key.startsWith("Arrow")) {
-          e.preventDefault();
-          setSelected(40);
-        }
+      if (e.key.toLowerCase() === "z" && (e.metaKey || e.ctrlKey) && live) {
+        e.preventDefault();
+        setHelp(null);
+        setTable(e.shiftKey ? redo : undo);
         return;
       }
-      if (e.key >= "1" && e.key <= "9") {
+      if (forThePage(e) || !live) return;
+      const digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1];
+      if (digit) { e.preventDefault(); press(Number(digit), pencil !== e.shiftKey); }
+      else if (["Backspace", "Delete", "0"].includes(e.key)) { e.preventDefault(); if (selected !== null) enter(selected, 0); }
+      else if (e.key.toLowerCase() === "n") setPencil((p) => !p);
+      else if (e.key.toLowerCase() === "u") { setHelp(null); setTable(undo); }
+      else if (e.key.toLowerCase() === "h") ask();
+      else if (e.key === "Escape") { setSelected(null); setHeld(0); }
+      else if (e.key.startsWith("Arrow")) {
         e.preventDefault();
-        enter(selected, parseInt(e.key, 10));
-      } else if (e.key === "Backspace" || e.key === "Delete" || e.key === "0") {
-        e.preventDefault();
-        enter(selected, 0);
-      } else if (e.key === "n" || e.key === "N") {
-        setPencil((p) => !p);
-      } else if (e.key.startsWith("Arrow")) {
-        e.preventDefault();
-        setSelected((s) => {
-          if (s == null) return 0;
-          const row = Math.floor(s / 9);
-          const col = s % 9;
-          if (e.key === "ArrowUp") return Math.max(0, row - 1) * 9 + col;
-          if (e.key === "ArrowDown") return Math.min(8, row + 1) * 9 + col;
-          if (e.key === "ArrowLeft") return row * 9 + Math.max(0, col - 1);
-          return row * 9 + Math.min(8, col + 1);
-        });
+        const s = selected ?? 40;
+        const [row, col] = [Math.floor(s / 9), s % 9];
+        const next = selected === null ? 40
+          : e.key === "ArrowUp" ? ((row + 8) % 9) * 9 + col
+          : e.key === "ArrowDown" ? ((row + 1) % 9) * 9 + col
+          : e.key === "ArrowLeft" ? row * 9 + ((col + 8) % 9)
+          : row * 9 + ((col + 1) % 9);
+        setHeld(0);
+        setSelected(next);
+        boardRef.current?.querySelectorAll<HTMLElement>("button")[next]?.focus({ preventScroll: true });
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected, pencil, game, solved]);
+  });
 
-  // Win effects — once per puzzle.
-  const solvedRef = useRef<Game | null>(null);
+  // Once per puzzle.
   useEffect(() => {
-    if (!solved || solvedRef.current === game) return;
-    solvedRef.current = game;
-    const timeMs = baseElapsed + (Date.now() - startedAt);
-    setFinalElapsed(timeMs); // freeze the clock at the finishing time
-    const mode = game.daily ? "daily" : game.difficulty;
-
-    postResult({
-      game: "sudoku", mode, event: "win", timeMs,
-      meta: { mistakes, hints, notesUsed, date: game.daily ?? undefined },
-    });
+    if (!solved || solvedGame.current === game) return;
+    solvedGame.current = game;
+    const timeMs = Math.round(watch.read());
+    setSelected(null);
+    setHeld(0);
+    setHelp(null);
+    postResult({ game: "sudoku", mode, event: "win", timeMs, meta: { mistakes, hints, notesUsed, date: game.daily ?? undefined } });
     recordWin("sudoku", mode);
+    if (hints === 0) setBeaten(best.offer(timeMs));
 
     if (!notesUsed) unlock("sud-no-notes");
     if (mistakes === 0) unlock("sud-flawless");
     if (game.difficulty === "easy" && !game.daily && timeMs < 3 * 60_000) unlock("sud-under-pressure");
     if (game.difficulty === "expert" && hints === 0) unlock("sud-long-game");
-    if (!game.daily) {
-      const done = addDate("bl:sudoku-diffs", game.difficulty);
-      if (DIFFICULTIES.every((d) => done.has(d))) unlock("sud-ascension");
+    if (game.daily) {
+      if (streakEndingToday(days("bl:sudoku-daily", game.daily), game.daily) >= 7) unlock("sud-daily-habit");
     } else {
-      const dates = addDate("bl:sudoku-daily", game.daily);
-      if (streakEndingToday(dates, game.daily) >= 7) unlock("sud-daily-habit");
+      const done = days("bl:sudoku-diffs", game.difficulty);
+      if (DIFFICULTIES.every((d) => done.has(d))) unlock("sud-ascension");
     }
-    setStatRefresh((n) => n + 1);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [solved]);
+  }, [solved, game, mode, mistakes, hints, notesUsed, best, watch]);
 
-  const selectedValue = selected != null ? entries[selected] : 0;
-  // A digit placed nine times is spent; dim it on the pad.
-  const placed = entries.reduce<number[]>((counts, v) => {
-    if (v > 0) counts[v - 1]++;
-    return counts;
-  }, Array(9).fill(0));
+  const lit = held || (selected !== null ? entries[selected] : 0);
+  const near = useMemo(() => new Set(selected === null ? [] : peers(selected)), [selected]);
+  const placed = DIGITS.map((d) => entries.filter((v) => v === d).length);
+  const left = entries.filter((v) => v === 0).length;
 
   return (
-    <div className={styles.layout}>
-      <div className={styles.controls} role="group" aria-label="Difficulty">
-        {DIFFICULTIES.map((d) => (
-          <button
-            key={d}
-            type="button"
-            className={`${styles.button} ${!game.daily && game.difficulty === d ? styles.buttonActive : ""}`}
-            onClick={() => newGame(d)}
-            disabled={generating}
-            aria-pressed={!game.daily && game.difficulty === d}
-          >
-            {DIFF_LABELS[d]}
-          </button>
-        ))}
-        <button
-          type="button"
-          className={`${styles.button} ${game.daily ? styles.buttonActive : ""}`}
-          onClick={() => newGame("medium", true)}
-          disabled={generating}
-          aria-pressed={Boolean(game.daily)}
-        >
-          <Icon name="calendar" /> Daily
-        </button>
-        {generating && <span className={styles.help}>dealing…</span>}
-      </div>
+    <Play>
+      <Bar>
+        <Choice label="Puzzle" options={CHOICES} value={mode} onChange={begin} disabled={!ready} />
+        <label className={styles.check}>
+          <input type="checkbox" checked={marking} onChange={(e) => {
+            setMarking(e.target.checked);
+            try { localStorage.setItem("bl:sudoku-marks", e.target.checked ? "on" : "off"); } catch { /* storage blocked */ }
+          }} />
+          Mark mistakes
+        </label>
+        <Button icon={paused ? "play" : "pause"} onClick={() => setPaused((p) => !p)} disabled={!ready || solved}>{paused ? "Go on" : "Pause"}</Button>
+      </Bar>
 
-      <div className={styles.statusRow}>
-        <span><Icon name="clock" label="Time" /> {fmtTime(elapsed)}</span>
-        <span><Icon name="cross" /> {mistakes} mistakes</span>
-        <span><Icon name="bulb" /> {hints} hints</span>
-        {game.daily && <span>Daily puzzle · {game.daily}</span>}
-      </div>
+      <Mat wide>
+        <div className={styles.table}>
+          <div ref={boardRef} className={styles.board} role="group" aria-label="Sudoku" aria-busy={!ready} data-covered={!ready || paused || undefined} data-solved={solved || undefined}>
+            {entries.map((v, i) => {
+              const wrong = marking && v !== 0 && v !== game.solution[i];
+              const marks = DIGITS.filter((d) => notes[i] & (1 << (d - 1)));
+              return (
+                <button
+                  key={i}
+                  type="button"
+                  className={styles.cell}
+                  tabIndex={i === (selected ?? 0) ? 0 : -1}
+                  onClick={() => touch(i)}
+                  disabled={!ready || paused}
+                  aria-pressed={selected === i}
+                  data-given={fixed(i) || undefined}
+                  data-near={near.has(i) || undefined}
+                  data-same={(lit !== 0 && v === lit) || undefined}
+                  data-wrong={wrong || undefined}
+                  data-help={help?.cell === i || undefined}
+                  aria-label={`Row ${Math.floor(i / 9) + 1}, column ${(i % 9) + 1}: ${
+                    v !== 0 ? `${v}${fixed(i) ? ", printed" : wrong ? ", wrong" : ""}` : marks.length > 0 ? `pencil ${marks.join(", ")}` : "empty"
+                  }`}
+                >
+                  {v !== 0 ? v : marks.length > 0 && (
+                    <span className={styles.notes} aria-hidden>
+                      {DIGITS.map((d) => <span key={d} data-lit={d === lit || undefined}>{marks.includes(d) ? d : ""}</span>)}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+            {(!ready || paused) && (
+              <div className={styles.cover} role="status">
+                <p>{ready ? "Paused" : "Setting a puzzle"}</p>
+                {ready && <Button kind="primary" onClick={() => setPaused(false)}>Go on</Button>}
+              </div>
+            )}
+          </div>
 
-      {solved && (
-        <div className={styles.winBanner} role="status">
-          <strong style={{ fontFamily: "var(--font-display)", fontSize: "1.3rem" }}>Solved!</strong>
-          <p className={styles.help} style={{ marginTop: "0.3rem" }}>
-            {game.daily ? "Daily puzzle" : DIFF_LABELS[game.difficulty]} · {fmtTime(elapsed)} ·{" "}
-            {mistakes === 0 ? "flawless" : `${mistakes} mistakes`}
-            {hints > 0 ? ` · ${hints} hints` : ""}
-          </p>
+          <div className={styles.pad}>
+            <div className={styles.digits} role="group" aria-label={pencil ? "Pencil in" : "Write"} data-pencil={pencil || undefined}>
+              {DIGITS.map((d) => (
+                <button key={d} type="button" onClick={() => press(d)} disabled={!live} aria-pressed={held === d} data-spent={placed[d - 1] >= 9 || undefined}
+                  aria-label={`${d}, ${placed[d - 1] >= 9 ? "all placed" : `${9 - placed[d - 1]} to go`}`}>
+                  {d}<small aria-hidden>{9 - placed[d - 1] > 0 ? 9 - placed[d - 1] : ""}</small>
+                </button>
+              ))}
+            </div>
+            <div className={styles.tools}>
+              <Button icon="pencil" aria-pressed={pencil} kind={pencil ? "primary" : "plain"} onClick={() => setPencil((p) => !p)} disabled={!live}>Pencil</Button>
+              <Button icon="undo" onClick={() => { setHelp(null); setTable(undo); }} disabled={!live || table.past.length === 0}>Undo</Button>
+              <Button icon="broom" onClick={() => selected !== null && enter(selected, 0)} disabled={!live || selected === null || fixed(selected) || (entries[selected] === 0 && notes[selected] === 0)}>Erase</Button>
+              <Button icon="bulb" onClick={ask} disabled={!live}>Hint</Button>
+            </div>
+          </div>
         </div>
-      )}
+      </Mat>
 
-      <div className={styles.boardWrap}>
-        <div className={styles.board} role="grid" aria-label="Sudoku board" aria-busy={generating}>
-          {entries.map((v, i) => {
-            const isPeer =
-              selected != null &&
-              selected !== i &&
-              (Math.floor(selected / 9) === Math.floor(i / 9) ||
-                selected % 9 === i % 9 ||
-                (Math.floor(selected / 27) === Math.floor(i / 27) &&
-                  Math.floor((selected % 9) / 3) === Math.floor((i % 9) / 3)));
-            const cls = [
-              styles.cell,
-              given(i) ? styles.given : "",
-              selected === i ? styles.selectedCell : "",
-              isPeer ? styles.peerCell : "",
-              selectedValue !== 0 && v === selectedValue && selected !== i ? styles.sameNumber : "",
-              wrongCells.has(i) ? styles.wrong : "",
-            ].join(" ");
-            return (
-              <button
-                key={i}
-                type="button"
-                className={cls}
-                onClick={() => setSelected(i)}
-                aria-pressed={selected === i}
-                aria-label={
-                  `Row ${Math.floor(i / 9) + 1}, column ${(i % 9) + 1}: ${
-                    v !== 0
-                      ? `${v}${given(i) ? ", given" : wrongCells.has(i) ? ", incorrect entry" : ", entry"}`
-                      : notes[i]
-                        ? `notes ${Array.from({ length: 9 }, (_, k) => notes[i] & (1 << k) ? k + 1 : null).filter(Boolean).join(", ")}`
-                        : "empty"
-                  }`
-                }
-              >
-                {v !== 0 ? (
-                  v
-                ) : notes[i] !== 0 ? (
-                  <span className={styles.notes} aria-hidden>
-                    {Array.from({ length: 9 }, (_, k) => (
-                      <span key={k}>{notes[i] & (1 << k) ? k + 1 : ""}</span>
-                    ))}
-                  </span>
-                ) : null}
-              </button>
-            );
-          })}
-        </div>
-
-        <div className={styles.pad}>
-          {Array.from({ length: 9 }, (_, k) => (
-            <button
-              key={k}
-              type="button"
-              className={`${styles.padButton} ${placed[k] >= 9 ? styles.padSpent : ""}`}
-              onClick={() => selected != null && enter(selected, k + 1)}
-              disabled={selected == null || given(selected) || solved}
-              aria-label={`Write ${k + 1}${placed[k] >= 9 ? ", all nine placed" : ""}`}
-            >
-              {k + 1}
-            </button>
-          ))}
-          <button type="button" className={styles.padButton} onClick={() => selected != null && enter(selected, 0)} aria-label="Erase" disabled={selected == null || given(selected) || solved}>
-            ⌫
-          </button>
-          <button
-            type="button"
-            className={`${styles.padButton} ${pencil ? styles.padActive : ""}`}
-            onClick={() => setPencil((p) => !p)}
-            aria-pressed={pencil}
-            title="Pencil marks (N)"
-          >
-            <Icon name="pencil" size={20} label="Pencil marks" />
-          </button>
-          <button type="button" className={styles.padButton} onClick={hint} title="Fill one correct cell" aria-label="Hint: fill one correct cell" disabled={solved}>
-            <Icon name="bulb" size={20} />
-          </button>
-        </div>
-      </div>
-
-      <SaveSlot<SavePayload>
-        game="sudoku"
-        getState={() => {
-          const s = stateRef.current;
-          return {
-            game: s.game, entries: s.entries, notes: s.notes, mistakes: s.mistakes,
-            hints: s.hints, notesUsed: s.notesUsed,
-            elapsed: s.baseElapsed + (Date.now() - s.startedAt),
-          };
-        }}
-        onLoad={(p) => {
-          const done = isSolved(p.entries, p.game.solution);
-          if (done) solvedRef.current = p.game; // it was counted when it was solved
-          setGame(p.game);
-          setEntries(p.entries);
-          setNotes(p.notes);
-          setMistakes(p.mistakes);
-          setHints(p.hints);
-          setNotesUsed(p.notesUsed);
-          setWrongCells(new Set(p.entries.map((v, i) => (v !== 0 && !p.game.puzzle[i] && v !== p.game.solution[i] ? i : -1)).filter((i) => i >= 0)));
-          setBaseElapsed(p.elapsed);
-          setFinalElapsed(done ? p.elapsed : null);
-          setStartedAt(Date.now());
-          setSelected(null);
-          setPencil(false);
-        }}
-        validate={(s): s is SavePayload =>
-          !!s && typeof s === "object" &&
-          Array.isArray((s as SavePayload).entries) &&
-          (s as SavePayload).entries.length === 81 &&
-          !!(s as SavePayload).game?.solution
-        }
-      />
-
-      <Stats refresh={statRefresh} />
-    </div>
-  );
-}
-
-// --- stats panel -------------------------------------------------------------
-
-interface Summary {
-  byMode: Record<string, { wins: number; bestTimeMs: number | null }>;
-  recent: { mode: string; event: string; meta: string; createdAt: string }[];
-}
-
-function Stats({ refresh }: { refresh: number }) {
-  const { data: session } = useSession();
-  const [summary, setSummary] = useState<Summary | null>(null);
-
-  useEffect(() => {
-    if (!session?.user) return;
-    fetch("/api/results?game=sudoku")
-      .then((r) => (r.ok ? r.json() : null))
-      .then(setSummary)
-      .catch(() => {});
-  }, [session?.user, refresh]);
-
-  if (!session?.user) {
-    return <p className={styles.help}>Sign in to keep solve counts, best times, and your daily streak.</p>;
-  }
-  if (!summary) return null;
-
-  // Daily streak from server rows (falls back gracefully if meta is odd).
-  const dailyDates = new Set<string>();
-  for (const r of summary.recent) {
-    if (r.mode !== "daily" || r.event !== "win") continue;
-    try {
-      const date = JSON.parse(r.meta)?.date;
-      if (typeof date === "string") dailyDates.add(date);
-    } catch { /* ignore */ }
-  }
-  const streak = currentStreak(dailyDates, todayString());
-
-  const rows = [...DIFFICULTIES, "daily"].filter((m) => summary.byMode[m]);
-  if (rows.length === 0) return null;
-
-  return (
-    <div>
-      <h3 style={{ fontFamily: "var(--font-display)", fontSize: "1.15rem", margin: "0 0 0.4rem" }}>
-        Your stats{streak > 0 ? ` · ${streak}-day streak` : ""}
-      </h3>
-      <table className={styles.statTable}>
-        <thead>
-          <tr><th>Mode</th><th>Solves</th><th>Best time</th></tr>
-        </thead>
-        <tbody>
-          {rows.map((m) => {
-            const s = summary.byMode[m];
-            return (
-              <tr key={m}>
-                <td>{m === "daily" ? "Daily" : DIFF_LABELS[m as Difficulty]}</td>
-                <td>{s.wins}</td>
-                <td>{s.bestTimeMs != null ? fmtTime(s.bestTimeMs) : "—"}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+      <Side>
+        {help && (
+          <Panel title="Hint">
+            <p className={styles.says} role="status">{help.says}</p>
+            {help.value !== null && <Button kind="primary" onClick={() => { const { cell, value } = help; enter(cell, value!, false); }}>Write the {help.value}</Button>}
+          </Panel>
+        )}
+        {solved && ready && (
+          <Panel title="Solved">
+            <p className={styles.says} role="status">
+              {game.daily ? "Today's puzzle" : NAMES[game.difficulty]} in {clock(watch.ms)}, with {some(mistakes, "mistake")} and {some(hints, "hint")}. {beaten ? "Your fastest yet." : ""}
+            </p>
+            {game.daily && <CopyLine line={`Sudoku, ${prettyDay(game.daily)}: ${clock(watch.ms)}, ${some(mistakes, "mistake")}, ${some(hints, "hint")}.`} />}
+            <Button kind="primary" onClick={() => begin(game.daily ? "medium" : game.difficulty)}>Another</Button>
+          </Panel>
+        )}
+        <Panel>
+          <Ledger rows={[
+            ["Time", clock(watch.ms)],
+            ["Squares left", left],
+            marking && ["Mistakes", mistakes],
+            ["Hints", hints],
+            ["Best", best.best === null ? "–" : clock(best.best)],
+            ["Hardest step", NEEDS[asks]],
+            streak > 0 && ["Days in a row", streak],
+          ]} />
+          {live && <Button kind="quiet" onClick={pencilAll}>Pencil in everything</Button>}
+        </Panel>
+        <Panel>
+          <SaveSlot<SavePayload> game="sudoku" getState={save} onLoad={(p) => put({ ...p, past: [], future: [] }, p.elapsed)} validate={isSave} />
+        </Panel>
+      </Side>
+    </Play>
   );
 }

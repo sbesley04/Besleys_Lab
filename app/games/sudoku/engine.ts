@@ -218,3 +218,106 @@ export function streakEndingToday(dates: Set<string>, today: string): number {
   }
   return streak;
 }
+
+// ---------------------------------------------------------------------------
+// Hints that teach. nextStep finds a move the way a person would and says how,
+// so the page can point before it tells.
+// ---------------------------------------------------------------------------
+
+export type Unit = "row" | "column" | "box";
+
+export interface Step {
+  cell: number;
+  value: number;
+  /** "square": nothing else fits there. "place": nowhere else in `unit` takes it. */
+  why: "square" | "place";
+  unit?: Unit;
+  /** The digit had to be ruled out somewhere first: a line in one box, or a pair. */
+  after?: "line" | "pair";
+}
+
+const UNITS: { unit: Unit; cells: number[] }[] = (["box", "row", "column"] as const).flatMap((unit) =>
+  Array.from({ length: 9 }, (_, k) => ({
+    unit,
+    cells: Array.from({ length: 81 }, (_, i) => i).filter((i) => (unit === "row" ? rowOf(i) : unit === "column" ? colOf(i) : boxOf(i)) === k),
+  })),
+);
+const unitsOf = (i: number) => UNITS.filter((u) => u.cells.includes(i));
+
+const bits = (mask: number) => { let n = 0; for (; mask; mask &= mask - 1) n++; return n; };
+
+/** What could still go in each square, as bitmasks (bit v-1 for digit v). */
+export function candidates(grid: Grid): number[] {
+  return grid.map((v, i) => {
+    if (v !== 0) return 0;
+    let mask = 511;
+    for (const j of PEERS[i]) if (grid[j] !== 0) mask &= ~(1 << (grid[j] - 1));
+    return mask;
+  });
+}
+
+function findSingle(cand: number[]): Step | null {
+  for (const { unit, cells } of UNITS) {
+    for (let v = 1; v <= 9; v++) {
+      const spots = cells.filter((i) => cand[i] & (1 << (v - 1)));
+      if (spots.length === 1) return { cell: spots[0], value: v, why: "place", unit };
+    }
+  }
+  const i = cand.findIndex((mask) => bits(mask) === 1);
+  return i < 0 ? null : { cell: i, value: Math.log2(cand[i]) + 1, why: "square" };
+}
+
+/** The next move that can be reasoned out, easiest kind first. Null if the grid
+ *  is full or needs more than singles, lines, and pairs. */
+export function nextStep(grid: Grid): Step | null {
+  const cand = candidates(grid);
+  const single = findSingle(cand);
+  if (single) return single;
+
+  for (const kind of ["line", "pair"] as const) {
+    for (let changed = true; changed; ) {
+      changed = false;
+      const drop = (i: number, mask: number) => { if (cand[i] & mask) { cand[i] &= ~mask; changed = true; } };
+      for (const { cells } of UNITS) {
+        // Every spot for a digit here also lies in another row, column, or box:
+        // it can't be anywhere else in that one.
+        for (let v = 1; v <= 9; v++) {
+          const mask = 1 << (v - 1);
+          const spots = cells.filter((i) => cand[i] & mask);
+          if (spots.length < 2 || spots.length > 3) continue;
+          for (const other of unitsOf(spots[0])) {
+            if (other.cells === cells || !spots.every((i) => other.cells.includes(i))) continue;
+            for (const i of other.cells) if (!cells.includes(i)) drop(i, mask);
+          }
+        }
+        // Two squares that hold the same two digits keep them to themselves.
+        if (kind === "pair") {
+          for (const a of cells) {
+            if (bits(cand[a]) !== 2) continue;
+            const b = cells.find((i) => i > a && cand[i] === cand[a]);
+            if (b !== undefined) for (const i of cells) if (i !== a && i !== b) drop(i, cand[a]);
+          }
+        }
+      }
+      const found = findSingle(cand);
+      if (found) return { ...found, after: kind };
+    }
+  }
+  return null;
+}
+
+export type Needs = "singles" | "lines" | "pairs" | "more";
+
+/** The hardest thing a puzzle asks of you. */
+export function needs(puzzle: Grid): Needs {
+  const grid = puzzle.slice();
+  let worst: Needs = "singles";
+  while (grid.includes(0)) {
+    const step = nextStep(grid);
+    if (!step) return "more";
+    if (step.after === "pair") worst = "pairs";
+    else if (step.after === "line" && worst === "singles") worst = "lines";
+    grid[step.cell] = step.value;
+  }
+  return worst;
+}

@@ -1,36 +1,49 @@
 .frame {
-  width: min(100%, 1040px);
+  width: min(100%, 1120px);
   margin: 0 auto;
-  padding: clamp(2rem, 6vw, 3.5rem) clamp(1rem, 4vw, 1.5rem) 4.5rem;
+  padding: 0.9rem clamp(1rem, 4vw, 1.5rem) 4.5rem;
 }
 
+/* Kept short: the game should be on the first screen. */
 .header {
-  max-width: 72ch;
-  margin-bottom: clamp(1.35rem, 3vw, 2rem);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 1.5rem;
+  align-items: end;
+  margin-bottom: 1.1rem;
 }
+.header > * { grid-column: 1 / -1; }
+/* The title and what's next share a line; the hint folds out under both. */
+.header > :nth-child(2) { grid-area: 2 / 1; }
+.header > .next { grid-area: 2 / 2; }
 
 .backLink {
   display: inline-flex;
-  min-height: 44px;
+  min-height: 40px;
   align-items: center;
   font-size: 0.9rem;
 }
 
 .title {
-  margin: 0.2rem 0 0;
-  font-size: clamp(2.2rem, 7vw, 3rem);
+  margin: 0;
+  font-size: clamp(2rem, 6vw, 2.6rem);
   line-height: 1.05;
   text-wrap: balance;
 }
 
 .next {
   min-height: 1.6rem;
-  margin: 0.55rem 0 0;
+  margin: 0 0 0.3rem;
   color: var(--ink-soft);
   font-size: 0.92rem;
+  text-align: right;
 }
 .nextCount { white-space: nowrap; }
 .nextCount::before { content: "· "; margin-left: 0.4em; }
+@media (max-width: 720px) {
+  .header { display: block; }
+  .next { margin: 0.45rem 0 0; text-align: left; }
+}
 @media (max-width: 560px) {
   /* Two lines, always, so nothing moves when the wallet arrives. */
   .next { min-height: 3.1rem; }
@@ -45,6 +58,7 @@
 @media (max-width: 520px) {
   .frame {
     padding-inline: 0.85rem;
+    padding-top: 0.4rem;
     padding-bottom: 3rem;
   }
 }

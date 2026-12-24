@@ -1,9 +1,10 @@
 // Pure-logic tests for the Snake, 2048, and Game of Life engines. Run with:
 //   npm run test:games   (node --experimental-strip-types)
 // Excluded from the Next build via the "**/*.test.ts" tsconfig glob.
-import { reducer as snakeReducer, createInitialState as snakeInit, placeFood, COLS as SC, type GameState as SnakeState }
+import { reducer as snakeReducer, createInitialState as snakeInit, placeFood, COLS as SC, FIG_EVERY, FIG_SCORE, FIG_TICKS, HEDGES, type GameState as SnakeState }
   from "./snake/engine.ts";
-import { collapseLine, applyMove, isGameOver, reducer as g2048Reducer, type Board }
+import { snakePath } from "./snake/path.ts";
+import { collapseLine, applyMove, isGameOver, reducer as g2048Reducer, createInitialState as g2048Init, sizeOf, UNDOS, type Board, type Dir as SlideDir, type GameState as G2048 }
   from "./2048/engine.ts";
 import { step, emptyGrid, containsGlider, reducer as lifeReducer, createInitialState as lifeInit, COLS as LC, ROWS as LR } from "./life/engine.ts";
 import { GAME_CATEGORY_ORDER, games } from "./registry.ts";
@@ -45,6 +46,42 @@ let body: SnakeState = { ...s, dir: "right", pendingDir: "down",
 // pendingDir down: head (5,5)->(5,6) which is occupied by segment -> over
 ok(snakeReducer(body, { type: "TICK" }).status === "over", "snake bites itself");
 
+// The open board joins its edges, and the hedges are walls.
+const edge: SnakeState = { ...snakeInit("open"), status: "running", snake: [{ x: SC - 1, y: 5 }, { x: SC - 2, y: 5 }], dir: "right", pendingDir: "right" };
+const round = snakeReducer(edge, { type: "TICK" });
+ok(round.status === "running" && round.snake[0].x === 0 && round.snake[0].y === 5, "open snake comes back on the other side");
+const start = snakeInit("hedges");
+ok(HEDGES.every((h) => h.y !== start.snake[0].y), "hedges leave the snake's first row clear");
+ok(new Set(HEDGES.map((h) => `${h.x},${h.y}`)).size === HEDGES.length, "no hedge is planted twice");
+const bump: SnakeState = { ...start, status: "running", snake: [{ x: HEDGES[0].x, y: HEDGES[0].y - 1 }, { x: HEDGES[0].x, y: HEDGES[0].y - 2 }], dir: "down", pendingDir: "down" };
+ok(snakeReducer(bump, { type: "TICK" }).status === "over", "snake hits a hedge");
+for (let i = 0; i < 400; i++) {
+  const p = placeFood(start.snake, Math.random, HEDGES);
+  if (HEDGES.some((h) => h.x === p.x && h.y === p.y)) { ok(false, "food never lands in a hedge"); break; }
+}
+// The fig: comes with every fifth apple, worth three, gone if you dawdle.
+const fifth: SnakeState = { ...s, eaten: FIG_EVERY - 1, food: { x: s.snake[0].x + 1, y: s.snake[0].y } };
+const figged = snakeReducer(fifth, { type: "TICK" });
+ok(!!figged.fig && figged.fig.left === FIG_TICKS, "a fig comes with every fifth apple");
+const near: SnakeState = { ...s, food: { x: 0, y: 0 }, fig: { x: s.snake[0].x + 1, y: s.snake[0].y, left: 9 } };
+const figEaten = snakeReducer(near, { type: "TICK" });
+ok(figEaten.score === FIG_SCORE && figEaten.fig === null && figEaten.snake.length === len0 + 1, "a fig is worth three and makes you longer");
+ok(snakeReducer({ ...near, fig: { x: 0, y: 1, left: 1 } }, { type: "TICK" }).fig === null, "a fig doesn't wait");
+// A full board is a win.
+const all = Array.from({ length: SC * SC }, (_, i) => { const y = Math.floor(i / SC); return { x: y % 2 ? SC - 1 - (i % SC) : i % SC, y }; });
+const full: SnakeState = { ...s, snake: all.slice(1), food: all[0], dir: "left", pendingDir: "left", fig: null };
+ok(snakeReducer(full, { type: "TICK" }).status === "won", "filling the board wins");
+// The drawing: ends short of the new cell, and in two pieces across an edge.
+const at0 = snakePath(s1, 0).head;
+const at1 = snakePath(s1, 1).head;
+ok(at1.x - at0.x === 1 && at1.x === s1.snake[0].x + 0.5, "the drawn head slides one cell per step");
+ok((snakePath(round, 0.5).d.match(/M/g) ?? []).length === 2, "a snake across the edge is drawn in two pieces");
+ok((snakePath(s1, 0.5).d.match(/M/g) ?? []).length === 1, "and otherwise in one");
+// A save from before arenas and figs.
+const oldSnake = { snake: s.snake, dir: "right", pendingDir: "right", food: { x: 3, y: 3 }, score: 4, status: "running" } as unknown as SnakeState;
+const oldBack = snakeReducer(s, { type: "LOAD", state: oldSnake });
+ok(oldBack.status === "paused" && snakeReducer({ ...oldBack, status: "running" }, { type: "TICK" }).score === 4, "an old snake save plays on");
+
 // ---------- 2048 ----------
 ok(JSON.stringify(collapseLine([2,2,0,0]).line) === JSON.stringify([4,0,0,0]), "2048 merge pair");
 ok(collapseLine([2,2,0,0]).gained === 4, "2048 merge scores 4");
@@ -70,6 +107,33 @@ ok(isGameOver(b) === false, "2048 not over with empties");
 // reducer: illegal move returns same state (no spawn)
 const st = { board: settled, score: 0, status: "playing" as const, won: false };
 ok(g2048Reducer(st, { type: "MOVE", dir: "left" }) === st, "2048 illegal move is a no-op");
+
+// The tiles always say the same thing as the board.
+const DIRS4: SlideDir[] = ["left", "up", "right", "down"];
+let drift = "";
+for (const size of [4, 5]) {
+  let run: G2048 = g2048Init(Math.random, size);
+  for (let i = 0; i < 600 && run.status === "playing"; i++) {
+    run = g2048Reducer(run, { type: "MOVE", dir: DIRS4[Math.floor(Math.random() * 4)] });
+    const live = run.tiles!.filter((t) => !t.gone);
+    const drawn = Array<number>(size * size).fill(0);
+    for (const t of live) drawn[t.cell] = t.v;
+    if (JSON.stringify(drawn) !== JSON.stringify(run.board) || new Set(live.map((t) => t.id)).size !== live.length) drift = `${size} at move ${i}`;
+  }
+  ok(sizeOf(run.board) === size, `2048 keeps to ${size} across`);
+}
+ok(drift === "", `2048 tiles match the board ${drift}`);
+// Taking moves back.
+const u0 = g2048Reducer(g2048Init(), { type: "LOAD", state: { board: b, score: 12, status: "playing", won: false } });
+const u1 = g2048Reducer(u0, { type: "MOVE", dir: "left" });
+const u2 = g2048Reducer(u1, { type: "UNDO" });
+ok(JSON.stringify(u2.board) === JSON.stringify(b) && u2.score === 12 && u2.undos === UNDOS - 1, "2048 takes a move back");
+ok(g2048Reducer(u2, { type: "UNDO" }) === u2, "2048 has nothing further to take back");
+let spent = u2;
+for (let i = 0; i < UNDOS + 2; i++) spent = g2048Reducer(g2048Reducer(spent, { type: "MOVE", dir: i % 2 ? "right" : "left" }), { type: "UNDO" });
+ok(spent.undos === 0, "2048 only takes back so many");
+const stuck: G2048 = { board: over, score: 5, status: "over", won: false, undos: 1, past: [{ board: b, score: 1, won: false }] };
+ok(g2048Reducer(stuck, { type: "UNDO" }).status === "playing", "2048 can take back the move that ended it");
 
 // ---------- LIFE ----------
 // Blinker oscillator: vertical 3 -> horizontal 3 -> vertical 3

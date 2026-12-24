@@ -1,10 +1,12 @@
 // ---------------------------------------------------------------------------
-// Tetris engine — pure logic, no React. Kept separate from the component so it
-// can be unit-tested and reasoned about on its own. The reducer is consumed by
-// Tetris.tsx via useReducer; the game loop just dispatches { type: "TICK" }.
+// Tetris engine: pure logic, no React, consumed by Tetris.tsx via useReducer.
+// The board is 10 wide by 20 tall.
 //
-// EXTEND HERE: add hold-piece, wall kicks, or scoring tweaks here without
-// touching rendering. Board is 10 wide x 20 tall.
+// Pieces come out of a bag: all seven, shuffled, then all seven again, so the
+// long one is never more than twelve pieces away. A piece that touches down
+// can still be slid for a moment before it sets.
+//
+// Fields added since the first saves are optional, and LOAD fills them in.
 // ---------------------------------------------------------------------------
 
 export const COLS = 10;
@@ -69,12 +71,40 @@ export interface Piece {
   col: number; // origin col
 }
 
-export type Status = "idle" | "running" | "paused" | "over";
+/** `won` only happens in a sprint: forty lines, against the clock. */
+export type Status = "idle" | "running" | "paused" | "over" | "won";
+export type Mode = "marathon" | "sprint";
+export const SPRINT_LINES = 40;
+
+/** What the last cleared rows were, for the flash and the caption. */
+export interface Clear {
+  rows: number[];
+  label: string;
+  /** Goes up by one each time, so the same clear twice still replays. */
+  n: number;
+}
 
 export interface GameState {
   board: Board;
   piece: Piece | null;
   next: TetrominoKey;
+  /** What comes after `next`. Always at least four. */
+  queue?: TetrominoKey[];
+  held?: TetrominoKey | null;
+  /** Swapping is allowed once per piece. */
+  holdUsed?: boolean;
+  mode?: Mode;
+  startLevel?: number;
+  /** The piece is resting on something and sets on the next tick. */
+  landed?: boolean;
+  /** Slides made while resting, so a piece can't be kept up forever. */
+  slides?: number;
+  /** Clears in a row, and whether the last one was a four. */
+  combo?: number;
+  lastWasFour?: boolean;
+  clear?: Clear | null;
+  /** Counts gravity steps. The loop waits for this to change. */
+  ticks?: number;
   score: number;
   lines: number;
   level: number;
@@ -82,10 +112,11 @@ export interface GameState {
 }
 
 export type Action =
-  | { type: "START" }
+  | { type: "START"; mode?: Mode; level?: number }
   | { type: "TICK" }
   | { type: "MOVE"; dir: -1 | 1 }
-  | { type: "ROTATE" }
+  | { type: "ROTATE"; turn?: 1 | -1 }
+  | { type: "HOLD" }
   | { type: "SOFT_DROP" }
   | { type: "HARD_DROP" }
   | { type: "TOGGLE_PAUSE" }
@@ -97,8 +128,21 @@ function emptyBoard(): Board {
   return Array.from({ length: ROWS }, () => Array<Cell>(COLS).fill(null));
 }
 
-function randomKey(): TetrominoKey {
-  return KEYS[Math.floor(Math.random() * KEYS.length)];
+/** All seven, shuffled. */
+export function bag(rng: () => number = Math.random): TetrominoKey[] {
+  const out = [...KEYS];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+/** Take the next piece off the queue, topping it up from a new bag. */
+function advance(state: GameState): { next: TetrominoKey; queue: TetrominoKey[] } {
+  let queue = state.queue ?? [];
+  if (queue.length < 5) queue = [...queue, ...bag()];
+  return { next: queue[0], queue: queue.slice(1) };
 }
 
 export function cellsFor(piece: Piece): [number, number][] {
@@ -121,15 +165,16 @@ function spawn(key: TetrominoKey): Piece {
   return { key, rotation: 0, row: 0, col: 3 };
 }
 
-function lockAndClear(board: Board, piece: Piece): { board: Board; cleared: number } {
+function lockAndClear(board: Board, piece: Piece): { board: Board; cleared: number; rows: number[] } {
   const next = board.map((row) => row.slice());
   for (const [r, c] of cellsFor(piece)) {
     if (r >= 0 && r < ROWS && c >= 0 && c < COLS) next[r][c] = piece.key;
   }
   const kept = next.filter((row) => row.some((cell) => cell === null));
   const cleared = ROWS - kept.length;
+  const rows = next.flatMap((row, r) => (row.every((cell) => cell !== null) ? [r] : []));
   const padding = Array.from({ length: cleared }, () => Array<Cell>(COLS).fill(null));
-  return { board: [...padding, ...kept], cleared };
+  return { board: [...padding, ...kept], cleared, rows };
 }
 
 // Standard line-clear scoring, scaled by level.
@@ -142,11 +187,23 @@ export function gravityIntervalMs(level: number): number {
 
 // --- reducer ----------------------------------------------------------------
 
-export function createInitialState(): GameState {
+export function createInitialState(rng: () => number = Math.random): GameState {
+  const [next, ...queue] = bag(rng);
   return {
     board: emptyBoard(),
     piece: null,
-    next: randomKey(),
+    next,
+    queue,
+    held: null,
+    holdUsed: false,
+    mode: "marathon",
+    startLevel: 1,
+    landed: false,
+    slides: 0,
+    combo: 0,
+    lastWasFour: false,
+    clear: null,
+    ticks: 0,
     score: 0,
     lines: 0,
     level: 1,
@@ -154,37 +211,68 @@ export function createInitialState(): GameState {
   };
 }
 
+const CLEAR_NAMES = ["", "Single", "Double", "Triple", "Tetris"];
+
 /** Settle the active piece, clear lines, and bring in the next piece. */
 function settle(state: GameState, piece: Piece): GameState {
-  const { board, cleared } = lockAndClear(state.board, piece);
+  const { board, cleared, rows } = lockAndClear(state.board, piece);
   const lines = state.lines + cleared;
-  const level = Math.floor(lines / 10) + 1;
-  const score = state.score + LINE_SCORE[cleared] * state.level;
+  const level = Math.max(state.startLevel ?? 1, Math.floor(lines / 10) + 1);
 
-  const nextPiece = spawn(state.next);
-  const following = randomKey();
+  // A four straight after a four is worth half again, and every clear after
+  // the first in a row adds a little.
+  const combo = cleared > 0 ? (state.combo ?? 0) + 1 : 0;
+  const four = cleared === 4;
+  const backToBack = four && !!state.lastWasFour;
+  const gained = (LINE_SCORE[cleared] * (backToBack ? 1.5 : 1) + (combo > 1 ? 50 * (combo - 1) : 0)) * state.level;
+  const label = [backToBack ? "Tetris again" : CLEAR_NAMES[cleared], combo > 1 ? `${combo} in a row` : ""].filter(Boolean).join(", ");
 
-  // If the freshly spawned piece already collides, it's game over.
-  if (collides(board, nextPiece)) {
-    return { ...state, board, lines, level, score, piece: nextPiece, next: following, status: "over" };
-  }
-  return { ...state, board, lines, level, score, piece: nextPiece, next: following };
+  const settled: GameState = {
+    ...state, board, lines, level, combo,
+    score: state.score + gained,
+    lastWasFour: cleared > 0 ? four : state.lastWasFour,
+    clear: cleared > 0 ? { rows, label, n: (state.clear?.n ?? 0) + 1 } : state.clear,
+    holdUsed: false,
+  };
+  if (state.mode === "sprint" && lines >= SPRINT_LINES) return { ...settled, piece: null, status: "won" };
+  return enter(settled, state.next, advance(state));
+}
+
+/** Put a new piece at the top. If there's no room for it, that's the game. */
+function enter(state: GameState, key: TetrominoKey, line: { next: TetrominoKey; queue: TetrominoKey[] }): GameState {
+  const piece = spawn(key);
+  return {
+    ...state, ...line, piece, landed: false, slides: 0, ticks: (state.ticks ?? 0) + 1,
+    status: collides(state.board, piece) ? "over" : state.status,
+  };
+}
+
+const MAX_SLIDES = 12;
+/** The piece has moved: if it was resting, it gets a little longer. */
+function nudge(state: GameState, piece: Piece): GameState {
+  if (!state.landed) return { ...state, piece };
+  const slides = (state.slides ?? 0) + 1;
+  return slides > MAX_SLIDES ? { ...state, piece, slides } : { ...state, piece, slides, landed: false, ticks: (state.ticks ?? 0) + 1 };
 }
 
 export function reducer(state: GameState, action: Action): GameState {
   switch (action.type) {
     case "LOAD":
-      // Come back paused so the piece doesn't drop the instant it loads.
-      return { ...action.state, status: action.state.status === "running" ? "paused" : action.state.status };
-
-    case "START": {
-      const first = spawn(state.next);
+      // Come back paused so the piece doesn't drop the instant it loads, with
+      // anything an older save doesn't have.
       return {
         ...createInitialState(),
-        next: randomKey(),
-        piece: first,
-        status: "running",
+        ...action.state,
+        status: action.state.status === "running" ? "paused" : action.state.status,
       };
+
+    case "START": {
+      const fresh = state.status === "idle" ? state : createInitialState();
+      const level = action.level ?? 1;
+      return enter(
+        { ...createInitialState(), mode: action.mode ?? "marathon", startLevel: level, level, status: "running" },
+        fresh.next, advance(fresh),
+      );
     }
 
     case "TOGGLE_PAUSE": {
@@ -197,40 +285,50 @@ export function reducer(state: GameState, action: Action): GameState {
     case "SOFT_DROP": {
       if (state.status !== "running" || !state.piece) return state;
       const moved = { ...state.piece, row: state.piece.row + 1 };
+      const ticks = (state.ticks ?? 0) + 1;
       if (collides(state.board, moved)) {
-        return settle(state, state.piece);
+        // Holding the down key shouldn't take away the moment to slide.
+        if (action.type === "SOFT_DROP" && state.landed) return state;
+        return state.landed ? settle(state, state.piece) : { ...state, landed: true, ticks };
       }
       const bonus = action.type === "SOFT_DROP" ? 1 : 0;
-      return { ...state, piece: moved, score: state.score + bonus };
+      return { ...state, piece: moved, landed: false, score: state.score + bonus, ticks };
     }
 
     case "MOVE": {
       if (state.status !== "running" || !state.piece) return state;
       const moved = { ...state.piece, col: state.piece.col + action.dir };
-      return collides(state.board, moved) ? state : { ...state, piece: moved };
+      return collides(state.board, moved) ? state : nudge(state, moved);
     }
 
     case "ROTATE": {
       if (state.status !== "running" || !state.piece) return state;
       const states = SHAPES[state.piece.key].length;
-      const rotated = { ...state.piece, rotation: (state.piece.rotation + 1) % states };
-      // Simple wall-kick: try in place, then nudge 1 left/right.
-      for (const dc of [0, -1, 1, -2, 2]) {
-        const candidate = { ...rotated, col: rotated.col + dc };
-        if (!collides(state.board, candidate)) return { ...state, piece: candidate };
+      const rotated = { ...state.piece, rotation: (state.piece.rotation + (action.turn ?? 1) + states) % states };
+      // Try it in place, then a step or two to either side, then the same from
+      // higher up, so a piece can turn against a wall, the floor, or its
+      // neighbors. The long one needs two rows to stand up.
+      for (const dr of state.piece.key === "I" ? [0, -1, -2] : [0, -1]) {
+        for (const dc of [0, -1, 1, -2, 2]) {
+          const candidate = { ...rotated, row: rotated.row + dr, col: rotated.col + dc };
+          if (!collides(state.board, candidate)) return nudge(state, candidate);
+        }
       }
       return state;
     }
 
+    case "HOLD": {
+      if (state.status !== "running" || !state.piece || state.holdUsed) return state;
+      const out = { ...state, held: state.piece.key, holdUsed: true };
+      return state.held
+        ? enter(out, state.held, { next: state.next, queue: state.queue ?? [] })
+        : enter(out, state.next, advance(state));
+    }
+
     case "HARD_DROP": {
       if (state.status !== "running" || !state.piece) return state;
-      let dropped = state.piece;
-      let distance = 0;
-      while (!collides(state.board, { ...dropped, row: dropped.row + 1 })) {
-        dropped = { ...dropped, row: dropped.row + 1 };
-        distance++;
-      }
-      return settle({ ...state, score: state.score + distance * 2 }, dropped);
+      const dropped = ghostPiece(state)!;
+      return settle({ ...state, score: state.score + (dropped.row - state.piece.row) * 2 }, dropped);
     }
 
     default:

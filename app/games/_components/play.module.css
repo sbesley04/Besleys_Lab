@@ -1,0 +1,230 @@
+/* The game table. See Play.tsx. Everything is a token, so the nine papers and
+   the Grid carry through; the Grid's own skin is at the bottom. */
+
+.play {
+  display: grid;
+  grid-template: "bar bar" auto "mat side" 1fr / minmax(0, 1fr) 256px;
+  gap: 0.9rem 1.4rem;
+  align-items: start;
+}
+
+.bar {
+  grid-area: bar;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 0.9rem;
+  align-items: center;
+}
+.bar > :last-child:not(:only-child) { margin-left: auto; }
+
+/* --- the mat --------------------------------------------------------------- */
+
+.mat {
+  /* What a square board may take up and still leave the page on one screen. */
+  --board: min(100%, 620px, max(340px, 100svh - 345px));
+  grid-area: mat;
+  position: relative;
+  display: grid;
+  gap: 0.85rem;
+  justify-items: center;
+  align-content: center;
+  min-height: min(540px, 68svh);
+  scroll-margin: 74px 0 8px;
+  min-width: 0;
+  margin: 0;
+  padding: clamp(0.6rem, 2.4vw, 1.6rem);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background:
+    linear-gradient(color-mix(in srgb, var(--ink) 5%, transparent) 1px, transparent 1px) 50% 50% / 24px 24px,
+    linear-gradient(90deg, color-mix(in srgb, var(--ink) 5%, transparent) 1px, transparent 1px) 50% 50% / 24px 24px,
+    var(--paper-deep);
+}
+.mat > * { min-width: 0; max-width: 100%; }
+.wide { justify-items: stretch; }
+/* Owning the rug lays the matching cloth under the card games. */
+.mat[data-felt] {
+  --ink: var(--room-cream);
+  --ink-soft: color-mix(in srgb, var(--room-cream) 78%, var(--room-felt));
+  --line: color-mix(in srgb, var(--room-felt-line) 60%, transparent);
+  --paper: color-mix(in srgb, var(--room-felt) 80%, #000);
+  background: radial-gradient(ellipse at 50% 30%, color-mix(in srgb, var(--room-felt) 88%, #fff), var(--room-felt) 60%, color-mix(in srgb, var(--room-felt) 82%, #000));
+  color: var(--ink);
+}
+
+.plate {
+  position: relative;
+  padding: 9px;
+  border: 1px solid color-mix(in srgb, var(--ink) 55%, transparent);
+  background: var(--paper);
+  box-shadow: inset 0 0 0 4px var(--paper), inset 0 0 0 5px color-mix(in srgb, var(--ink) 22%, transparent), var(--shadow-lift);
+}
+
+.caption {
+  color: var(--ink-soft);
+  font: italic 0.86rem/1.4 var(--font-display);
+  text-align: center;
+}
+
+.veil {
+  position: absolute;
+  z-index: 5;
+  inset: 5px;
+  display: grid;
+  gap: 0.55rem;
+  place-content: center;
+  justify-items: center;
+  padding: 1rem;
+  background: color-mix(in srgb, var(--paper) 88%, transparent);
+  text-align: center;
+  animation: arrive 200ms ease-out;
+}
+.veil h2 { margin: 0; font-size: 1.85rem; line-height: 1.1; }
+.veil p { max-width: 32ch; margin: 0; color: var(--ink-soft); font-size: 0.92rem; line-height: 1.5; }
+.veilActions { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center; margin-top: 0.35rem; }
+@keyframes arrive { from { opacity: 0; } }
+
+/* --- the column ------------------------------------------------------------ */
+
+.side { grid-area: side; display: grid; gap: 1.1rem; min-width: 0; }
+.panel { display: grid; gap: 0.6rem; }
+.panel + .panel { padding-top: 1.1rem; border-top: 1px solid var(--line); }
+.panelTitle { margin: 0; font: 600 0.95rem/1.3 var(--font-display); }
+
+.ledger { display: grid; gap: 0.35rem; margin: 0; }
+.ledger > div { display: flex; align-items: baseline; }
+.ledger dt { display: flex; flex: 1; align-items: baseline; color: var(--ink-soft); font-size: 0.86rem; }
+.ledger dt::after {
+  flex: 1;
+  margin: 0 0.45rem;
+  border-bottom: 1px dotted color-mix(in srgb, var(--ink) 45%, transparent);
+  content: "";
+  transform: translateY(-0.22em);
+}
+.ledger dd {
+  margin: 0;
+  font: 600 1.28rem/1.15 var(--font-display);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.meter { height: 9px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--ink) 40%, transparent); background: var(--paper); }
+.meter span { display: block; height: 100%; background: var(--accent); transform-origin: left; transition: transform 220ms ease-out; }
+.meter[data-tone="danger"] span { background: var(--danger); }
+
+.note { margin: 0; color: var(--ink-soft); font-size: 0.86rem; line-height: 1.5; }
+
+.copy { display: grid; gap: 0.5rem; justify-items: start; }
+.copy p { margin: 0; padding: 0.6rem 0.75rem; border: 1px dashed color-mix(in srgb, var(--ink) 40%, transparent); background: var(--paper); font-size: 0.88rem; line-height: 1.45; }
+
+.gear { --preview-w: 34px; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.gear button {
+  display: grid;
+  min-width: 44px;
+  min-height: 48px;
+  place-items: center;
+  padding: 0.3rem;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  cursor: pointer;
+}
+.gear button:hover { border-color: var(--line); }
+.gear button[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.gear button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+/* --- things to press ------------------------------------------------------- */
+
+.button {
+  display: inline-flex;
+  gap: 0.45rem;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0.45rem 0.85rem;
+  border: 1px solid color-mix(in srgb, var(--ink) 26%, transparent);
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+  font: 600 0.86rem/1.2 var(--font-body);
+  transition: background-color 120ms ease, border-color 120ms ease, transform 120ms ease;
+}
+.button:hover:not(:disabled) { border-color: var(--accent); background: var(--paper-deep); }
+.button:active:not(:disabled) { transform: translateY(1px); }
+.button:disabled { cursor: default; opacity: 0.45; }
+.primary { border-color: var(--accent); background: var(--accent); color: var(--paper); }
+.primary:hover:not(:disabled) { border-color: var(--accent-warm); background: var(--accent-warm); }
+.quiet { border-color: transparent; background: none; color: var(--ink-soft); }
+.button:focus-visible, .choice button:focus-visible { z-index: 1; outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.choice { display: inline-flex; gap: 0.6rem; align-items: center; color: var(--ink-soft); font-size: 0.86rem; }
+.choice > div { display: flex; flex-wrap: wrap; }
+.choice button {
+  position: relative;
+  min-height: 40px;
+  margin: 0 -1px -1px 0;
+  padding: 0.4rem 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--ink) 26%, transparent);
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+  font: 500 0.86rem/1.2 var(--font-body);
+}
+.choice button:first-child { border-radius: 4px 0 0 4px; }
+.choice button:last-child { border-radius: 0 4px 4px 0; }
+.choice button:hover:not(:disabled) { background: var(--paper-deep); }
+.choice button[aria-pressed="true"] { z-index: 1; border-color: var(--accent); background: var(--accent); color: var(--paper); }
+.choice button:disabled { cursor: default; opacity: 0.5; }
+
+.touch { display: none; }
+@media (pointer: coarse) {
+  .touch { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+  .touch .button { min-width: 56px; min-height: 52px; }
+  .pad { display: grid; grid-template: ". up ." 54px "left down right" 54px / 64px 64px 64px; }
+  .pad .button { font-size: 1.25rem; }
+  .button, .choice button { min-height: 44px; }
+}
+
+/* --- small screens --------------------------------------------------------- */
+
+@media (max-width: 860px) {
+  .play { grid-template: "bar" auto "mat" auto "side" auto / minmax(0, 1fr); }
+  .mat { --board: min(100%, 560px); min-height: 0; }
+  .side { gap: 0.9rem; }
+  .bar > :last-child:not(:only-child) { margin-left: 0; }
+}
+@media (max-width: 520px) {
+  /* The board gets the whole width of the phone. */
+  .mat { margin-inline: -0.85rem; padding-inline: 0.5rem; border-inline: 0; border-radius: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .veil { animation: none; }
+  .button, .meter span { transition: none; }
+}
+
+/* --- the Grid -------------------------------------------------------------- */
+
+:global(:root[data-egg="tron"]) .mat,
+:global(:root[data-egg="tron"]) .mat[data-felt] {
+  --line: rgba(125, 249, 255, 0.28);
+  border-radius: 0;
+  background:
+    linear-gradient(rgba(125, 249, 255, 0.05) 1px, transparent 1px) 50% 50% / 24px 24px,
+    linear-gradient(90deg, rgba(125, 249, 255, 0.05) 1px, transparent 1px) 50% 50% / 24px 24px,
+    rgba(3, 8, 13, 0.72);
+}
+:global(:root[data-egg="tron"]) .plate {
+  border-color: rgba(125, 249, 255, 0.55);
+  background: #03060a;
+  box-shadow: 0 0 22px rgba(0, 184, 212, 0.25);
+}
+:global(:root[data-egg="tron"]) .veil { background: rgba(3, 6, 10, 0.88); }
+:global(:root[data-egg="tron"]) .veil h2 { font-size: 1.3rem; letter-spacing: 0.12em; text-transform: uppercase; }
+:global(:root[data-egg="tron"]) .caption { font-style: normal; font-family: var(--font-mono); }
+:global(:root[data-egg="tron"]) .panelTitle { font-weight: 400; font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; }
+:global(:root[data-egg="tron"]) .ledger dd { color: var(--accent-warm); font-size: 1rem; font-weight: 400; }
+:global(:root[data-egg="tron"]) .button,
+:global(:root[data-egg="tron"]) .choice button { border-radius: 0; }
+:global(:root[data-egg="tron"]) .button:not(.primary, .quiet),
+:global(:root[data-egg="tron"]) .choice button:not([aria-pressed="true"]) { border-color: rgba(125, 249, 255, 0.28); background: rgba(6, 18, 26, 0.55); }

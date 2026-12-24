@@ -2,7 +2,7 @@
 //   npm run test:sudoku   (node --experimental-strip-types)
 import {
   generate, generateFull, solve, solveCount, isLegal, isSolved,
-  seededRng, dailySeed, streakEndingToday, currentStreak, todayString, CLUE_TARGETS, type Grid,
+  seededRng, dailySeed, streakEndingToday, currentStreak, todayString, CLUE_TARGETS, DIFFICULTIES, nextStep, needs, candidates, type Grid,
 } from "./engine.ts";
 
 let fail = 0;
@@ -57,6 +57,30 @@ ok(streakEndingToday(new Set(["2026-07-19"]), today) === 0, "streak requires tod
 ok(currentStreak(dates, today) === 3, "current streak matches when today is solved");
 ok(currentStreak(new Set(["2026-07-19", "2026-07-18"]), today) === 2, "yesterday's streak still counts before today's solve");
 ok(currentStreak(new Set(["2026-07-18"]), today) === 0, "a two-day gap ends the streak");
+
+// Hints: every step offered is the right digit, for as long as they last.
+{
+  const kinds: Record<string, number> = {};
+  let right = true;
+  let told = true;
+  for (let k = 0; k < 40; k++) {
+    const { puzzle, solution } = generate(DIFFICULTIES[k % 4], seededRng(500 + k));
+    const grid = puzzle.slice();
+    for (let step = nextStep(grid); step; step = nextStep(grid)) {
+      if (grid[step.cell] !== 0 || solution[step.cell] !== step.value) right = false;
+      if (step.why === "place" && !step.unit) told = false;
+      grid[step.cell] = step.value;
+    }
+    const n = needs(puzzle);
+    kinds[n] = (kinds[n] ?? 0) + 1;
+    ok((n === "more") === grid.includes(0), `needs agrees with nextStep (${k})`);
+  }
+  ok(right, "every hint is correct");
+  ok(told, "every hint says where to look");
+  ok((kinds.singles ?? 0) > 10 && Object.keys(kinds).length > 2, "puzzles ask for different things");
+}
+ok(nextStep(solve(generate("easy", seededRng(4)).puzzle)!) === null, "a full grid has no next step");
+ok(candidates(Array(81).fill(0)).every((m) => m === 511), "anything goes on an empty grid");
 
 console.log(fail === 0 ? "\nALL SUDOKU ENGINE TESTS PASSED" : `\n${fail} failed`);
 process.exit(fail ? 1 : 0);

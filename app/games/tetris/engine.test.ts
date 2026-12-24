@@ -8,6 +8,8 @@ import {
   cellsFor,
   gravityIntervalMs,
   ghostPiece,
+  bag,
+  SPRINT_LINES,
   COLS,
   ROWS,
   type GameState,
@@ -75,6 +77,61 @@ check("ghost reaches the floor on an empty board", Math.max(...cellsFor(ghost).m
 // --- misc ---
 check("gravity speeds up by level", gravityIntervalMs(1) > gravityIntervalMs(5));
 check("renderBoard merges active piece", renderBoard(s).flat().filter((x) => x !== null).length === 4);
+
+// --- the bag ---
+const seen: string[] = [];
+let b = reducer(createInitialState(), { type: "START" });
+for (let i = 0; i < 70; i++) {
+  seen.push(b.piece!.key);
+  // Take the piece off the top without ever filling the board.
+  b = { ...reducer({ ...b, board: createInitialState().board }, { type: "HARD_DROP" }), status: "running" };
+}
+check("every seven pieces are the seven shapes", Array.from({ length: 10 }, (_, i) => new Set(seen.slice(i * 7, i * 7 + 7)).size).every((n) => n === 7));
+check("the queue always has four to show", (b.queue?.length ?? 0) >= 4);
+check("a bag is all seven", new Set(bag()).size === 7);
+
+// --- hold ---
+const h1 = reducer({ ...createInitialState(), next: "T", queue: ["I", "O", "S", "Z", "J"] }, { type: "START" });
+const h2 = reducer(h1, { type: "HOLD" });
+check("hold puts the piece away and brings in the next", h2.held === "T" && h2.piece!.key === "I");
+check("hold works once per piece", reducer(h2, { type: "HOLD" }) === h2);
+const h3 = reducer(reducer(h2, { type: "HARD_DROP" }), { type: "HOLD" });
+check("hold again swaps them", h3.piece!.key === "T" && h3.held === "O" && h3.piece!.row === 0);
+check("a swap doesn't use up the queue", h3.next === "S");
+
+// --- setting ---
+const floor = { ...createInitialState(), piece: { key: "O", rotation: 0, row: ROWS - 2, col: 3 }, status: "running" } as GameState;
+const rest = reducer(floor, { type: "TICK" });
+check("a piece rests before it sets", rest.landed === true && rest.piece!.key === "O");
+check("and sets on the next tick", reducer(rest, { type: "TICK" }).board[ROWS - 1][4] === "O");
+check("sliding buys time", reducer(rest, { type: "MOVE", dir: 1 }).landed === false);
+let stall = rest;
+for (let i = 0; i < 40; i++) stall = reducer(reducer(stall, { type: "MOVE", dir: i % 2 ? 1 : -1 }), { type: "TICK" });
+check("but not forever", stall.board.flat().some((c) => c !== null));
+
+// --- turning ---
+check("turns both ways", reducer(t, { type: "ROTATE", turn: -1 }).piece!.rotation === 3);
+const flat = { ...floor, piece: { key: "I", rotation: 0, row: ROWS - 2, col: 3 } } as GameState;
+check("the long piece can stand up off the floor", reducer(flat, { type: "ROTATE" }).piece!.rotation === 1);
+
+// --- scoring ---
+const well = (rows: number) => createInitialState().board.map((row, r) => row.map((_, c) => (r >= ROWS - rows && c < COLS - 1 ? "O" : null))) as GameState["board"];
+const stand = { key: "I", rotation: 1, row: ROWS - 4, col: 7 };
+const four = reducer({ ...createInitialState(), board: well(4), piece: stand, status: "running" } as GameState, { type: "HARD_DROP" });
+check("four at once is a Tetris", four.lines === 4 && four.score === 800 && four.clear?.label === "Tetris" && four.clear.rows.length === 4);
+const again = reducer({ ...four, board: well(4), piece: stand } as GameState, { type: "HARD_DROP" });
+check("a second one is worth more", again.score - four.score > 800);
+check("starting high doesn't lower the level", reducer({ ...createInitialState(), board: well(1), piece: stand, startLevel: 5, level: 5, status: "running" } as GameState, { type: "HARD_DROP" }).level === 5);
+
+// --- sprint ---
+const sprint = reducer({ ...createInitialState(), mode: "sprint", lines: SPRINT_LINES - 1, board: well(1), piece: stand, status: "running" } as GameState, { type: "HARD_DROP" });
+check("a sprint ends at forty lines", sprint.status === "won" && sprint.lines === SPRINT_LINES);
+
+// --- saves from before any of this ---
+const old = { board: well(1), piece: stand, next: "O", score: 120, lines: 12, level: 2, status: "running" } as GameState;
+const loaded = reducer(old, { type: "LOAD", state: old });
+check("an old save loads paused and whole", loaded.status === "paused" && loaded.score === 120 && loaded.queue!.length >= 4);
+check("and plays on", reducer({ ...loaded, status: "running" }, { type: "HARD_DROP" }).lines === 13);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail === 0 ? 0 : 1);

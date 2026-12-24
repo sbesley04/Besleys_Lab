@@ -1,259 +1,138 @@
-/* Sudoku — pencil-and-paper grid. Givens are printed ink, entries are the
-   player's pen, notes are tiny pencil marks. */
+/* Sudoku on squared paper. The clues are printed, your digits are in pen, and
+   the notes are in pencil. */
 
-.layout {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-
-.controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: center;
-}
-
-.button {
-  font-family: var(--font-body);
-  font-size: 0.85rem;
-  padding: 0.4rem 0.8rem;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--paper);
-  color: var(--ink);
-  cursor: pointer;
-}
-.button:hover { background: var(--paper-deep); }
-.button:focus-visible,
-.cell:focus-visible,
-.padButton:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  z-index: 2;
-}
-/* Keep the active button readable under the cursor: the plain .button:hover
-   rule above outranks a lone .buttonActive, so hovering the selected option
-   repainted its background under its paper-coloured label. */
-.buttonActive,
-.buttonActive:hover {
-  background: var(--accent);
-  color: var(--paper);
-  border-color: var(--accent);
-}
-.buttonActive:hover {
-  background: color-mix(in srgb, var(--accent) 86%, var(--ink));
-}
-.button:disabled { opacity: 0.5; cursor: default; }
-
-.statusRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem 1.2rem;
-  font-size: 0.85rem;
-  color: var(--ink-soft);
-  align-items: center;
-}
-
-.boardWrap { display: flex; flex-wrap: wrap; gap: 1.25rem; align-items: flex-start; }
-
-.board {
+.table {
+  container-type: inline-size;
   display: grid;
-  grid-template-columns: repeat(9, 1fr);
-  width: min(100%, 430px);
+  grid-template-columns: minmax(0, auto) 208px;
+  gap: 1.4rem;
+  align-items: center;
+  justify-content: center;
+}
+.board {
+  position: relative;
+  display: grid;
+  width: min(100cqw - 208px - 1.4rem, max(340px, 100svh - 320px), 600px);
   aspect-ratio: 1;
+  grid-template: repeat(9, 1fr) / repeat(9, 1fr);
   border: 2px solid var(--ink);
+  outline: 1px solid color-mix(in srgb, var(--ink) 25%, transparent);
+  outline-offset: 3px;
   background: var(--print);
+  container-type: inline-size;
   user-select: none;
+  -webkit-user-select: none;
 }
 
 .cell {
+  --pen: color-mix(in srgb, #2f5fc4 78%, var(--ink));
   position: relative;
-  border: 1px solid var(--line);
-  background: transparent;
-  font-family: var(--font-body);
-  font-size: clamp(0.95rem, 3.2vw, 1.3rem);
-  color: #2b4a8b; /* pen-blue entries */
-  cursor: pointer;
   display: grid;
+  min-width: 0;
   place-items: center;
   padding: 0;
+  border: solid color-mix(in srgb, var(--ink) 22%, transparent);
+  border-width: 0 1px 1px 0;
+  background: none;
+  color: var(--pen);
+  cursor: pointer;
+  font: 600 7.6cqw/1 var(--font-hand);
+  touch-action: manipulation;
 }
-/* Heavier 3x3 box borders. */
-.cell:nth-child(9n + 3),
-.cell:nth-child(9n + 6) { border-right: 2px solid var(--ink); }
+.cell:nth-child(9n) { border-right-width: 0; }
+.cell:nth-child(n + 73) { border-bottom-width: 0; }
+.cell:nth-child(9n + 3), .cell:nth-child(9n + 6) { border-right: 2px solid var(--ink); }
 .cell:nth-child(n + 19):nth-child(-n + 27),
 .cell:nth-child(n + 46):nth-child(-n + 54) { border-bottom: 2px solid var(--ink); }
 
-.given { color: var(--ink); font-weight: 600; }
-.selectedCell { background: rgba(122, 106, 82, 0.28) !important; }
-.peerCell { background: rgba(122, 106, 82, 0.10); }
-.sameNumber { background: rgba(122, 106, 82, 0.20); }
-.wrong { color: #a03c2e; }
+.cell[data-given] { color: var(--ink); font: 600 6.1cqw/1 var(--font-display); font-variant-numeric: lining-nums; }
+.cell[data-near] { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.cell[data-same] { background: color-mix(in srgb, var(--accent) 27%, transparent); }
+.cell[data-wrong] { color: var(--danger); text-decoration: line-through 2px; }
+.cell:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 17%, transparent); }
+.cell[aria-pressed="true"] { z-index: 1; background: color-mix(in srgb, var(--accent) 34%, transparent); box-shadow: inset 0 0 0 2px var(--accent); }
+.cell[data-help] { z-index: 1; box-shadow: inset 0 0 0 3px var(--accent-warm); }
+.cell:focus-visible { z-index: 2; outline: 3px solid var(--accent); outline-offset: -3px; }
+.cell:disabled { cursor: default; }
 
 .notes {
-  position: absolute;
-  inset: 1px;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  grid-template-rows: repeat(3, 1fr);
-  font-size: 0.52rem;
-  line-height: 1;
-  color: var(--ink-soft);
-  font-family: var(--font-hand);
-  pointer-events: none;
+  width: 100%;
+  height: 100%;
+  grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+  padding: 3%;
+  color: color-mix(in srgb, var(--ink) 70%, transparent);
+  font: 500 2.75cqw/1 var(--font-body);
 }
 .notes span { display: grid; place-items: center; }
+.notes [data-lit] { color: var(--ink); font-weight: 800; }
 
-.pad {
-  display: grid;
-  grid-template-columns: repeat(3, 56px);
-  gap: 0.4rem;
-  align-content: start;
-}
-.padButton {
-  font-size: 1.1rem;
-  padding: 0.55rem 0;
-  border: 1px solid var(--line);
+/* Nothing to peek at while the clock is stopped. */
+.board[data-covered] .cell { color: transparent; }
+.board[data-covered] .notes { visibility: hidden; }
+.cover { position: absolute; z-index: 3; inset: 0; display: grid; gap: 0.7rem; place-content: center; justify-items: center; }
+.cover p { margin: 0; font: 600 1.5rem/1.2 var(--font-display); }
+
+/* A solved grid is a finished thing, not a set of buttons. */
+.board[data-solved] .cell { cursor: default; }
+.board[data-solved] .cell:hover { background: none; }
+
+.pad { display: grid; gap: 0.9rem; }
+.digits { display: grid; gap: 0.4rem; grid-template-columns: repeat(3, 1fr); }
+.digits button {
+  position: relative;
+  height: 62px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--ink) 26%, transparent);
   border-radius: 4px;
   background: var(--paper);
-  cursor: pointer;
-  font-family: var(--font-body);
   color: var(--ink);
+  cursor: pointer;
+  font: 600 1.55rem/1 var(--font-display);
+  font-variant-numeric: lining-nums;
+  touch-action: manipulation;
 }
-.padButton:hover { background: var(--paper-deep); }
-.padButton:disabled { opacity: 0.45; cursor: default; }
-.padSpent { color: var(--ink-soft); background: var(--paper-deep); opacity: 0.6; }
-.padActive { background: var(--accent); color: var(--paper); border-color: var(--accent); }
+.digits small { position: absolute; right: 6px; bottom: 5px; color: var(--ink-soft); font: 500 0.7rem/1 var(--font-body); }
+.digits button:hover:not(:disabled) { border-color: var(--accent); background: var(--paper-deep); }
+.digits button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.digits button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--paper); }
+.digits button[aria-pressed="true"] small { color: inherit; }
+.digits button:disabled { cursor: default; opacity: 0.55; }
+.digits [data-spent] { color: color-mix(in srgb, var(--ink) 34%, transparent); }
+.digits[data-pencil] button { font-size: 1.05rem; font-weight: 500; }
+.tools { display: grid; gap: 0.4rem; grid-template-columns: 1fr 1fr; }
+.tools button { padding-inline: 0.5rem; }
 
-.winBanner {
-  text-align: center;
-  padding: 1rem;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius);
-  background: var(--paper);
+.says { margin: 0; color: var(--ink-soft); font-size: 0.9rem; line-height: 1.5; }
+.check { display: inline-flex; gap: 0.5rem; align-items: center; min-height: 40px; cursor: pointer; font-size: 0.86rem; }
+.check input { width: 18px; height: 18px; accent-color: var(--accent); }
+
+@media (max-width: 1040px) {
+  .table { grid-template-columns: minmax(0, auto); }
+  .board { width: min(100cqw, 560px, max(320px, 100svh - 360px)); }
+  .digits { grid-template-columns: repeat(9, 1fr); gap: 0.3rem; }
+  .digits button { height: 54px; }
+  .digits small { right: 0; bottom: 3px; left: 0; }
+  .digits button { padding-bottom: 8px; font-size: 1.35rem; }
+  .tools { grid-template-columns: repeat(4, 1fr); }
 }
-
-.statTable {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.85rem;
-}
-.statTable th, .statTable td {
-  border: 1px solid var(--line);
-  padding: 0.35rem 0.55rem;
-  text-align: left;
-}
-.statTable th { font-weight: 600; background: var(--paper-deep); }
-
-.help { font-size: 0.82rem; color: var(--ink-soft); margin: 0; }
-
-/* ===========================================================================
-   THE GRID — the Konami mode (:root[data-egg="tron"]). The printed page
-   becomes a lit console: the puzzle you were handed is dim cyan, the digits
-   you put in are white-hot, and the 3x3 rules are the brightest structure on
-   the board.
-
-   Two structural notes:
-   1. Every rule below is scoped to the egg attribute, so paper mode and the
-      nine data-theme variants are untouched.
-   2. The section lives at the END of the file, and its rules stay in the same
-      relative order as the paper rules they shadow. `.given`, `.wrong` and the
-      three highlight classes all tie with `.cell` at (0,3,0) here (they win on
-      specificity above, where `.cell` is only (0,1,0)), so order is what keeps
-      given-over-entry and selected-over-peer resolving the same way.
-   =========================================================================== */
-
-:global(:root[data-egg="tron"]) .board {
-  background: #03060a;
-  border: 1px solid rgba(125, 249, 255, 0.5);
-  box-shadow: 0 0 22px rgba(0, 184, 212, 0.28), inset 0 0 60px rgba(0, 120, 150, 0.08);
+@media (max-width: 520px) {
+  .table { gap: 0.9rem; }
+  .board { width: 100cqw; }
+  .tools button { gap: 0.3rem; padding-inline: 0.2rem; font-size: 0.8rem; }
 }
 
-/* Player entries: white-hot with a tight cyan bloom. The paper file colours
-   these pen-blue (#2b4a8b), which is nearly invisible on #03060A. */
-:global(:root[data-egg="tron"]) .cell {
-  border-color: rgba(125, 249, 255, 0.14);
-  color: #ffffff;
-  text-shadow: 0 0 7px rgba(125, 249, 255, 0.6);
-}
+/* --- the Grid: clues are dim, what you've done is lit ---------------------- */
 
-/* The 3x3 rules carry the puzzle's structure, so they get the bright cyan and
-   the thin cell rules above get pushed right back. Only the colour is
-   restated — the 2px widths stay as the paper rules set them, so the grid does
-   not shift by a pixel. */
+:global(:root[data-egg="tron"]) .board { border-color: rgba(125, 249, 255, 0.75); outline-color: rgba(125, 249, 255, 0.2); background: #03060a; }
+:global(:root[data-egg="tron"]) .cell { --pen: #fff; border-color: rgba(125, 249, 255, 0.16); font-family: var(--font-mono); font-size: 5.4cqw; font-weight: 400; }
 :global(:root[data-egg="tron"]) .cell:nth-child(9n + 3),
 :global(:root[data-egg="tron"]) .cell:nth-child(9n + 6) { border-right-color: rgba(125, 249, 255, 0.75); }
 :global(:root[data-egg="tron"]) .cell:nth-child(n + 19):nth-child(-n + 27),
 :global(:root[data-egg="tron"]) .cell:nth-child(n + 46):nth-child(-n + 54) { border-bottom-color: rgba(125, 249, 255, 0.75); }
-
-/* Givens: dim cyan and unlit. The contrast against the white-hot entries is
-   the point — you should be able to see what you've done to the puzzle without
-   reading a single digit. */
-:global(:root[data-egg="tron"]) .given {
-  color: var(--ink-soft);
-  text-shadow: none;
-}
-
-/* Selection and its echoes. The active cell is a lit socket; its row/column/box
-   peers take a faint cyan wash; cells already holding the same digit take a
-   violet one so the two kinds of highlight never blur together. .cell is
-   position:relative already, so the selected cell's bloom lies over its
-   neighbours cleanly. */
-:global(:root[data-egg="tron"]) .selectedCell {
-  background: rgba(125, 249, 255, 0.26) !important;
-  box-shadow: inset 0 0 0 1px rgba(125, 249, 255, 0.85), 0 0 14px rgba(0, 184, 212, 0.45);
-}
-:global(:root[data-egg="tron"]) .peerCell { background: rgba(125, 249, 255, 0.09); }
-:global(:root[data-egg="tron"]) .sameNumber { background: rgba(192, 125, 255, 0.2); }
-
-/* A wrong entry burns magenta — the one alarm colour on the board. */
-:global(:root[data-egg="tron"]) .wrong {
-  color: #ff3ca0;
-  text-shadow: 0 0 9px rgba(255, 60, 160, 0.7);
-}
-
-/* Pencil marks stay marks: dim, flat, and explicitly unlit (body's inherited
-   cyan text-shadow would smear nine 0.52rem glyphs into a haze). */
-:global(:root[data-egg="tron"]) .notes {
-  color: rgba(125, 249, 255, 0.45);
-  text-shadow: none;
-}
-
-:global(:root[data-egg="tron"]) .button,
-:global(:root[data-egg="tron"]) .padButton {
-  border-radius: 0;
-  background: transparent;
-  border-color: rgba(125, 249, 255, 0.28);
-}
-:global(:root[data-egg="tron"]) .button {
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  font-size: 0.76rem;
-}
-:global(:root[data-egg="tron"]) .button:hover,
-:global(:root[data-egg="tron"]) .padButton:hover {
-  background: rgba(125, 249, 255, 0.1);
-  border-color: rgba(125, 249, 255, 0.55);
-}
-:global(:root[data-egg="tron"]) .buttonActive,
-:global(:root[data-egg="tron"]) .padActive {
-  background: var(--accent);
-  /* border-color has to be restated: the .button/.padButton rule above dims it
-     at (0,3,0), which outranks the paper .padActive rule that sets it. */
-  border-color: var(--accent);
-  color: #03060a;
-  box-shadow: 0 0 18px rgba(0, 184, 212, 0.4), 0 0 2px rgba(125, 249, 255, 0.7);
-}
-
-:global(:root[data-egg="tron"]) .winBanner {
-  background: rgba(6, 18, 26, 0.6);
-  border-radius: 0;
-  box-shadow: 0 0 22px rgba(0, 184, 212, 0.28), inset 0 0 0 1px rgba(125, 249, 255, 0.14);
-}
-
-:global(:root[data-egg="tron"]) .statTable th {
-  background: rgba(125, 249, 255, 0.08);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-}
+:global(:root[data-egg="tron"]) .cell[data-given] { color: var(--ink-soft); }
+:global(:root[data-egg="tron"]) .cell[data-wrong] { color: #ff3ca0; }
+:global(:root[data-egg="tron"]) .cell[data-same] { background: rgba(192, 125, 255, 0.24); }
+:global(:root[data-egg="tron"]) .board[data-covered] .cell { color: transparent; }
+:global(:root[data-egg="tron"]) .digits button { border-radius: 0; background: rgba(6, 18, 26, 0.55); font-family: var(--font-mono); font-weight: 400; }
+:global(:root[data-egg="tron"]) .digits button[aria-pressed="true"] { background: var(--accent); }
