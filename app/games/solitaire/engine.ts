@@ -416,3 +416,218 @@ export function modeOf(state: SolState): string {
   if (state.variant === "spider") return `spider-${state.suits}`;
   return "freecell";
 }
+
+// --- advice --------------------------------------------------------------------
+// What a decent player would look at next. The hint button uses it, and so does
+// the dealer: a Klondike deal that decent play can win is one that can be won.
+
+export interface Idea {
+  from: Loc | "stock";
+  to: Loc | "stock";
+  /** Bigger is better. Drawing from the stock is always the last resort. */
+  worth: number;
+  why: string;
+}
+
+const STOCK: Idea = { from: "stock", to: "stock", worth: 20, why: "See what the stock has." };
+
+/** Nothing will need this card later: both cards that could sit on it are up. */
+function safeHome(state: SolState, c: Card): boolean {
+  if (c.rank <= 2) return true;
+  const up = (red: boolean) => {
+    const tops = state.foundations.flatMap((p) => (p.length && isRed(p[0]) === red ? [p.length] : []));
+    return tops.length < 2 ? 0 : Math.min(...tops);
+  };
+  return c.rank <= up(!isRed(c)) + 1;
+}
+
+/** Every move with a point to it, best first. */
+export function ideas(state: SolState): Idea[] {
+  if (state.won) return [];
+  const { variant, tableau } = state;
+  const list: Idea[] = [];
+  const empty = tableau.findIndex((p) => p.length === 0);
+  const kingWaits = variant !== "klondike" ||
+    state.waste.at(-1)?.rank === 13 || tableau.some((p) => p.some((c, i) => i > 0 && c.faceUp && c.rank === 13));
+
+  const home = (c: Card, from: Loc) => {
+    const i = state.foundations.findIndex((p) => canFoundation(p, c));
+    if (variant === "spider" || i < 0) return;
+    const safe = safeHome(state, c);
+    const at = from.zone === "tableau" ? tableau[from.i][from.index - 1] : undefined;
+    list.push({ from, to: { zone: "foundation", i }, worth: safe ? 100 : at && !at.faceUp ? 76 : 50, why: safe ? "Nothing else will need it." : "It frees what's under it." });
+  };
+
+  if (variant === "klondike") {
+    const c = state.waste.at(-1);
+    if (c) {
+      home(c, { zone: "waste" });
+      tableau.forEach((p, i) => {
+        const top = p.at(-1);
+        if (top ? stacks(variant, top, c) : i === empty && (c.rank === 13 || isJoker(c))) {
+          list.push({ from: { zone: "waste" }, to: { zone: "tableau", i, index: 0 }, worth: top ? 66 : 70, why: top ? "It gives you somewhere to build." : "A King is the only card that can start a column." });
+        }
+      });
+    }
+  }
+  state.cells.forEach((c, i) => {
+    if (!c) return;
+    const from: Loc = { zone: "cell", i };
+    home(c, from);
+    tableau.forEach((p, j) => {
+      const top = p.at(-1);
+      if (top && stacks(variant, top, c)) list.push({ from, to: { zone: "tableau", i: j, index: 0 }, worth: 72, why: "It gives you the cell back." });
+    });
+  });
+
+  tableau.forEach((pile, i) => {
+    for (let index = pile.length - 1; index >= 0; index--) {
+      const group = movableGroup(state, pile, index);
+      if (!group) break;
+      const from: Loc = { zone: "tableau", i, index };
+      const c = group[0];
+      if (group.length === 1) home(c, from);
+      const above = pile[index - 1];
+      const opens = above && !above.faceUp;
+      // Already sitting on something it belongs on. Moving it only helps if the
+      // card it leaves can go home.
+      const settled = above?.faceUp && stacks(variant, above, c) && (variant !== "spider" || above.suit === c.suit);
+      const frees = settled && variant !== "spider" && state.foundations.some((p) => canFoundation(p, above));
+      if (settled && !frees) continue;
+      if (variant === "freecell" && group.length > freecellCapacity(state, -1)) continue;
+      tableau.forEach((p, j) => {
+        if (j === i) return;
+        const top = p.at(-1);
+        if (top) {
+          if (!top.faceUp || !stacks(variant, top, c)) return;
+          const match = variant === "spider" && top.suit === c.suit;
+          // One poor fit for another: a sideways step.
+          if (variant === "spider" && !match && above?.faceUp && above.rank === c.rank + 1) return;
+          if (index === 0 && !kingWaits) return;
+          list.push({
+            from, to: { zone: "tableau", i: j, index: 0 },
+            worth: (opens ? 84 : index === 0 ? 64 : frees ? 48 : 58) + (match ? 9 : variant === "spider" ? -8 : 0),
+            why: opens ? "It turns a card over." : index === 0 ? "It clears a column." : frees ? `It lets the ${RANK_GLYPHS[above.rank]} go home.` : match ? "Same suit, so they'll travel together." : "It uncovers what's under it.",
+          });
+        } else if (j === empty && above) {
+          if (variant === "klondike" ? c.rank === 13 || isJoker(c) : true) {
+            list.push({ from, to: { zone: "tableau", i: j, index: 0 }, worth: opens ? (variant === "klondike" ? 82 : 46) : 32, why: opens ? "It turns a card over." : "It gets you down to the cards below." });
+          }
+        }
+      });
+      if (variant === "freecell" && group.length === 1 && above) {
+        const cell = state.cells.indexOf(null);
+        if (cell >= 0) list.push({ from, to: { zone: "cell", i: cell }, worth: 24, why: "It gets you down to the card below." });
+      }
+    }
+  });
+  if (drawable(state)) list.push(STOCK);
+  return list.sort((a, b) => b.worth - a.worth);
+}
+
+function drawable(state: SolState): boolean {
+  if (state.variant === "klondike") return state.stock.length + state.waste.length > 0;
+  return state.variant === "spider" && state.stock.length > 0 && state.tableau.every((p) => p.length > 0);
+}
+
+export function follow(state: SolState, idea: Idea): SolState | null {
+  return idea.from === "stock" || idea.to === "stock" ? drawStock(state) : move(state, idea.from, idea.to);
+}
+
+/** Which cards are where, and which way up. */
+export function keyOf(state: SolState): string {
+  const pile = (p: (Card | null)[]) => p.map((c) => (c ? (c.faceUp ? c.id : -c.id) : "")).join();
+  return [state.stock, state.waste, state.cells, ...state.foundations, ...state.tableau].map(pile).join("/");
+}
+
+/** A game played through to a win: what was done at each position on the way.
+ *  Hints follow it, so they never argue with each other. */
+export type Line = Map<string, Idea>;
+
+/** Play it out once, mostly sensibly. Null if that doesn't win. */
+function playOut(start: SolState, rng: () => number): Line | null {
+  let state = start;
+  const steps: [SolState, Idea][] = [];
+  let idle = 0; // draws since anything else happened
+  for (let n = 0; n < 420; n++) {
+    const list = ideas(state);
+    if (list.length === 0) return null;
+    let pick = list[0];
+    if (pick.worth < 95) {
+      // The better it looks the likelier it is, but nothing is certain.
+      const weights = list.map((i) => (i.worth / 20) ** 3);
+      let roll = rng() * weights.reduce((a, b) => a + b, 0);
+      pick = list[weights.findIndex((w) => (roll -= w) < 0)] ?? pick;
+    }
+    idle = pick === STOCK ? idle + 1 : 0;
+    if (idle > (state.stock.length + state.waste.length) / state.draw + 2) return null;
+    const next = follow(state, pick);
+    if (!next) return null;
+    steps.push([state, pick]);
+    if (next.won) return new Map(steps.map(([s, idea]) => [keyOf(s), idea]));
+    state = next;
+  }
+  return null;
+}
+
+/** What to do next. With a `line`, it's the next step of a game that was won
+ *  from here, so it can't be a wrong turn. Null if there's nothing to suggest. */
+export function advise(state: SolState, known: Line | null = null, rng: () => number = Math.random, tries = 60): { idea: Idea; line: Line | null } | null {
+  const next = known?.get(keyOf(state));
+  if (next) return { idea: next, line: known };
+  if (state.variant === "klondike") {
+    for (let i = 0; i < tries; i++) {
+      const line = playOut(state, rng);
+      if (line) return { idea: line.get(keyOf(state))!, line };
+    }
+  }
+  const [best] = ideas(state);
+  return best && !(best === STOCK && looksStuck(state)) ? { idea: best, line: null } : null;
+}
+
+/** Been through the whole stock and there's still nothing worth doing. */
+export function looksStuck(state: SolState): boolean {
+  if (state.won) return false;
+  if (state.variant !== "klondike") return ideas(state).length === 0;
+  let s = state;
+  const turns = Math.ceil((s.stock.length + s.waste.length) / s.draw) + 2;
+  for (let i = 0; i <= turns; i++) {
+    if (ideas(s)[0] !== STOCK && ideas(s).length > 0) return false;
+    const next = drawStock(s);
+    if (!next) return true;
+    s = next;
+  }
+  return true;
+}
+
+/** A Klondike deal that has been won at least once, by playOut, just now, and
+ *  how. Null if it runs out of tries, which it all but never does. */
+export function dealWinnable(draw: number, rng: () => number = Math.random, forceJoker?: boolean, deals = 60, tries = 24): { state: SolState; line: Line } | null {
+  const joker = forceJoker ?? rng() < JOKER_ODDS;
+  for (let d = 0; d < deals; d++) {
+    const state = dealKlondike(draw, rng, joker);
+    for (let t = 0; t < tries; t++) {
+      const line = playOut(state, rng);
+      if (line) return { state, line };
+    }
+  }
+  return null;
+}
+
+/** Where a double-click sends a card: home if it can, or else the best column. */
+export function bestPlace(state: SolState, from: Loc): SolState | null {
+  const group = pickUp(state, from);
+  if (!group) return null;
+  if (from.zone !== "foundation") {
+    const up = group.length === 1 ? autoToFoundation(state, from) : null;
+    if (up) return up;
+  }
+  const columns = state.tableau.map((p, i) => ({ i, top: p.at(-1) })).filter(({ i }) => !(from.zone === "tableau" && from.i === i));
+  const fit = (top?: Card) => (!top ? 0 : state.variant === "spider" && top.suit === group[0].suit ? 2 : 1);
+  for (const { i } of columns.sort((a, b) => fit(b.top) - fit(a.top))) {
+    const next = move(state, from, { zone: "tableau", i, index: 0 });
+    if (next) return next;
+  }
+  const cell = state.cells.indexOf(null);
+  return cell >= 0 ? move(state, from, { zone: "cell", i: cell }) : null;
+}

@@ -1,75 +1,49 @@
-/* Solitaire — paper-lab card table. Cards are DOM buttons sized by --card-w,
-   which is derived from the table's own width (container units) so Klondike
-   (7 cols), FreeCell (8) and Spider (10) each fill the table edge to edge. The
-   top row shares the tableau's column tracks, so stock, waste, cells and
-   foundations sit directly above the columns they belong with. */
+/* Solitaire. Cards are buttons sized by --card-w, which comes from the table's
+   own width (container units), so Klondike (7 columns), FreeCell (8), and Spider
+   (10) each fill it edge to edge. The top row shares the columns' tracks, so the
+   stock, waste, cells, and foundations sit right above what they belong with. */
 
-.layout {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
+/* Nothing on the table may climb over the page header. */
+.stage { position: relative; isolation: isolate; }
 
-.controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: center;
-}
+.check { display: inline-flex; gap: 0.45rem; align-items: center; min-height: 40px; color: var(--ink-soft); font-size: 0.86rem; cursor: pointer; }
+.check input { width: 17px; height: 17px; accent-color: var(--accent); }
 
-.button {
-  font-family: var(--font-body);
-  font-size: 0.85rem;
-  padding: 0.4rem 0.8rem;
-  border: 1px solid var(--line);
-  border-radius: 4px;
+.tools { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+.tools > :last-child { grid-column: 1 / -1; }
+.hint { display: grid; gap: 0.5rem; margin: 0; padding: 0.7rem 0.8rem; border-left: 3px solid var(--accent-warm); background: var(--paper-deep); font-size: 0.9rem; line-height: 1.45; }
+.hint p { margin: 0; }
+
+.cascade { position: absolute; z-index: 60; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.won {
+  position: absolute;
+  z-index: 61;
+  top: 46%;
+  left: 50%;
+  display: grid;
+  gap: 0.45rem;
+  justify-items: center;
+  width: min(88%, 320px);
+  padding: 1.3rem 1.2rem;
+  border: 1px solid color-mix(in srgb, var(--ink) 50%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--ink) 22%, transparent);
+  outline-offset: -6px;
   background: var(--paper);
-  color: var(--ink);
-  cursor: pointer;
+  box-shadow: var(--shadow-lift);
+  text-align: center;
+  transform: translate(-50%, -50%);
+  animation: arrive 260ms ease-out;
 }
-.button:hover:not(:disabled) { background: var(--paper-deep); }
-.button:disabled { cursor: default; opacity: 0.5; }
-.button:focus-visible,
-.slot:focus-visible,
-.card:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-/* The hover rule above outranks a lone .buttonActive, which used to repaint
-   the active variant paper-deep under its paper-coloured label — hovering the
-   selected mode made its name vanish. */
-.buttonActive,
-.buttonActive:hover:not(:disabled) {
-  background: var(--accent);
-  color: var(--paper);
-  border-color: var(--accent);
-}
-.buttonActive:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 86%, var(--ink));
-}
-
-.statusRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem 1.2rem;
-  font-size: 0.85rem;
-  color: var(--ink-soft);
-}
+.won h2 { margin: 0; font-size: 1.8rem; line-height: 1.1; }
+.won p { margin: 0; color: var(--ink-soft); font-size: 0.92rem; line-height: 1.45; }
+@keyframes arrive { from { opacity: 0; } }
 
 .table {
   --gap-min: 8px;
-  --card-max: 86px;
-  /* Fallback for browsers without container units. */
+  --card-max: 94px;
+  /* For browsers without container units. */
   --card-w: clamp(40px, 9.5vw, 72px);
   container-type: inline-size;
-  background:
-    linear-gradient(135deg, color-mix(in srgb, var(--paper-deep) 88%, transparent), color-mix(in srgb, var(--paper) 55%, transparent)),
-    repeating-linear-gradient(90deg, transparent 0 27px, color-mix(in srgb, var(--line) 17%, transparent) 27px 28px),
-    var(--paper-deep);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 0.9rem;
   user-select: none;
   -webkit-user-select: none;
 }
@@ -80,8 +54,7 @@
     --card-w: min(var(--card-max), calc((100cqi - (var(--cols, 7) - 1) * var(--gap-min)) / var(--cols, 7)));
   }
 }
-.tableFreecell { --card-max: 88px; }
-.tableSpider { --card-max: 76px; --gap-min: 5px; }
+.tableSpider { --gap-min: 5px; }
 
 .topRow,
 .columns {
@@ -90,6 +63,8 @@
   justify-content: space-between;
   column-gap: var(--gap-min);
 }
+/* Tall enough for most of a game, so the page under it holds still. */
+.columns { min-height: calc(var(--card-w) * 3.9); }
 .topRow {
   align-items: start;
   margin-bottom: calc(var(--card-w) * 0.24 + 0.35rem);
@@ -171,8 +146,7 @@
     3px 3px 0 0 var(--deck-paper), 3.5px 3.5px 0 0 rgba(27, 35, 42, 0.4),
     0 5px 9px color-mix(in srgb, var(--ink) 22%, transparent);
 }
-.stockCount,
-.runCount {
+.count {
   position: absolute;
   z-index: 4;
   right: 6%;
@@ -215,18 +189,6 @@
 }
 .jokerCard { border-color: #6b4d92; }
 
-/* The card-room rug comes with a matching tablecloth. */
-.table[data-felt] {
-  --line: rgba(255, 255, 255, 0.34);
-  --ink-soft: rgba(255, 255, 255, 0.72);
-  background:
-    radial-gradient(120% 90% at 50% 0%, rgba(255, 255, 255, 0.12), transparent 60%),
-    repeating-linear-gradient(45deg, rgba(0, 0, 0, 0.035) 0 1px, transparent 1px 3px),
-    var(--room-felt);
-  border: 6px solid var(--room-wood);
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35), inset 0 2px 14px rgba(0, 0, 0, 0.3);
-}
-.table[data-felt] .slot { background: rgba(0, 0, 0, 0.1); }
 
 /* Face-up cards can be dragged, so a touch on one must not start a page pan. */
 .card:not(.faceDown) { touch-action: none; }
@@ -240,14 +202,6 @@
   box-shadow: 0 14px 26px color-mix(in srgb, var(--ink) 26%, transparent);
 }
 
-.celebrate .foundationCard {
-  animation: winHop 1s cubic-bezier(0.3, 0.7, 0.3, 1) calc(var(--i, 0) * 140ms) 2 both;
-}
-@keyframes winHop {
-  0%, 100% { transform: translateY(0) rotate(0); }
-  35% { transform: translateY(-16px) rotate(-4deg); }
-  62% { transform: translateY(0) rotate(2deg); }
-}
 
 .selected {
   outline: 2.5px solid var(--accent);
@@ -256,71 +210,20 @@
   transform: translateY(-4px) rotate(-1deg);
 }
 
+/* A hint: the card to lift, and where it goes. */
+.card[data-hint], .slot[data-hint] { outline: 3px solid var(--accent-warm); outline-offset: 1px; }
+.card[data-hint="to"], .slot[data-hint="to"] { outline-style: dashed; }
+
 @media (prefers-reduced-motion: reduce) {
+  .won { animation: none; }
   .card { transition: none; }
   .flipping, .flipping::after { animation: none; }
   .flipping::after { opacity: 0; }
   .selected { transform: none; }
-  .celebrate .foundationCard { animation: none; }
-}
-
-.winBanner {
-  text-align: center;
-  padding: 1rem;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius);
-  background: var(--paper);
-}
-
-.scoreTable {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.85rem;
-}
-.scoreTable th,
-.scoreTable td {
-  border: 1px solid var(--line);
-  padding: 0.35rem 0.55rem;
-  text-align: left;
-}
-.scoreTable th {
-  font-weight: 600;
-  background: var(--paper-deep);
-}
-
-.scoreScroll {
-  max-width: 100%;
-  overflow-x: auto;
-}
-.scoreScroll:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.scoreTable { min-width: 560px; }
-
-.srOnly {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-  border: 0;
-}
-
-.help {
-  font-size: 0.82rem;
-  color: var(--ink-soft);
-  margin: 0;
 }
 
 @media (max-width: 520px) {
-  .table {
-    --gap-min: 4px;
-    padding: 0.55rem;
-  }
+  .table { --gap-min: 4px; }
   .tableSpider {
     --gap-min: 2px;
   }
@@ -332,26 +235,10 @@
    Scoped to :root[data-egg="tron"]; paper mode and the themes never see it.
    =========================================================================== */
 
-:global(:root[data-egg="tron"]) .layout {
+:global(:root[data-egg="tron"]) .table {
   --g-edge: rgba(125, 249, 255, 0.38);
   --g-edge-hot: rgba(125, 249, 255, 0.85);
   --g-bloom: rgba(0, 184, 212, 0.4);
-}
-
-/* Felt → a lit floor panel, ruled with the same faint cyan grid the rest of the
-   Grid stands on. Static gradients only; the animated floor is body::before. */
-:global(:root[data-egg="tron"]) .table,
-:global(:root[data-egg="tron"]) .table[data-felt] {
-  --line: rgba(125, 249, 255, 0.32);
-  --ink-soft: #7fd4e8;
-  border-width: 1px;
-  background:
-    linear-gradient(rgba(125, 249, 255, 0.055) 1px, transparent 1px) 0 0 / 34px 34px,
-    linear-gradient(90deg, rgba(125, 249, 255, 0.055) 1px, transparent 1px) 0 0 / 34px 34px,
-    radial-gradient(120% 90% at 50% -8%, rgba(0, 150, 190, 0.18), transparent 62%) 0 0 / 100% 100% no-repeat,
-    #04080d;
-  border-color: rgba(125, 249, 255, 0.3);
-  box-shadow: 0 0 24px rgba(0, 184, 212, 0.14), inset 0 0 40px rgba(0, 120, 150, 0.1);
 }
 
 /* Empty piles read as unpowered slots waiting to be filled: brighter dashes, a
@@ -438,31 +325,6 @@
     transform: rotateY(0deg) scale(1);
     filter: brightness(1) saturate(1) drop-shadow(0 0 0 rgba(125, 249, 255, 0));
   }
-}
-
-/* Chrome around the table: controls and the win banner pick up the same
-   hairline-and-bloom idiom as the cards. */
-:global(:root[data-egg="tron"]) .button {
-  background: rgba(6, 18, 26, 0.6);
-  border-color: rgba(125, 249, 255, 0.34);
-  letter-spacing: 0.04em;
-}
-:global(:root[data-egg="tron"]) .button:hover {
-  background: rgba(10, 30, 42, 0.75);
-  border-color: var(--accent);
-  box-shadow: 0 0 12px rgba(0, 184, 212, 0.28);
-}
-:global(:root[data-egg="tron"]) .buttonActive,
-:global(:root[data-egg="tron"]) .buttonActive:hover {
-  background: var(--accent);
-  color: #03060a;
-  border-color: var(--accent);
-  box-shadow: 0 0 16px rgba(0, 184, 212, 0.5);
-  text-shadow: none;
-}
-:global(:root[data-egg="tron"]) .winBanner {
-  background: rgba(6, 18, 26, 0.6);
-  box-shadow: 0 0 22px rgba(0, 184, 212, 0.3), inset 0 0 0 1px rgba(125, 249, 255, 0.1);
 }
 
 /* The Grid overrides above outrank the shared reduced-motion block near the top

@@ -3,6 +3,7 @@
 import {
   dealKlondike, dealSpider, dealFreecell, drawStock, move, autoToFoundation,
   movableGroup, faceDownCount, modeOf, isJoker, pickUp, canAutoFinish, autoFinishStep,
+  ideas, follow, advise, looksStuck, dealWinnable, bestPlace,
   type SolState, type Card,
 } from "./engine.ts";
 
@@ -172,6 +173,53 @@ ok(!canAutoFinish({ ...stuckFc, tableau: [[card(0, 13), ...fullPile(0).slice(0, 
 // autoToFoundation finds the right pile.
 let auto = pos({ tableau: [[card(2, 1)], [], [], [], [], [], []] });
 ok(autoToFoundation(auto, { zone: "tableau", i: 0, index: 0 }) !== null, "auto-foundation finds a slot");
+
+// ---------- advice ----------
+{
+  // Everything it suggests has to be a move you can make.
+  let bad = 0;
+  let same = 0;
+  for (const deal of [dealKlondike(1, seeded(11), false), dealKlondike(3, seeded(12), true), dealSpider(2, seeded(13)), dealFreecell(seeded(14))]) {
+    const rng = seeded(99);
+    let s: SolState = deal;
+    for (let n = 0; n < 150; n++) {
+      const list = ideas(s);
+      if (list.length === 0) break;
+      for (const idea of list) if (!follow(s, idea)) bad++;
+      if (list.some((i, k) => k > 0 && i.worth > list[k - 1].worth)) same++;
+      s = follow(s, list[Math.floor(rng() * list.length)])!;
+      if (s.won) break;
+    }
+  }
+  ok(bad === 0, `every idea is legal (${bad} weren't)`);
+  ok(same === 0, "ideas come best first");
+
+  const open = pos({ tableau: [[card(0, 9, false), card(1, 5)], [card(3, 6)], [card(2, 1)], [], [], [], []] });
+  ok(advise(open, null, seeded(1), 1)!.idea.why === "Nothing else will need it.", "an ace goes home first");
+  const turns = pos({ tableau: [[card(0, 9, false), card(1, 5)], [card(3, 6)], [], [], [], [], []] });
+  ok(ideas(turns)[0].why === "It turns a card over.", "turning a card over beats anything else");
+  ok(looksStuck(pos({ tableau: [[card(0, 9, false), card(1, 5)], [card(1, 6)], [], [], [], [], []] })), "a dead position says so");
+  ok(advise(pos({ tableau: [[card(0, 9, false), card(1, 5)], [card(1, 6)], [], [], [], [], []], stock: [card(3, 9, false)] }), null, seeded(1), 1) === null, "and there's no hint for it");
+  ok(!looksStuck(pos({ tableau: [[card(0, 9, false), card(1, 5)], [card(1, 6)], [], [], [], [], []], stock: [card(3, 6, false), card(2, 13, false)] })), "not while the stock still has something");
+
+  ok(bestPlace(open, { zone: "tableau", i: 2, index: 0 })!.foundations.flat().length === 1, "double-click sends an ace home");
+  ok(bestPlace(open, { zone: "tableau", i: 0, index: 1 })!.tableau[1].length === 2, "and a card that can't go home to a column it fits");
+
+  // A deal it promises can be won has been won.
+  const t0 = performance.now();
+  let slow = 0;
+  for (const draw of [1, 3]) for (let seed = 1; seed <= 12; seed++) {
+    const t = performance.now();
+    const deal = dealWinnable(draw, seeded(seed * 77 + draw), false);
+    slow = Math.max(slow, performance.now() - t);
+    ok(!!deal && deal.state.moves === 0 && deal.state.draw === draw && deal.state.stock.length === 24, `winnable deal ${draw}/${seed}`);
+    // Following the hints from the first card has to end in a win.
+    let s: SolState | null = deal?.state ?? null;
+    for (let n = 0; s && !s.won && n < 420; n++) s = follow(s, advise(s, deal!.line)!.idea);
+    ok(s?.won === true, `and the hints win it: ${draw}/${seed}`);
+  }
+  console.log(`  winnable deals: worst ${slow.toFixed(0)} ms, all ${(performance.now() - t0).toFixed(0)} ms`);
+}
 
 console.log(fail === 0 ? "\nALL SOLITAIRE ENGINE TESTS PASSED" : `\n${fail} failed`);
 process.exit(fail ? 1 : 0);
