@@ -1,159 +1,50 @@
-/* Evolution sandbox — a petri dish drawn on lab paper, with trait charts. */
+/* Evolution: a field, and three charts of what's happening to them. */
 
-.layout {
-  display: flex;
-  flex-direction: column;
-  gap: 0.9rem;
-}
-
-.stageRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-  align-items: flex-start;
-}
-
-.field {
-  flex: 1 1 340px;
-  min-width: 0;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--paper-deep);
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
-.side {
-  flex: 1 1 260px;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.7rem;
-}
-
-.panel {
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--paper);
-  padding: 0.7rem 0.85rem;
-}
-.panelTitle {
-  font-size: 0.72rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--ink-soft);
-  margin: 0 0 0.45rem;
-}
-
-.controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: center;
-}
-
-.button {
-  font-family: var(--font-body);
-  font-size: 0.85rem;
-  padding: 0.4rem 0.8rem;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--paper);
-  color: var(--ink);
-  cursor: pointer;
-}
-.button:hover { background: var(--paper-deep); }
-.button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.button:disabled { opacity: 0.45; cursor: default; }
-/* Keep the active button readable under the cursor: the plain .button:hover
-   rule above outranks a lone .buttonActive, so hovering the selected option
-   repainted its background under its paper-coloured label. */
-.buttonActive,
-.buttonActive:hover {
-  background: var(--accent);
-  color: var(--paper);
-  border-color: var(--accent);
-}
-.buttonActive:hover {
-  background: color-mix(in srgb, var(--accent) 86%, var(--ink));
-}
-
-.sliderGrid {
+.scene {
+  /* Series colors, pulled toward the ink so they hold on any paper. */
+  --speed: color-mix(in srgb, #2f78b4 78%, var(--ink));
+  --size: color-mix(in srgb, #b8452f 78%, var(--ink));
+  --sense: color-mix(in srgb, #3f8a50 78%, var(--ink));
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
-  gap: 0.5rem 1.2rem;
+  grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr);
+  gap: 1.1rem;
+  align-items: start;
 }
-.slider {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 0.15rem 0.5rem;
-  font-size: 0.8rem;
-  color: var(--ink-soft);
-}
-.slider input[type="range"] {
-  grid-column: 1 / -1;
-  width: 100%;
-  accent-color: var(--accent);
-}
-.slider input[type="range"]:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-}
-.sliderValue {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  color: var(--ink);
-}
+.ground { display: grid; gap: 0.8rem; min-width: 0; }
+.field { position: relative; }
+.field canvas { display: block; width: 100%; aspect-ratio: 1; border: 1px solid color-mix(in srgb, var(--ink) 50%, transparent); box-shadow: var(--shadow-lift); cursor: pointer; }
 
-.statusRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem 1.2rem;
-  font-size: 0.88rem;
-  color: var(--ink-soft);
-}
-.statValue {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  color: var(--ink);
-}
+.charts { display: grid; gap: 0.9rem; }
+.charts figure { margin: 0; }
+.charts figcaption { display: flex; justify-content: space-between; margin-bottom: 0.3rem; font: 600 0.88rem/1.3 var(--font-display); }
+.charts figcaption span { color: var(--ink-soft); font: 400 0.76rem/1.5 var(--font-body); }
+.charts svg { display: block; width: 100%; overflow: visible; }
+.charts text { fill: var(--ink-soft); font: 11px var(--font-body); }
+.charts polyline { fill: none; stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.charts [data-trait="speed"] { stroke: var(--speed); }
+.charts [data-trait="size"] { stroke: var(--size); }
+.charts [data-trait="sense"] { stroke: var(--sense); }
+.charts text[data-trait] { stroke: none; font-weight: 600; }
+.charts text[data-trait="speed"] { fill: var(--speed); }
+.charts text[data-trait="size"] { fill: var(--size); }
+.charts text[data-trait="sense"] { fill: var(--sense); }
+.start { stroke: color-mix(in srgb, var(--ink) 35%, transparent); stroke-dasharray: 2 3; }
+.mark { stroke: var(--accent); stroke-width: 1.2; stroke-dasharray: 4 3; }
+.axis { fill: none; stroke: color-mix(in srgb, var(--ink) 40%, transparent); }
+.count { fill: none; stroke: var(--ink-soft); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+.under { fill: color-mix(in srgb, var(--ink) 10%, transparent); }
+.charts circle { fill: var(--ink); fill-opacity: 0.45; }
+.charts circle[data-chosen] { fill: var(--accent); fill-opacity: 1; }
 
-.traitRow {
-  display: grid;
-  grid-template-columns: 4.4rem 1fr 2.6rem;
-  gap: 0.5rem;
-  align-items: center;
-  font-size: 0.82rem;
-  margin-bottom: 0.35rem;
-}
-.traitBar {
-  height: 9px;
-  background: var(--paper-deep);
-  border-radius: 999px;
-  overflow: hidden;
-  border: 1px solid var(--line);
-}
-.traitFill { height: 100%; border-radius: 999px; }
+.transport { display: flex; flex-wrap: wrap; gap: 0.5rem 0.6rem; align-items: center; justify-content: center; }
+.portrait { display: block; width: 100%; aspect-ratio: 200 / 76; }
 
-.banner {
-  padding: 0.8rem 1rem;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius);
-  background: var(--paper);
-  text-align: center;
-}
+.goals { display: grid; gap: 0.4rem; margin: 0; padding: 0; list-style: none; font-size: 0.86rem; }
+.goals li { display: flex; gap: 0.5rem; justify-content: space-between; color: var(--ink-soft); }
+.goals span { display: inline-flex; gap: 0.35rem; align-items: center; color: var(--ink); }
+.goals b { font-weight: 400; font-variant-numeric: tabular-nums; }
+.goals [data-done] span { color: var(--accent-warm); font-weight: 600; }
 
-.help { font-size: 0.82rem; color: var(--ink-soft); margin: 0; max-width: 66ch; line-height: 1.55; }
-.aside {
-  font-family: var(--font-hand);
-  font-size: 1.15rem;
-  color: var(--accent);
-  margin: 0;
-}
+@media (max-width: 680px) { .scene { grid-template-columns: minmax(0, 1fr); } }
 
-@media (max-width: 520px) {
-  .controls > .button { flex: 1 1 calc(50% - 0.5rem); }
-  .statusRow { justify-content: space-between; }
-}
+:global(:root[data-egg="tron"]) .scene { --speed: #7df9ff; --size: #ff3ca0; --sense: #a6ff4d; }

@@ -1,155 +1,44 @@
-/* Game of Life — graph-paper grid, ink cells. Click to draw while paused. */
+/* Game of Life: graph paper, and ink that dries as it ages. */
 
-.layout {
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
-}
-
-.boardWrap {
-  padding: 8px;
-  background: var(--paper-deep);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-rest);
-  width: fit-content;
-  max-width: 100%;
-  overflow-x: auto;
-}
-
-.board {
-  --cell: clamp(9px, 2.35vw, 18px);
-  display: grid;
-  grid-template-columns: repeat(32, var(--cell, 18px));
-  grid-template-rows: repeat(24, var(--cell, 18px));
-  background-color: var(--paper);
-  background-image:
-    linear-gradient(var(--line) 1px, transparent 1px),
-    linear-gradient(90deg, var(--line) 1px, transparent 1px);
-  background-size: var(--cell, 18px) var(--cell, 18px);
-  border: 1px solid rgba(0, 0, 0, 0.18);
+.paper {
+  display: block;
+  width: 100%;
+  max-width: calc((100svh - 330px) * 1.48);
+  min-width: 0;
+  margin: 0 auto;
+  border: 1px solid color-mix(in srgb, var(--ink) 50%, transparent);
+  box-shadow: var(--shadow-lift);
   cursor: crosshair;
   touch-action: none;
-  outline: none;
 }
+.paper:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 
-.cell {
-  width: var(--cell, 18px);
-  height: var(--cell, 18px);
-  box-sizing: border-box;
-  border: none;
-  background: transparent;
-  padding: 0;
-  margin: 0;
-}
+.transport { display: flex; flex-wrap: wrap; gap: 0.5rem 0.6rem; align-items: center; justify-content: center; }
 
-.board:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-}
-.board:focus-visible .cursor {
-  box-shadow: inset 0 0 0 2px var(--accent);
-}
-
-.alive {
-  background: var(--ink);
-  box-shadow: inset 0 0 0 1px rgba(245, 240, 232, 0.18);
-}
-
-.controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.6rem;
-  align-items: center;
-}
-
-.button {
-  font-family: var(--font-body);
-  font-size: 0.9rem;
-  font-weight: 600;
-  padding: 0.5rem 0.9rem;
-  border: 1px solid var(--accent);
+.patterns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.4rem; }
+.patterns button {
+  display: grid;
+  gap: 0.35rem;
+  min-height: 62px;
+  align-content: space-between;
+  justify-items: center;
+  padding: 0.5rem 0.3rem 0.35rem;
+  border: 1px solid color-mix(in srgb, var(--ink) 24%, transparent);
   border-radius: 4px;
-  background: var(--accent);
-  color: var(--paper);
+  background: var(--paper);
+  color: var(--ink);
   cursor: pointer;
+  font: 500 0.76rem/1.2 var(--font-body);
 }
-.button:hover:not(:disabled) { background: var(--accent-warm); }
-.button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.button:disabled { opacity: 0.5; cursor: default; }
+.patterns button:hover { border-color: var(--accent); }
+.patterns button[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--paper)); box-shadow: 0 0 0 1px var(--accent); }
+.patterns button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.patterns svg { max-height: 36px; align-self: center; fill: currentColor; }
 
-.ghost {
-  background: transparent;
-  color: var(--ink-soft);
-  border-color: var(--line);
-}
+.counts { display: block; width: 100%; border-bottom: 1px solid color-mix(in srgb, var(--ink) 45%, transparent); }
+.counts path { fill: none; stroke: var(--accent-warm); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+.counts .under { fill: color-mix(in srgb, var(--accent-warm) 16%, transparent); stroke: none; }
 
-.stat {
-  font-family: var(--font-body);
-  font-size: 0.85rem;
-  color: var(--ink-soft);
-  margin-left: auto;
-}
+.says { margin: 0; color: var(--ink-soft); font-size: 0.86rem; line-height: 1.5; }
 
-
-/* ===========================================================================
-   THE GRID — the Konami mode (:root[data-egg="tron"]). This file is otherwise
-   fully token-driven, so the board, the rules and the controls already invert
-   correctly on their own. Only three things fail the swap, and they are the
-   only things restyled here:
-
-   1. .board's border is rgba(0,0,0,.18) — a black hairline on a near-black
-      page, i.e. no edge at all.
-   2. .alive's inner stroke is hardcoded cream (rgba(245,240,232,.18)), which is
-      paper's colour showing through on the wrong background.
-   3. a live cell is meant to be alive: on the Grid that means emitting light,
-      not just sitting there as a filled square.
-
-   Scoped to the egg attribute, so paper mode and the nine data-theme variants
-   are untouched. No animation is added — the simulation itself is the motion.
-   =========================================================================== */
-
-:global(:root[data-egg="tron"]) .boardWrap {
-  border-color: rgba(125, 249, 255, 0.28);
-  border-radius: 0;
-}
-
-:global(:root[data-egg="tron"]) .board {
-  border: 1px solid rgba(125, 249, 255, 0.3);
-  box-shadow: inset 0 0 40px rgba(0, 150, 190, 0.15), inset 0 0 90px rgba(0, 0, 0, 0.5);
-}
-
-/* Cyan rather than white-hot --ink, so a dense colony doesn't flatten into a
-   white slab. Deliberately ONE shadow and no inset: the board is 32x24 and a
-   busy generation lights a few hundred of these at once, all re-painted every
-   tick — the small bloom is affordable at that count, a second layer is not. */
-:global(:root[data-egg="tron"]) .alive {
-  background: var(--accent);
-  box-shadow: 0 0 6px rgba(125, 249, 255, 0.5);
-}
-
-/* Match the rest of the arcade's controls on the Grid. */
-:global(:root[data-egg="tron"]) .button {
-  border-radius: 0;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  font-size: 0.78rem;
-  box-shadow: 0 0 18px rgba(0, 184, 212, 0.4), 0 0 2px rgba(125, 249, 255, 0.7);
-}
-:global(:root[data-egg="tron"]) .ghost {
-  border-color: rgba(125, 249, 255, 0.28);
-  box-shadow: none;
-}
-
-@media (max-width: 520px) {
-  .boardWrap {
-    width: 100%;
-    padding: 5px;
-    overflow: hidden;
-  }
-  .board { margin-inline: auto; }
-  .stat { width: 100%; margin-left: 0; }
-}
+@media (max-width: 860px) { .paper { max-width: none; } .patterns { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); } }

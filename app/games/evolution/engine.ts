@@ -31,6 +31,10 @@ export interface Creature {
   alive: boolean;
   /** Home edge it must return to (creatures start and end on the border). */
   homeEdge: 0 | 1 | 2 | 3;
+  /** Which of the founders it comes from, and how many it has had itself.
+   *  Missing in worlds saved before anyone was counting. */
+  family?: number;
+  children?: number;
 }
 
 export interface Food {
@@ -120,6 +124,8 @@ export function createWorld(
       born: 0,
       alive: true,
       homeEdge: spot.edge,
+      family: i + 1,
+      children: 0,
     });
   }
   return {
@@ -304,6 +310,7 @@ export function nextGeneration(world: World, rng: () => number = Math.random): W
       energy: world.params.energyBudget,
       eaten: 0,
       alive: true,
+      children: (s.children ?? 0) + (s.eaten >= 2 ? 1 : 0),
     });
     if (s.eaten >= 2) {
       const babySpot = spawnOnEdge(rng, world.params.fieldSize);
@@ -317,6 +324,8 @@ export function nextGeneration(world: World, rng: () => number = Math.random): W
         eaten: 0,
         born: world.generation + 1,
         alive: true,
+        family: s.family,
+        children: 0,
       });
       record.born++;
     }
@@ -337,13 +346,44 @@ export function nextGeneration(world: World, rng: () => number = Math.random): W
   };
 }
 
+/** How many of the founders still have anyone left. */
+export function familiesLeft(world: World): number {
+  return new Set(world.creatures.filter((c) => c.alive).map((c) => c.family)).size;
+}
+
+/** Everyone has eaten twice or died, or it's dark. */
+export const dayIsOver = (w: World) => w.tick >= TICKS_PER_GENERATION || w.creatures.every((c) => !c.alive || c.eaten >= 2);
+
+export type Place = Omit<WorldParams, "mutationRate" | "fieldSize">;
+/** Places to put them. Each one wants a different animal. */
+export const PLACES: { id: string; label: string; says: string; set: Place }[] = [
+  { id: "meadow", label: "Meadow", says: "Enough to eat, and nobody eats you", set: { foodCount: 55, energyBudget: 620, predation: false } },
+  { id: "feast", label: "Feast", says: "Food everywhere", set: { foodCount: 130, energyBudget: 1000, predation: false } },
+  { id: "famine", label: "Famine", says: "Very little food, a long way apart", set: { foodCount: 18, energyBudget: 620, predation: false } },
+  { id: "winter", label: "Winter", says: "Every step costs more than it used to", set: { foodCount: 45, energyBudget: 280, predation: false } },
+  { id: "hunters", label: "Hunters", says: "Anything a third bigger can eat you", set: { foodCount: 80, energyBudget: 1200, predation: true } },
+];
+export const placeOf = (p: WorldParams) => PLACES.find(({ set }) => set.foodCount === p.foodCount && set.energyBudget === p.energyBudget && set.predation === p.predation)?.id ?? "own";
+
+export interface Goal { id: string; label: string; target: number; now: (w: World) => number; below?: boolean }
+/** Things to try to breed. None of them can be had in every place. */
+export const GOALS: Goal[] = [
+  { id: "last", label: "Last 25 generations", target: 25, now: (w) => (w.extinct ? 0 : w.generation) },
+  { id: "fast", label: "Fast", target: 2, now: (w) => averageTraits(w.creatures).speed },
+  { id: "big", label: "Big", target: 2, now: (w) => averageTraits(w.creatures).size },
+  { id: "keen", label: "Sharp-eyed", target: 2, now: (w) => averageTraits(w.creatures).sense },
+  { id: "tiny", label: "Tiny", target: 0.45, below: true, now: (w) => averageTraits(w.creatures).size },
+];
+/** Traits swing wildly in the first few generations, so those don't count. */
+export const reached = (g: Goal, w: World) => !w.extinct && w.generation > 8 && (g.below ? g.now(w) > 0 && g.now(w) <= g.target : g.now(w) >= g.target);
+
 /** Convenience: run a whole generation at once. */
 export function runGeneration(world: World, rng: () => number = Math.random): World {
   let w = world;
   for (let i = 0; i < TICKS_PER_GENERATION; i++) {
     w = stepWorld(w, rng);
     // Early exit once everyone is done (dead or heading home fed).
-    if (w.creatures.every((c) => !c.alive || c.eaten >= 2)) break;
+    if (dayIsOver(w)) break;
   }
   return nextGeneration(w, rng);
 }

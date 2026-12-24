@@ -6,7 +6,7 @@ import { reducer as snakeReducer, createInitialState as snakeInit, placeFood, CO
 import { snakePath } from "./snake/path.ts";
 import { collapseLine, applyMove, isGameOver, reducer as g2048Reducer, createInitialState as g2048Init, sizeOf, UNDOS, type Board, type Dir as SlideDir, type GameState as G2048 }
   from "./2048/engine.ts";
-import { step, emptyGrid, containsGlider, reducer as lifeReducer, createInitialState as lifeInit, COLS as LC, ROWS as LR } from "./life/engine.ts";
+import { step, emptyGrid, containsGlider, reducer as lifeReducer, createInitialState as lifeInit, createWorld, withPattern, pack, unpack, population, turned, PATTERNS, GLIDER, COLS as LC, ROWS as LR, type GameState as LifeState } from "./life/engine.ts";
 import { GAME_CATEGORY_ORDER, games } from "./registry.ts";
 
 let fail = 0;
@@ -156,9 +156,9 @@ ok(step(emptyGrid()).every((c)=>!c), "life empty stays empty");
 // A dying colony stops the run.
 let lone = emptyGrid();
 lone[6*LC+6] = true;
-const dies = lifeReducer({ grid: lone, generation: 4, running: true }, { type: "STEP" });
+const dies = lifeReducer({ ...createWorld(LC, LR, false, lone), generation: 4, running: true }, { type: "STEP" });
 ok(!dies.running && dies.grid.every((c) => !c), "life pauses itself once everything dies");
-const blinkerRuns = lifeReducer({ grid: g, generation: 0, running: true }, { type: "STEP" });
+const blinkerRuns = lifeReducer({ ...createWorld(LC, LR, false, g), running: true }, { type: "STEP" });
 ok(blinkerRuns.running, "life keeps running while anything is alive");
 
 // Glider detection: canonical phase, a rotated step of it, and non-gliders.
@@ -178,6 +178,31 @@ let painted = lifeReducer(lifeInit(), { type: "PAINT", index: 12, alive: true })
 ok(painted.grid[12], "life paint makes a cell alive");
 painted = lifeReducer(painted, { type: "PAINT", index: 12, alive: false });
 ok(!painted.grid[12], "life paint can erase a cell");
+{
+  // Every pattern does what its label says.
+  const named = (id: string) => PATTERNS.find((p) => p.id === id)!;
+  const run = (w: LifeState, times: number) => lifeReducer(w, { type: "STEP", times });
+  const hard = withPattern(named("diehard"), 80, 54);
+  ok(population(run(hard, 129).grid) > 0 && population(run(hard, 130).grid) === 0, "diehard is gone at exactly 130");
+  ok(run(withPattern(named("pulsar"), 32, 24), 10).settled?.period === 3, "the pulsar beats every three");
+  ok(run(withPattern(named("pentadecathlon"), 32, 24), 40).settled?.period === 15, "the pentadecathlon every fifteen");
+  ok(run(withPattern(named("spaceship"), 80, 54, true), 60).settled === null && population(run(withPattern(named("spaceship"), 80, 54, true), 400).grid) === 9, "a spaceship on wrapped paper flies on forever");
+  const busy = run(withPattern(named("r-pentomino"), 80, 54), 300);
+  ok(!busy.settled && busy.counts.length === 301, "the r-pentomino is still busy at 300");
+  const gun = run(withPattern(named("gun"), 80, 54), 60);
+  ok(population(gun.grid) >= 36 + 5, "the gun has fired by 60");
+  ok(containsGlider(withPattern(GLIDER, 80, 54).grid, 80, 54), "a glider is a glider on the large paper too");
+  ok(turned(turned(turned(turned(named("acorn"))))).cells.join() === named("acorn").cells.join(), "four turns bring a pattern back");
+  const block = run(lifeReducer(lifeReducer(createWorld(32, 24), { type: "STAMP", pattern: { id: "", name: "", does: "", cells: ["OO", "OO"] }, col: 5, row: 5 }), { type: "PLAY" }), 3);
+  ok(block.settled?.at === 0 && block.settled.period === 1 && block.running, "a still life settles at once, and the clock keeps going");
+  const back = lifeReducer(busy, { type: "REWIND" });
+  ok(back.generation === 0 && population(back.grid) === 5, "back to the start is the drawing it began with");
+  const old = unpack({ grid: gl, generation: 12, running: true });
+  ok(!!old && old.cols === 32 && old.generation === 12 && population(old.grid) === 5, "a save from before there were sizes still opens");
+  const again = unpack(JSON.parse(JSON.stringify(pack(gun))));
+  ok(!!again && again.grid.join() === gun.grid.join() && again.generation === 60, "a kept world comes back the same");
+  ok(unpack({ cols: 9000, rows: 9000, live: [] }) === null && unpack(null) === null && unpack({ grid: [true] }) === null, "nonsense isn't a world");
+}
 
 // Snake bladderfish: fish is worth 5 and food kind rerolls after eating.
 let fishy: SnakeState = { ...s, food: { x: s.snake[0].x + 1, y: s.snake[0].y }, foodKind: "fish" };

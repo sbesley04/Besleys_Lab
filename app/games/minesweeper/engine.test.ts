@@ -8,6 +8,7 @@ import {
 import {
   createWorld, stepWorld, nextGeneration, runGeneration, energyCost,
   averageTraits, DEFAULT_PARAMS, TICKS_PER_GENERATION,
+  GOALS, PLACES, familiesLeft, placeOf, reached,
 } from "../evolution/engine.ts";
 
 let fail = 0;
@@ -210,6 +211,25 @@ let boom = createWorld({ ...DEFAULT_PARAMS, foodCount: 400 }, 40, seeded(6));
 for (let g = 0; g < 12; g++) boom = runGeneration(boom, seeded(400 + g));
 ok(boom.creatures.length <= 220, "population stays under the cap");
 ok(TICKS_PER_GENERATION > 0, "generation length is positive");
+
+{
+  // Every goal on the page can be bred somewhere on the page.
+  const breed = (place: string, goal: string, within: number) => {
+    const rng = seeded(41);
+    let w = createWorld({ ...DEFAULT_PARAMS, mutationRate: 0.25, ...PLACES.find((p) => p.id === place)!.set }, 12, rng);
+    const g = GOALS.find((x) => x.id === goal)!;
+    while (w.generation < within && !w.extinct && !reached(g, w)) w = runGeneration(w, rng);
+    ok(reached(g, w), `${goal} can be bred in ${place} within ${within} generations (got ${g.now(w).toFixed(2)} by ${w.generation})`);
+    return w;
+  };
+  const fast = breed("meadow", "fast", 60);
+  ok(familiesLeft(fast) < 12, "some families die out along the way");
+  ok(fast.creatures.some((c) => (c.children ?? 0) > 0) && fast.creatures.every((c) => c.family !== undefined), "children belong to a family");
+  breed("hunters", "big", 60);
+  breed("winter", "tiny", 60);
+  breed("famine", "keen", 90);
+  ok(placeOf(DEFAULT_PARAMS) === "meadow" && placeOf({ ...DEFAULT_PARAMS, foodCount: 3 }) === "own", "a place is known by its settings");
+}
 
 console.log(fail === 0 ? "\nALL MINESWEEPER + EVOLUTION TESTS PASSED" : `\n${fail} failed`);
 process.exit(fail ? 1 : 0);

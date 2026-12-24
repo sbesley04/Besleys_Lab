@@ -44,8 +44,8 @@ export const HINTS: Record<string, HintDef> = {
   },
   "games/life": {
     aim: "Draw some cells, press Play, and see what lives. A cell stays alive with two or three neighbors, and an empty one comes alive with exactly three.",
-    keys: [["Arrows", "move around the paper"], ["Space", "draw or erase"]],
-    touch: "Drag to draw while it's paused.",
+    keys: [["Arrows", "move around the paper"], ["Space", "draw or erase"], ["P", "play or pause"], ["N", "one step"], ["R", "turn the pattern you're holding"]],
+    notes: [["Winning", "is having something alive after a thousand generations"]],
     tip: "Five cells in the right shape will walk across the page by themselves.",
   },
   "games/solitaire": {
@@ -74,7 +74,9 @@ export const HINTS: Record<string, HintDef> = {
     notes: [
       ["Fast", "reaches more food but burns energy with the square of its speed"],
       ["Big", "burns with the cube of its size"],
+      ["Reading them", "a long tail is speed, big eyes are sense. Press one to follow it."],
     ],
+    keys: [["P", "run or pause"], ["N", "skip a generation"]],
     tip: "There's no best creature, only one that fits. Change the food and they'll chase it.",
   },
   "games/scoundrel": {
