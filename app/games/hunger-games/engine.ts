@@ -8,7 +8,7 @@
 //
 // No React/Next imports — the node test runner loads this file directly.
 
-import type { RosterPlayer, TributeStats } from "./roster";
+import type { Gift, GiftKind, RosterPlayer, TributeStats } from "./roster";
 
 // --- Config -------------------------------------------------------------------
 
@@ -131,6 +131,12 @@ function makeParams(rng: RNG): GameParams {
   };
 }
 
+/** How far from the middle is safe on a given turn. GRID means all of it. */
+export function radiusAt(params: Pick<GameParams, "ringStart" | "ringRate">, turn: number): number {
+  if (turn <= params.ringStart) return GRID;
+  return Math.max(RING_MIN_RADIUS, GRID / 2 - (turn - params.ringStart) * params.ringRate);
+}
+
 // --- Regions --------------------------------------------------------------------
 
 export type Biome =
@@ -245,16 +251,39 @@ const HAZARD_ESCAPE: Record<string, string[]> = {
   "venomous snake release": ["Climbs above the release zone before the snakes spread.", "Moves through — fast but deliberate."],
 };
 
+const GIFT_LINES: Record<GiftKind, string> = {
+  medicine: "Your parachute comes down: medicine. The wounds close.",
+  blade: "Your parachute comes down: a blade, and a good one.",
+  map: "Your parachute comes down: a map. Turns for the middle.",
+};
+
 // --- Player -------------------------------------------------------------------------
 
-type EventTag =
+export type EventTag =
   | "cache" | "sponsor" | "ally" | "betrayed_win" | "attacked_win"
-  | "survived_hit" | "defended" | "hazard" | "ring"
+  | "survived_hit" | "defended" | "hazard" | "ring" | "gift"
   | "died" | "died_hazard" | "died_ring";
 
 interface PEvent { tag: EventTag; data?: string; heal?: number }
 
-type Personality = "predator" | "career" | "ghost" | "survivor" | "hunter" | "default";
+export type Personality = "predator" | "career" | "ghost" | "survivor" | "hunter" | "default";
+
+/** How somebody with these numbers will behave. */
+export function personalityOf({ stats: { kill, fight, survival }, district }: Pick<RosterPlayer, "stats" | "district">): Personality {
+  if (kill >= 7 && fight >= 7) return "predator";
+  if (CAREER_DISTRICTS.has(district) && fight >= 5 && kill >= 5) return "career";
+  if (kill <= 2 && survival >= 7) return "ghost";
+  if (survival >= 7) return "survivor";
+  if (kill >= 7) return "hunter";
+  return "default";
+}
+
+// --- Gifts ----------------------------------------------------------------------------
+
+const MEDICINE_HEALTH = 40;
+const BLADE: CacheItem = { type: "weapon", fight: 2, label: "your blade", w: 0 };
+/** How long a map keeps somebody heading for the middle. */
+export const MAP_TURNS = 8;
 
 class Tribute {
   name: string;
@@ -272,6 +301,8 @@ class Tribute {
   events: PEvent[] = [];
   deathTurn: number | null = null;
   killedBy: string | null = null;
+  /** Turns left of following a map to the middle. */
+  mapped = 0;
 
   constructor(src: RosterPlayer) {
     this.name = src.name.trim();
@@ -292,13 +323,7 @@ class Tribute {
   }
 
   personality(): Personality {
-    const { kill: k, fight: f, survival: sv } = this.stats;
-    if (k >= 7 && f >= 7) return "predator";
-    if (CAREER_DISTRICTS.has(this.district) && f >= 5 && k >= 5) return "career";
-    if (k <= 2 && sv >= 7) return "ghost";
-    if (sv >= 7) return "survivor";
-    if (k >= 7) return "hunter";
-    return "default";
+    return personalityOf(this);
   }
 }
 
@@ -474,6 +499,12 @@ export interface PlayerSnapshot {
   dialogue: string | null;
   /** Machine-readable event tags for UI badges. */
   tags: EventTag[];
+  /** The same events with who or what they were about. */
+  events: { tag: EventTag; about?: string }[];
+  /** Weapons in hand. */
+  carrying: string[];
+  /** Name of the ground they're standing on. */
+  on: Biome;
 }
 
 export interface TurnSnapshot {
@@ -526,11 +557,14 @@ class Sim {
   weather: { type: WeatherType; intensity: number } = { type: "clear", intensity: 0 };
   snapshots: TurnSnapshot[] = [];
 
-  constructor(roster: RosterPlayer[], seed: number) {
+  private readonly gifts: readonly Gift[];
+
+  constructor(roster: RosterPlayer[], seed: number, gifts: readonly Gift[] = [], arena?: Biome[][]) {
+    this.gifts = gifts;
     this.rng = new RNG(seed);
     this.seed = seed;
     this.params = makeParams(this.rng);
-    this.arena = buildArena(this.rng);
+    this.arena = arena ?? buildArena(this.rng);
     this.players = roster.map((r) => new Tribute(r));
     this.spawn();
   }
@@ -627,6 +661,20 @@ class Sim {
 
   // ── phases ─────────────────────────────────────────────────────────────
 
+  /** Gifts draw nothing from the dice, so a run nobody touched never changes. */
+  private phaseGifts() {
+    for (const gift of this.gifts) {
+      const p = gift.turn === this.turn && this.alive.find((t) => t.name === gift.to);
+      if (!p) continue;
+      if (gift.kind === "medicine") {
+        p.health = Math.min(100, p.health + MEDICINE_HEALTH);
+        p.injuries = [];
+      } else if (gift.kind === "blade") p.inventory.push(BLADE);
+      else p.mapped = MAP_TURNS;
+      p.events.push({ tag: "gift", data: gift.kind });
+    }
+  }
+
   private phaseMovement() {
     const [cx, cy] = CORNUCOPIA;
     const env = this.envModifiers();
@@ -636,7 +684,8 @@ class Sim {
       const speed = Math.max(1, Math.round(base * reg.move * env.move));
       const confidence = (p.stats.fight + p.stats.kill) / 2;
       const caution = p.stats.survival;
-      const toCenter = this.turn <= 1 && confidence >= 6;
+      const toCenter = p.mapped > 0 || (this.turn <= 1 && confidence >= 6);
+      if (p.mapped > 0) p.mapped -= 1;
       const threats = this.alive.filter(
         (o) => o !== p && o.overall > p.overall + 8 && o.health > 60 && this.dist(p, o) <= PROXIMITY + 2,
       );
@@ -829,9 +878,7 @@ class Sim {
   }
 
   private currentRadius(): number {
-    if (this.turn <= this.params.ringStart) return GRID;
-    const shrink = this.turn - this.params.ringStart;
-    return Math.max(RING_MIN_RADIUS, GRID / 2 - shrink * this.params.ringRate);
+    return radiusAt(this.params, this.turn);
   }
 
   private outsideBorder(p: Tribute, rad: number): boolean {
@@ -973,6 +1020,8 @@ class Sim {
         ]);
         return ev.data ? `${base} The ${ev.data.split(" ").slice(-2).join(" ")} finally gets treated.` : base;
       }
+      case "gift":
+        return GIFT_LINES[ev.data as GiftKind];
       case "ally":
         return r.choice([
           `Forms an alliance with ${ev.data}. Two sets of eyes now.`,
@@ -1114,21 +1163,26 @@ class Sim {
           injuries: [...p.injuries],
           dialogue: this.dialogue(p, { threats: threats.length, nearby: nearby.length }),
           tags: p.events.map((e) => e.tag),
+          events: p.events.map((e) => ({ tag: e.tag, about: e.data })),
+          carrying: p.inventory.filter((i) => i.fight).map((i) => i.label),
+          on: regionAt(this.arena, p.x, p.y),
         };
       }),
     };
     this.snapshots.push(snap);
   }
 
-  run(maxTurns?: number): TurnSnapshot[] {
+  /** `quiet` keeps no record, for when only the winner matters. */
+  run(maxTurns?: number, quiet = false): TurnSnapshot[] {
     const cap =
       maxTurns ?? this.params.ringStart + Math.floor(GRID / 2 / Math.max(1, this.params.ringRate)) + 90;
     this.advanceWeather();
-    this.takeSnapshot(null);
+    if (!quiet) this.takeSnapshot(null);
     while (this.alive.length > 1 && this.turn < cap) {
       this.turn += 1;
       for (const p of this.players) p.events = [];
       this.advanceWeather();
+      this.phaseGifts();
       this.phaseMovement();
       this.phaseCaches();
       this.phaseSponsor();
@@ -1137,7 +1191,7 @@ class Sim {
       this.phaseBetrayal();
       this.phaseRing();
       const hazard = this.phaseHazard();
-      this.takeSnapshot(hazard);
+      if (!quiet) this.takeSnapshot(hazard);
     }
     return this.snapshots;
   }
@@ -1145,8 +1199,8 @@ class Sim {
 
 // --- Public API ---------------------------------------------------------------------------------
 
-export function simulate(roster: RosterPlayer[], seed: number, maxTurns?: number): SimResult {
-  const sim = new Sim(roster, seed);
+export function simulate(roster: RosterPlayer[], seed: number, maxTurns?: number, gifts?: readonly Gift[]): SimResult {
+  const sim = new Sim(roster, seed, gifts);
   sim.run(maxTurns);
 
   const alive = sim.alive;
@@ -1179,6 +1233,32 @@ export function simulate(roster: RosterPlayer[], seed: number, maxTurns?: number
     placements,
   };
 }
+
+/** Plays `games` other arenas and counts who won each. Start `from` where the
+ *  last batch stopped, so a page can do a few at a time. */
+export function tally(roster: RosterPlayer[], games: number, from = 0): number[] {
+  const wins = roster.map(() => 0);
+  const field = roster.map((r, i) => ({ ...r, name: `#${i}` }));
+  let arena: Biome[][] | undefined;
+  for (let g = from; g < from + games; g++) {
+    // Drawing the land is most of the work, so eight games share each arena.
+    if (g % 8 === 0) arena = undefined;
+    const sim = new Sim(field, Math.imul(g + 1, 0x9e3779b1) >>> 0, [], arena);
+    arena = sim.arena;
+    sim.run(undefined, true);
+    const left = sim.alive;
+    if (left.length === 1) wins[sim.players.indexOf(left[0])] += 1;
+  }
+  return wins;
+}
+
+/** What kind of bet somebody is, from how many in a hundred they win. */
+export type Standing = "favorite" | "contender" | "longshot";
+export function standingOf(chance: number): Standing {
+  return chance >= 0.2 ? "favorite" : chance >= 0.05 ? "contender" : "longshot";
+}
+/** Parachutes you get for backing them: the longer the odds, the more help. */
+export const PARACHUTES: Record<Standing, number> = { favorite: 1, contender: 2, longshot: 3 };
 
 /** A random seed in a friendly range for the UI's "new game" button. */
 export function randomSeed(): number {

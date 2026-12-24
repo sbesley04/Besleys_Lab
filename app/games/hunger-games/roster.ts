@@ -15,6 +15,8 @@ export interface RosterPlayer {
   name: string;
   district: number; // 1–12
   stats: TributeStats;
+  /** The one that stands for whoever is playing. */
+  you?: true;
 }
 
 export const STAT_KEYS = [
@@ -88,6 +90,23 @@ export function rosterProblems(players: RosterPlayer[]): string[] {
     }
   });
   return errors;
+}
+
+/** What a viewer can send in. The engine says what each one does. */
+export const GIFT_KINDS = ["medicine", "blade", "map"] as const;
+export type GiftKind = (typeof GIFT_KINDS)[number];
+/** It lands at the start of `turn`. */
+export interface Gift { turn: number; to: string; kind: GiftKind }
+
+/** True if this couldn't be a list of gifts from one run with this cast. */
+export function giftsProblem(gifts: unknown, players: RosterPlayer[]): boolean {
+  if (!Array.isArray(gifts) || gifts.length > GIFT_KINDS.length) return true;
+  const kinds = new Set<string>();
+  return gifts.some((g) => {
+    const again = kinds.has(g?.kind);
+    kinds.add(g?.kind);
+    return again || !GIFT_KINDS.includes(g?.kind) || !isInt(g.turn) || g.turn < 1 || g.turn > 1000 || !players.some((p) => p.name === g.to);
+  });
 }
 
 /**
@@ -173,4 +192,23 @@ export const SAMPLE_ROSTER: RosterPlayer[] = [
 /** A fresh blank tribute for the roster editor. */
 export function blankPlayer(): RosterPlayer {
   return { name: "", district: 1, stats: { judge: 6, sponsor: 5, advantages: 5, kill: 5, fight: 5, survival: 5 } };
+}
+
+// --- Other casts ----------------------------------------------------------------
+
+const NAMES = [
+  "Alder", "Ash", "Briar", "Bryony", "Burr", "Cedar", "Cricket", "Dace", "Ember", "Fern", "Flint", "Gale",
+  "Hazel", "Ivo", "Juniper", "Kestrel", "Linden", "Marl", "Nettle", "Orris", "Perch", "Quill", "Rowan", "Sedge",
+  "Teasel", "Umber", "Vetch", "Wren", "Yarrow", "Zinnia",
+];
+
+/** Two from every district. `even` gives them all the same numbers. */
+export function strangers(rng: () => number, even = false): RosterPlayer[] {
+  const names = [...NAMES];
+  const stat = (max: number) => 1 + Math.floor(((rng() + rng()) / 2) * max);
+  return Array.from({ length: MAX_PLAYERS }, (_, i) => ({
+    name: names.splice(Math.floor(rng() * names.length), 1)[0],
+    district: Math.floor(i / 2) + 1,
+    stats: even ? blankPlayer().stats : { judge: stat(12), sponsor: stat(10), advantages: stat(10), kill: stat(10), fight: stat(10), survival: stat(10) },
+  }));
 }

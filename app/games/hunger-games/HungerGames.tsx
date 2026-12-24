@@ -1,841 +1,518 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
-import Link from "next/link";
-import { simulate, randomSeed, type SimResult } from "./engine";
-import {
-  SAMPLE_ROSTER,
-  blankPlayer,
-  rosterProblems,
-  parseRosterJson,
-  rosterToJson,
-  statMax,
-  STAT_KEYS,
-  STAT_LABELS,
-  MAX_PLAYERS,
-  type RosterPlayer,
-  type StatKey,
-} from "./roster";
-import ArenaMap from "./ArenaMap";
-import styles from "./hungerGames.module.css";
-import { unlock, recordPlayed, recordWin } from "@/lib/arcade";
 import Icon from "@/app/_components/Icon";
+import type { IconName } from "@/app/_components/icons";
+import { postResult, recordPlayed, recordWin, unlock } from "@/lib/arcade";
+import { forThePage } from "@/lib/useHeldKeys";
+import { readKept, useKeep } from "@/lib/useKept";
+import { Bar, Button, Choice, Dock, Ledger, Mat, Meter, Panel, Play, Side, Veil, bringUp } from "../_components/Play";
+import CopyLine from "../_components/CopyLine";
+import SaveSlot from "../_components/SaveSlot";
+import { dailySeed, todayString } from "../sudoku/engine";
+import { GRID, PARACHUTES, TURN_HOURS, randomSeed, simulate, standingOf, type EventTag, type PlayerSnapshot, type SimResult } from "./engine";
+import { MAX_PLAYERS, SAMPLE_ROSTER, blankPlayer, giftsProblem, rosterProblems, strangers, type Gift, type GiftKind, type RosterPlayer } from "./roster";
+import ArenaMap from "./ArenaMap";
+import Cast, { inHundred, useOdds } from "./Cast";
+import SavedCasts from "./SavedCasts";
+import styles from "./hungerGames.module.css";
 
-// The interactive simulator. Two stages:
-//   setup — roster editor (add/edit/remove tributes, import/export, save/load)
-//   sim   — step-through playback of a finished deterministic run
-//
-// Signed-in users can save rosters, save mid-playback progress, and get their
-// finished runs recorded to the dashboard. Guests can play everything — the
-// save controls simply point them at sign-in.
+// Pick a cast, back somebody, and watch. A run is a cast, a seed, and whatever
+// you sent in, so the whole thing is worked out again from those three every
+// time and the page only decides which turn to show.
 
-interface SavedRosterMeta {
-  id: string;
-  name: string;
-  playerCount: number;
+type CastName = "usual" | "today" | "strangers" | "even" | "own";
+const CASTS: { value: CastName; label: string; title: string }[] = [
+  { value: "usual", label: "The usual fifteen", title: "The cast it came with" },
+  { value: "today", label: "Today's", title: "The usual fifteen in one arena, the same for everyone today" },
+  { value: "strangers", label: "Strangers", title: "Twenty-four people nobody has met" },
+  { value: "even", label: "Even match", title: "Twenty-four with exactly the same numbers" },
+];
+const SPEEDS = [{ value: 1700, label: "Slow" }, { value: 900, label: "Steady" }, { value: 260, label: "Fast" }];
+const GIFTS: { kind: GiftKind; label: string; icon: IconName; does: string }[] = [
+  { kind: "medicine", label: "Medicine", icon: "bag", does: "40 health back, and every wound closed" },
+  { kind: "blade", label: "A blade", icon: "swords", does: "Hits harder in every fight from here on" },
+  { kind: "map", label: "A map", icon: "flag", does: "Heads for the middle and stays there, away from the edge" },
+];
+const SEEN_KEY = "bl:hg-seen";
+const MAX_SEED = 2_147_483_647;
+
+interface Run {
+  players: RosterPlayer[];
+  seed: number;
+  gifts: Gift[];
+  backed: string | null;
+  /** What the odds said when it started. */
+  chance: number | null;
+  turn: number;
+  /** The furthest turn anyone has looked at. Gifts only go to the present. */
+  front: number;
+  day: string | null;
+  /** From the profile page: already counted once. */
+  replay?: boolean;
 }
 
-interface Message {
-  kind: "ok" | "error";
-  text: string;
+export type SavePayload = { players: RosterPlayer[]; seed: number | null; turn?: number } & Partial<Omit<Run, "players" | "seed" | "turn">>;
+const isSave = (s: unknown): s is SavePayload => {
+  const v = s as SavePayload;
+  return !!v && Array.isArray(v.players) && rosterProblems(v.players).length === 0 && (v.seed === null || (Number.isInteger(v.seed) && v.seed >= 0)) && !giftsProblem(v.gifts ?? [], v.players);
+};
+const runFrom = (s: SavePayload): Run | null => s.seed === null ? null : {
+  players: s.players, seed: s.seed, gifts: s.gifts ?? [], backed: s.backed ?? null, chance: s.chance ?? null,
+  turn: Math.max(0, s.turn ?? 0), front: Math.max(0, s.front ?? s.turn ?? 0), day: s.day ?? null, replay: s.replay,
+};
+
+/** One number for a cast and a seed, to tell whether you've watched it before. */
+const printOf = (run: Run) => dailySeed(JSON.stringify([run.seed, run.players]));
+function readSeen(): number[] {
+  try { const list = JSON.parse(localStorage.getItem(SEEN_KEY) ?? "[]"); return Array.isArray(list) ? list : []; } catch { return []; }
 }
 
-const SIM_SAVE_SLOT = "autosave";
+const when = (turn: number) => `day ${Math.floor((turn * TURN_HOURS) / 24) + 1}, ${String((turn * TURN_HOURS) % 24).padStart(2, "0")}:00`;
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+const nth = (n: number) => `${n}${n % 100 > 10 && n % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
 
-export default function HungerGames({
-  initialRunId,
-  initialRosterId,
-}: {
-  initialRunId?: string;
-  initialRosterId?: string;
-}) {
-  const { data: session, status: authStatus } = useSession();
-  const signedIn = Boolean(session?.user);
-
-  useEffect(() => recordPlayed("hunger-games"), []);
-
-  // --- setup state ---
+export default function HungerGames({ initialRunId, initialRosterId }: { initialRunId?: string; initialRosterId?: string }) {
+  const { data: session, status } = useSession();
+  const [cast, setCast] = useState<CastName>("usual");
   const [players, setPlayers] = useState<RosterPlayer[]>(SAMPLE_ROSTER);
+  const [backed, setBacked] = useState<string | null>(null);
+  const [open, setOpen] = useState<number | null>(null);
+  const [seedText, setSeedText] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
-  const [seedInput, setSeedInput] = useState<string>("");
-  const [rosterName, setRosterName] = useState("");
-  const [savedRosters, setSavedRosters] = useState<SavedRosterMeta[]>([]);
-  const [message, setMessage] = useState<Message | null>(null);
-  const [busy, setBusy] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
-
-  // --- simulation state ---
-  const [result, setResult] = useState<SimResult | null>(null);
-  const [turn, setTurn] = useState(0);
+  const [run, setRun] = useState<Run | null>(null);
   const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useState(1);
-  /** A run your namesake wins, kept quiet until the last turn is on screen. */
-  const yourWin = useRef<SimResult | null>(null);
-  const seedsWon = useRef(new Set<number>());
+  const [pace, setPace] = useState(900);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [looking, setLooking] = useState(false);
+  const [counted, setCounted] = useState(true);
+  const [ready, setReady] = useState(false);
+  const odds = useOdds(players);
+  const mat = useRef<HTMLDivElement>(null);
 
-  const flash = useCallback((kind: Message["kind"], text: string) => {
-    setMessage({ kind, text });
+  const result = useMemo<SimResult | null>(
+    () => (run ? simulate(run.players, run.seed, undefined, run.gifts) : null),
+    // Moving through the turns doesn't change what happened.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [run?.players, run?.seed, run?.gifts],
+  );
+  const last = result ? result.snapshots.length - 1 : 0;
+  const turn = Math.min(run?.turn ?? 0, last);
+  const over = !!run && run.front >= last;
+  const snap = result?.snapshots[turn];
+  const mine = snap?.players.find((p) => p.name === run?.backed);
+
+  const load = useCallback((s: SavePayload) => {
+    const next = runFrom(s);
+    setPlayers(s.players);
+    setCast(next?.day ? "today" : JSON.stringify(s.players) === JSON.stringify(SAMPLE_ROSTER) ? "usual" : "own");
+    setBacked(s.backed ?? null);
+    setRun(next);
+    setOpen(null); setErrors([]); setNote(null); setPicked(null); setPlaying(false); setLooking(false);
   }, []);
 
-  // --- saved rosters (signed-in only) ---
-  const refreshRosters = useCallback(async () => {
-    try {
-      const res = await fetch("/api/rosters");
-      if (!res.ok) return;
-      setSavedRosters(await res.json());
-    } catch {
-      // network hiccup — the list just stays stale; saves still surface errors
-    }
-  }, []);
-
   useEffect(() => {
-    if (signedIn) void refreshRosters();
-  }, [signedIn, refreshRosters]);
+    recordPlayed("hunger-games");
+    const kept = initialRunId || initialRosterId ? null : readKept("hunger-games", isSave);
+    if (kept) load(kept);
+    setReady(true);
+  }, [initialRunId, initialRosterId, load]);
+  const state = (): SavePayload => (run ? { ...run } : { players, seed: null, backed });
+  useKeep("hunger-games", () => (!ready || run?.replay ? undefined : rosterProblems(run?.players ?? players).length ? null : state()));
 
-  // --- deep links: ?run= replays a recorded simulation, ?roster= loads a roster ---
+  // The profile page links to a finished run, or to a saved cast.
   useEffect(() => {
-    if (!initialRunId || authStatus === "loading") return;
-    (async () => {
-      try {
-        const res = await fetch(`/api/simulations/${initialRunId}`);
-        if (!res.ok) {
-          const data = await res.json().catch(() => ({}));
-          flash("error", data.error || "Couldn't load that simulation.");
-          return;
-        }
-        const run = await res.json();
-        setPlayers(run.players);
-        setSeedInput(String(run.seed));
-        const sim = simulate(run.players, run.seed);
-        setResult(sim);
-        setTurn(0);
-        setPlaying(true);
-      } catch {
-        flash("error", "Couldn't load that simulation — check your connection and try again.");
-      }
-    })();
-  }, [initialRunId, authStatus, flash]);
-
-  useEffect(() => {
-    if (!initialRosterId || authStatus === "loading") return;
-    (async () => {
-      try {
-        const res = await fetch(`/api/rosters/${initialRosterId}`);
-        if (!res.ok) {
-          const data = await res.json().catch(() => ({}));
-          flash("error", data.error || "Couldn't load that roster.");
-          return;
-        }
-        const roster = await res.json();
-        setPlayers(roster.players);
-        setRosterName(roster.name);
-        flash("ok", `Loaded roster "${roster.name}".`);
-      } catch {
-        flash("error", "Couldn't load that roster — check your connection and try again.");
-      }
-    })();
-  }, [initialRosterId, authStatus, flash]);
-
-  useEffect(() => {
-    if (!result || yourWin.current !== result || turn < result.snapshots.length - 1) return;
-    yourWin.current = null;
-    unlock("hg-sole-survivor");
-    // The same seed always ends the same way, so replaying it isn't another win.
-    if (seedsWon.current.has(result.seed)) return;
-    seedsWon.current.add(result.seed);
-    recordWin("hunger-games");
-  }, [result, turn]);
-
-  // --- playback loop ---
-  useEffect(() => {
-    if (!playing || !result) return;
-    if (turn >= result.snapshots.length - 1) {
-      setPlaying(false);
-      return;
-    }
-    const id = window.setTimeout(() => setTurn((t) => t + 1), 1100 / speed);
-    return () => window.clearTimeout(id);
-  }, [playing, turn, speed, result]);
-
-  // --- roster editing ---
-  function updatePlayer(index: number, patch: Partial<RosterPlayer>) {
-    setPlayers((ps) => ps.map((p, i) => (i === index ? { ...p, ...patch } : p)));
-  }
-
-  function updateStat(index: number, key: StatKey, value: number) {
-    setPlayers((ps) =>
-      ps.map((p, i) => (i === index ? { ...p, stats: { ...p.stats, [key]: value } } : p)),
-    );
-  }
-
-  function addPlayer() {
-    if (players.length >= MAX_PLAYERS) return;
-    setPlayers((ps) => [...ps, blankPlayer()]);
-  }
-
-  function removePlayer(index: number) {
-    setPlayers((ps) => ps.filter((_, i) => i !== index));
-  }
-
-  // --- import / export ---
-  function exportRoster() {
-    const blob = new Blob([rosterToJson(players)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "hunger-games-roster.json";
-    // Firefox needs the anchor in the document, and revoking the URL in the
-    // same tick can cancel the download before it starts.
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 0);
-  }
-
-  async function importRoster(file: File) {
-    try {
-      const text = await file.text();
-      const parsed = parseRosterJson(text);
-      if (parsed.error) {
-        flash("error", `Import failed: ${parsed.error}`);
-        return;
-      }
-      setPlayers(parsed.players!);
-      setErrors([]);
-      flash("ok", `Imported ${parsed.players!.length} tributes.`);
-    } catch {
-      flash("error", "Import failed: that file couldn't be read.");
-    }
-  }
-
-  // --- save / load rosters ---
-  async function saveRoster() {
-    const name = rosterName.trim();
-    if (!name) {
-      flash("error", "Give the roster a name before saving.");
-      return;
-    }
-    const problems = rosterProblems(players);
-    if (problems.length) {
-      setErrors(problems);
-      return;
-    }
-    setBusy(true);
-    try {
-      const res = await fetch("/api/rosters", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, players }),
-      });
+    const url = initialRunId ? `/api/simulations/${initialRunId}` : initialRosterId ? `/api/rosters/${initialRosterId}` : null;
+    if (!url || status === "loading") return;
+    fetch(url).then(async (res) => {
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        flash("error", data.error || "Save failed — please try again.");
-      } else {
-        flash("ok", `Roster "${name}" saved.`);
-        void refreshRosters();
-      }
-    } catch {
-      flash("error", "Save failed — check your connection and try again.");
-    } finally {
-      setBusy(false);
-    }
+      if (!res.ok || !isSave({ seed: null, ...data })) { setErrors([data.error || "That didn't load."]); return; }
+      load(initialRunId ? { players: data.players, seed: data.seed, gifts: data.gifts, turn: 0, replay: true } : { players: data.players, seed: null });
+      if (initialRunId) setPlaying(true);
+    }).catch(() => setErrors(["That didn't load. Check your connection."]));
+  }, [initialRunId, initialRosterId, status, load]);
+
+  // --- before ---------------------------------------------------------------
+
+  const names = [session?.user?.name, session?.user?.username].filter((n): n is string => typeof n === "string" && n.trim() !== "").map((n) => n.trim().toLowerCase());
+  /** You, if you put yourself in, or if somebody has your name. Whole words
+   *  only, so a two-letter handle can't claim Alice's win. */
+  function isYou(p: RosterPlayer | undefined): boolean {
+    if (!p) return false;
+    const name = p.name.trim().toLowerCase();
+    return !!p.you || names.some((n) => n === name || (n.split(/\s+/)[0].length >= 3 && n.split(/\s+/)[0] === name.split(/\s+/)[0]));
   }
 
-  async function loadRoster(id: string) {
-    if (!id) return;
-    setBusy(true);
-    try {
-      const res = await fetch(`/api/rosters/${id}`);
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        flash("error", data.error || "Couldn't load that roster.");
-      } else {
-        setPlayers(data.players);
-        setRosterName(data.name);
-        setErrors([]);
-        flash("ok", `Loaded roster "${data.name}".`);
-      }
-    } catch {
-      flash("error", "Couldn't load that roster — check your connection and try again.");
-    } finally {
-      setBusy(false);
-    }
+  function pickCast(value: CastName) {
+    setCast(value);
+    setOpen(null); setBacked(null); setErrors([]);
+    setPlayers(value === "strangers" || value === "even" ? strangers(Math.random, value === "even") : SAMPLE_ROSTER);
+  }
+  function edit(next: RosterPlayer[]) { setPlayers(next); setCast("own"); setErrors([]); }
+  function change(index: number, set: Partial<RosterPlayer>) {
+    if (set.name !== undefined && backed !== null && players[index].name === backed) setBacked(set.name);
+    edit(players.map((p, i) => (i === index ? { ...p, ...set } : p)));
+  }
+  function remove(index: number) {
+    if (players[index].name === backed) setBacked(null);
+    setOpen(null);
+    edit(players.filter((_, i) => i !== index));
+  }
+  function enter() {
+    const at = players.findIndex(isYou);
+    if (at >= 0) { setBacked(players[at].name); setOpen(at); return; }
+    const taken = new Set(players.map((p) => p.name.trim().toLowerCase()));
+    const first = session?.user?.name?.trim().split(/\s+/)[0] || "You";
+    const name = [first, "You", "Yourself"].find((n) => !taken.has(n.toLowerCase())) ?? "";
+    edit([...players, { ...blankPlayer(), name, you: true }]);
+    setBacked(name);
+    setOpen(players.length);
   }
 
-  async function deleteRoster(id: string) {
-    if (!id) return;
-    setBusy(true);
-    try {
-      const res = await fetch(`/api/rosters/${id}`, { method: "DELETE" });
-      if (res.ok) {
-        flash("ok", "Roster deleted.");
-        void refreshRosters();
-      } else {
-        const data = await res.json().catch(() => ({}));
-        flash("error", data.error || "Delete failed.");
-      }
-    } catch {
-      flash("error", "Delete failed — check your connection.");
-    } finally {
-      setBusy(false);
-    }
+  function start(seed?: number, from = players, who = backed, chance = odds?.[players.findIndex((p) => p.name === backed)] ?? null) {
+    const wrong = rosterProblems(from);
+    const typed = seedText.trim();
+    if (seed === undefined && cast !== "today" && typed && !(/^\d+$/.test(typed) && Number(typed) <= MAX_SEED)) wrong.push("An arena number is a whole number, or leave it empty for any arena.");
+    setErrors(wrong);
+    if (wrong.length) { setOpen(null); return; }
+    const day = cast === "today" && seed === undefined ? todayString() : null;
+    setRun({ players: from, seed: seed ?? (day ? dailySeed(day) % 1_000_000 : typed ? Number(typed) : randomSeed()), gifts: [], backed: who, chance, turn: 0, front: 0, day });
+    setPlaying(true); setOpen(null); setNote(null); setPicked(null); setLooking(false);
+    requestAnimationFrame(() => bringUp(mat.current));
   }
 
-  // --- run / save / restore simulations ---
-  function startSimulation(seedOverride?: number) {
-    const problems = rosterProblems(players);
-    if (problems.length) {
-      setErrors(problems);
-      setMessage(null);
-      return;
-    }
-    setErrors([]);
-    let seed = seedOverride;
-    if (seed === undefined) {
-      seed = seedInput.trim() === "" ? randomSeed() : Number(seedInput.trim());
-      if (!Number.isInteger(seed) || seed < 0) {
-        setErrors(["Seed must be a non-negative whole number (or leave it blank for random)."]);
-        return;
-      }
-    }
-    setSeedInput(String(seed));
-    const sim = simulate(players, seed);
-    setResult(sim);
-    setTurn(0);
-    setPlaying(true);
-    setMessage(null);
+  // --- during ---------------------------------------------------------------
 
-    // Achievements: a day-one massacre, and a tribute named after you winning.
-    const dayOneDeaths = sim.snapshots
-      .filter((s) => s.hour < 24)
-      .reduce((n, s) => n + s.deaths.length, 0);
-    if (dayOneDeaths >= 6) unlock("hg-bloodbath");
-    // "A tribute named after you" — match the full name/handle, or the first
-    // name on its own. Compared as whole tokens rather than by prefix: a
-    // two-letter handle shouldn't claim victory because someone called
-    // Alice won.
-    if (sim.winner) {
-      const winner = sim.winner.trim().toLowerCase();
-      const winnerFirst = winner.split(/\s+/)[0];
-      const mine = [session?.user?.name, session?.user?.username]
-        .filter((n): n is string => typeof n === "string" && n.trim().length > 0)
-        .map((n) => n.trim().toLowerCase());
-      const named = mine.some((n) => {
-        if (n === winner) return true;
-        const first = n.split(/\s+/)[0];
-        return first.length >= 3 && first === winnerFirst;
-      });
-      if (named) {
-        yourWin.current = sim;
-      }
-    }
+  const show = (to: number) => setRun((r) => r && { ...r, turn: to, front: Math.max(r.front, to) });
+  const chutes = run?.backed && !run.replay ? PARACHUTES[standingOf(run.chance ?? 0)] : 0;
+  const left = chutes - (run?.gifts.length ?? 0);
+  const canSend = !!run && !!mine?.alive && left > 0 && turn === run.front && !over;
+  const has = (kind: GiftKind) => run?.gifts.some((g) => g.kind === kind) ?? false;
 
-    // Record the finished run for the dashboard (signed-in, fire-and-forget).
-    if (signedIn) {
+  function step(by: number) {
+    if (!run || !result) return;
+    const to = Math.max(0, Math.min(last, turn + by));
+    show(to);
+    if (by < 0 || !run.backed) return;
+    // Stop when they need you: hurt with help still to send, or gone.
+    const now = result.snapshots[to].players.find((p) => p.name === run.backed);
+    const before = result.snapshots[turn].players.find((p) => p.name === run.backed);
+    if (!now || !before?.alive || to >= last) return;
+    if (!now.alive) { setPlaying(false); setNote(`${now.name} is dead. You can watch how it ends, or start again.`); }
+    else if (to > run.front && now.health < 50 && before.health >= 50 && left > 0 && !has("medicine")) { setPlaying(false); setNote(`${now.name} is down to ${now.health}. This would be the time for medicine.`); }
+    else setNote(null);
+  }
+  const stepping = useRef(step);
+  useEffect(() => { stepping.current = step; });
+  useEffect(() => {
+    if (!playing) return;
+    if (turn >= last) { setPlaying(false); return; }
+    const id = setTimeout(() => stepping.current(1), pace);
+    return () => clearTimeout(id);
+  }, [playing, turn, last, pace]);
+
+  function send(kind: GiftKind) {
+    if (!canSend || has(kind)) return;
+    setRun({ ...run!, gifts: [...run!.gifts, { turn: turn + 1, to: run!.backed!, kind }] });
+    setNote(`${cap(GIFTS.find((g) => g.kind === kind)!.label)} is on its way down. It lands next turn.`);
+  }
+
+  // --- after ----------------------------------------------------------------
+
+  // Only what you've watched counts, so nothing is given away early.
+  useEffect(() => {
+    if (!run || !result || run.replay) return;
+    const early = result.snapshots.filter((s) => s.hour < 24 && s.turn <= run.front).reduce((n, s) => n + s.deaths.length, 0);
+    if (early >= 6) unlock("hg-bloodbath");
+  }, [run, result]);
+
+  const settled = useRef<number | null>(null);
+  useEffect(() => {
+    if (!run || !result) { settled.current = null; return; }
+    if (!over || run.replay) return;
+    const print = printOf(run);
+    if (settled.current === print) return;
+    settled.current = print;
+    // The same cast in the same arena ends the same way, so once is a win and
+    // twice is a memory.
+    const seen = readSeen();
+    const fresh = !seen.includes(print);
+    setCounted(fresh);
+    if (!fresh) return;
+    try { localStorage.setItem(SEEN_KEY, JSON.stringify([...seen, print].slice(-300))); } catch { /* storage blocked */ }
+    if (isYou(run.players.find((p) => p.name === result.winner))) unlock("hg-sole-survivor");
+    const won = run.backed !== null && run.backed === result.winner;
+    const mode = standingOf(run.chance ?? 0);
+    if (won) recordWin("hunger-games", mode);
+    if (run.backed) postResult({ game: "hunger-games", event: won ? "win" : "deal", mode, moves: last, meta: { daily: !!run.day } });
+    if (session?.user) {
       void fetch("/api/simulations", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          seed,
-          players,
-          winner: sim.winner,
-          turns: sim.snapshots.length - 1,
-        }),
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ seed: run.seed, players: run.players, gifts: run.gifts, winner: result.winner, turns: last }),
       }).catch(() => {});
     }
-  }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [run, result, over]);
 
-  async function saveProgress() {
-    if (!result) return;
-    setBusy(true);
-    try {
-      const res = await fetch("/api/saves", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          game: "hunger-games",
-          name: SIM_SAVE_SLOT,
-          data: JSON.stringify({ players, seed: result.seed, turn }),
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) flash("error", data.error || "Couldn't save progress.");
-      else flash("ok", "Progress saved — resume any time from here or your dashboard.");
-    } catch {
-      flash("error", "Couldn't save progress — check your connection.");
-    } finally {
-      setBusy(false);
-    }
-  }
+  const keys = useRef<(e: KeyboardEvent) => void>(() => {});
+  useEffect(() => {
+    keys.current = (e) => {
+      if (!run || forThePage(e)) return;
+      const key = e.key.toLowerCase();
+      if (key === "p") setPlaying((v) => !v && turn < last);
+      else if (key === "arrowright") { setPlaying(false); step(1); }
+      else if (key === "arrowleft") { setPlaying(false); step(-1); }
+      else return;
+      e.preventDefault();
+    };
+  });
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => keys.current(e);
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  }, []);
 
-  const loadProgress = useCallback(async () => {
-    setBusy(true);
-    try {
-      const res = await fetch(`/api/saves?game=hunger-games&name=${SIM_SAVE_SLOT}`);
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        flash("error", data.error === "No save found." ? "No saved game yet." : data.error || "Couldn't load your save.");
-        return;
-      }
-      const state = JSON.parse(data.data) as { players: RosterPlayer[]; seed: number; turn: number };
-      const problems = rosterProblems(state.players);
-      if (problems.length || !Number.isInteger(state.seed)) {
-        flash("error", "That save is from an older version and can't be restored.");
-        return;
-      }
-      setPlayers(state.players);
-      setSeedInput(String(state.seed));
-      const sim = simulate(state.players, state.seed);
-      setResult(sim);
-      setTurn(Math.max(0, Math.min(state.turn ?? 0, sim.snapshots.length - 1)));
-      setPlaying(false);
-      flash("ok", "Save loaded — picking up where you left off.");
-    } catch {
-      flash("error", "Couldn't load your save — check your connection.");
-    } finally {
-      setBusy(false);
-    }
-  }, [flash]);
+  const slot = <Panel><SaveSlot<SavePayload> game="hunger-games" getState={state} validate={isSave} onLoad={load} /></Panel>;
 
-  function backToSetup() {
-    setPlaying(false);
-    setResult(null);
-    setMessage(null);
-  }
-
-  // ---------------------------------------------------------------------------
-  // Render
-  // ---------------------------------------------------------------------------
-
-  const alert = message && (
-    <p role={message.kind === "error" ? "alert" : "status"} className={message.kind === "error" ? styles.errorBox : styles.notice}>
-      {message.text}
-    </p>
-  );
-
-  if (result) {
-    const snap = result.snapshots[turn];
-    const finished = turn >= result.snapshots.length - 1;
-    const feed = snap.players.filter((p) => p.dialogue !== null);
-    const deathsThisTurn = new Set(snap.deaths);
-
+  if (!run || !result || !snap) {
+    const chance = odds?.[players.findIndex((p) => p.name === backed)];
+    const ask = backed ? <>Backing <b>{backed}</b>{chance !== undefined && `, ${inHundred(chance)}`}</> : "Pick somebody to back.";
+    const go = <Button kind="primary" icon="play" disabled={!!backed && chance === undefined} onClick={() => start()}>{backed ? "Start" : "Just watch"}</Button>;
     return (
-      <div className={styles.wrap}>
-        {alert}
-
-        <section className={styles.panel} aria-label="Simulation playback">
-          <div className={styles.turnHeader} aria-live="polite">
-            <h2 className={styles.turnTitle}>
-              {snap.turn === 0 ? "The games begin" : `Turn ${snap.turn}`}
-              <span className={styles.feedMeta}>hour {snap.hour}</span>
-            </h2>
-            <span className={styles.badge}>{snap.aliveCount} alive</span>
-            {snap.isNight && <span className={styles.badgeNight}>night</span>}
-            {snap.weather.type !== "clear" && (
-              <span className={styles.badge}>{snap.weather.type.replace("_", " ")}</span>
-            )}
-            {snap.safeRadius < 64 && (
-              <span className={styles.badgeDanger}>
-                {result.params.borderDisaster} closing in
-              </span>
-            )}
-            {snap.hazard && <span className={styles.badgeDanger}>{snap.hazard.kind}</span>}
-          </div>
-
-          <div className={styles.playbar}>
-            <button type="button" className={styles.btn} onClick={() => { setPlaying(false); setTurn(0); }} disabled={turn === 0}>
-              <Icon name="to-start" /> Start
-            </button>
-            <button
-              type="button"
-              className={styles.btn}
-              onClick={() => { setPlaying(false); setTurn((t) => Math.max(0, t - 1)); }}
-              disabled={turn === 0}
-            >
-              <Icon name="prev" /> Prev
-            </button>
-            <button
-              type="button"
-              className={styles.btnPrimary}
-              onClick={() => {
-                if (finished) {
-                  setTurn(0);
-                  setPlaying(true);
-                } else {
-                  setPlaying((p) => !p);
-                }
-              }}
-              aria-label={finished ? "Replay simulation" : playing ? "Pause simulation" : "Play simulation"}
-            >
-              <Icon name={finished ? "again" : playing ? "pause" : "play"} /> {finished ? "Replay" : playing ? "Pause" : "Play"}
-            </button>
-            <button
-              type="button"
-              className={styles.btn}
-              onClick={() => { setPlaying(false); setTurn((t) => Math.min(result.snapshots.length - 1, t + 1)); }}
-              disabled={finished}
-            >
-              Next <Icon name="play" />
-            </button>
-            <label className={styles.feedMeta}>
-              Speed{" "}
-              <select
-                className={styles.districtSelect}
-                value={speed}
-                onChange={(e) => setSpeed(Number(e.target.value))}
-              >
-                <option value={0.5}>0.5×</option>
-                <option value={1}>1×</option>
-                <option value={2}>2×</option>
-                <option value={4}>4×</option>
-              </select>
-            </label>
-            <input
-              type="range"
-              min={0}
-              max={result.snapshots.length - 1}
-              value={turn}
-              onChange={(e) => {
-                setPlaying(false);
-                setTurn(Number(e.target.value));
-              }}
-              className={styles.scrubber}
-              aria-label={`Turn ${turn} of ${result.snapshots.length - 1}`}
-              aria-valuetext={`Turn ${snap.turn}, hour ${snap.hour}, ${snap.aliveCount} alive`}
-            />
-          </div>
-
-          <div className={styles.simGrid}>
-            <div>
-              <ArenaMap arena={result.arena} snapshot={snap} params={result.params} />
-              <ul className={styles.statusList} aria-label="Tribute health">
-                {snap.players.map((p) => (
-                  <li key={p.name} className={p.alive ? styles.statusRow : styles.statusDead}>
-                    <span className={styles.statusName}>
-                      {p.name} <span className={styles.feedMeta}>D{p.district}</span>
-                    </span>
-                    <span className={styles.hpTrack} aria-hidden>
-                      <span
-                        className={p.health < 30 ? styles.hpLow : styles.hpFill}
-                        style={{ width: `${p.health}%` }}
-                      />
-                    </span>
-                    <span className={styles.feedMeta}>
-                      {p.alive ? `${p.health} hp` : "fallen"}
-                      {p.kills > 0 && <> · {p.kills} <Icon name="swords" label={p.kills === 1 ? "kill" : "kills"} /></>}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div>
-              <ul className={styles.feed} aria-label={`Events for turn ${snap.turn}`}>
-                {feed.map((p) => (
-                  <li
-                    key={p.name}
-                    className={deathsThisTurn.has(p.name) ? styles.feedDeath : styles.feedItem}
-                  >
-                    <span className={styles.feedName}>
-                      {deathsThisTurn.has(p.name) && <><Icon name="skull" label="Fallen:" /> </>}
-                      {p.name}
-                    </span>
-                    <span className={styles.feedMeta}>District {p.district}</span>
-                    <br />
-                    {p.dialogue}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        </section>
-
-        {finished && (
-          <section className={styles.panel} aria-label="Final results">
-            <div className={styles.winnerBanner}>
-              {result.outcome === "winner" ? (
-                <>
-                  <span className={styles.feedMeta}>Victor of the arena</span>
-                  <p className={styles.winnerName}><Icon name="trophy" /> {result.winner}</p>
-                </>
-              ) : result.outcome === "wipeout" ? (
-                <p className={styles.winnerName}>No survivors — the arena wins.</p>
-              ) : (
-                <p className={styles.winnerName}>The Gamemakers call it a draw.</p>
-              )}
-              <p className={styles.feedMeta}>
-                Seed {result.seed} · {result.snapshots.length - 1} turns
-              </p>
-            </div>
-
-            <div className={styles.tableScroll} role="region" tabIndex={0} aria-label="Scrollable final placements">
-              <table className={styles.placeTable}>
-                <caption className={styles.srOnly}>Final placements</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Place</th>
-                    <th scope="col">Tribute</th>
-                    <th scope="col">District</th>
-                    <th scope="col">Kills</th>
-                    <th scope="col">Fate</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {result.placements.map((p) => (
-                    <tr key={p.name}>
-                      <td>#{p.place}</td>
-                      <td>{p.name}</td>
-                      <td>D{p.district}</td>
-                      <td>{p.kills}</td>
-                      <td>
-                        {p.deathTurn === null
-                          ? "Survived"
-                          : p.killedBy
-                            ? `Killed by ${p.killedBy}, turn ${p.deathTurn}`
-                            : `Died turn ${p.deathTurn}`}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        )}
-
-        <div className={styles.toolbar}>
-          <button
-            type="button"
-            className={styles.btn}
-            onClick={() => startSimulation(randomSeed())}
-          >
-            <Icon name="die" /> New simulation
-          </button>
-          <button type="button" className={styles.btn} onClick={backToSetup}>
-            <Icon name="pencil" /> Edit roster
-          </button>
-          {signedIn ? (
-            <button type="button" className={styles.btn} onClick={saveProgress} disabled={busy}>
-              <Icon name="save" /> Save progress
-            </button>
-          ) : (
-            <span className={styles.feedMeta}>
-              <Link href="/login?callbackUrl=/games/hunger-games">Sign in</Link> to save progress
-              and record runs.
-            </span>
+      <Play key="before">
+        <Bar>
+          <Choice label="Cast" options={cast === "own" ? [...CASTS, { value: "own" as const, label: "Your own" }] : CASTS} value={cast} onChange={pickCast} />
+          {go}
+        </Bar>
+        <Mat wide style={{ alignContent: "start" }}>
+          {errors.length > 0 && (
+            <ul className={styles.wrong} role="alert">
+              {errors.slice(0, 5).map((e) => <li key={e}>{e}</li>)}
+              {errors.length > 5 && <li>And {errors.length - 5} more.</li>}
+            </ul>
           )}
-        </div>
-      </div>
+          <Cast players={players} odds={odds} backed={backed} open={open} onOpen={setOpen} onBack={setBacked} onChange={change} onRemove={remove} />
+          <div className={styles.more}>
+            <Button icon="flag" disabled={players.length >= MAX_PLAYERS && !players.some(isYou)} onClick={enter}>Put yourself in</Button>
+            <Button disabled={players.length >= MAX_PLAYERS} onClick={() => { edit([...players, blankPlayer()]); setOpen(players.length); }}>Add somebody</Button>
+          </div>
+          <Dock><span>{ask}</span>{go}</Dock>
+        </Mat>
+        <Side>
+          <Panel title="Your bet">
+            <p className={styles.small}>{ask}</p>
+            {backed && chance !== undefined && <>
+              <Ledger rows={[["Parachutes", PARACHUTES[standingOf(chance)]]]} />
+              <p className={styles.small}>{{ favorite: "A favorite. Everyone expects it, so you only get one thing to send.", contender: "A contender. You can send two things, and winning pays more.", longshot: "A long shot. You can send all three things, and winning pays the most." }[standingOf(chance)]}</p>
+            </>}
+          </Panel>
+          <Panel title="The arena">
+            {cast === "today"
+              ? <p className={styles.small}>Everyone gets the same arena today. Compare notes afterward.</p>
+              : <label className={styles.seed}>Arena number<input value={seedText} inputMode="numeric" placeholder="Any" onChange={(e) => setSeedText(e.target.value)} /></label>}
+          </Panel>
+          <SavedCasts players={players} onLoad={(p) => load({ players: p, seed: null })} />
+          {slot}
+        </Side>
+      </Play>
     );
   }
 
-  // --- setup stage ---
+  const won = run.backed !== null && result.winner === run.backed;
+  const place = result.placements.find((p) => p.name === run.backed);
+  const again = () => start(randomSeed(), run.players, run.backed, run.chance);
+  const leave = () => { setRun(null); setPlaying(false); setNote(null); setPicked(null); setCast(run.day ? "today" : cast); };
+  const ended = result.outcome === "winner" ? `${result.winner} wins` : result.outcome === "wipeout" ? "Nobody walks out" : "The Gamemakers call it a draw";
+  const story = run.backed === null
+    ? `${cap(when(last))}, after ${last} turns.`
+    : won ? `You backed them at ${inHundred(run.chance ?? 0)}.` : `You backed ${run.backed}, who came ${nth(place?.place ?? 0)}. ${fate(result, run.backed)}`;
+  const line = `Hunger Games, ${run.day ? `the arena for ${run.day}` : `arena ${run.seed}`}: ${run.backed ? `I backed ${run.backed} at ${inHundred(run.chance ?? 0)} and they ${won ? `won in ${last} turns` : `came ${nth(place?.place ?? 0)}`}.` : `${ended} in ${last} turns.`}`;
+  const looked = snap.players.find((p) => p.name === picked && p.name !== run.backed);
+  const weather = snap.weather.type === "clear" ? null : snap.weather.type.replace("_", " ");
+  const playButton = <Button kind="primary" icon={playing ? "pause" : "play"} disabled={turn >= last} onClick={() => { setNote(null); setPlaying(!playing); }}>{playing ? "Pause" : "Play"}</Button>;
+  const gifts = GIFTS.map((g) => (
+    <Button key={g.kind} icon={has(g.kind) ? "check" : g.icon} title={g.does} disabled={!canSend || has(g.kind)} onClick={() => send(g.kind)}>{g.label}</Button>
+  ));
+
   return (
-    <div className={styles.wrap}>
-      {alert}
+    <Play key="watching">
+      <Bar>
+        <p className={styles.now} aria-live="polite">
+          <b>{cap(when(turn))}</b>
+          <span>{snap.aliveCount} left</span>
+          {snap.isNight && <span><Icon name="moon" /> night</span>}
+          {weather && <span>{weather}</span>}
+          {snap.hazard && <span data-bad>{snap.hazard.kind}</span>}
+          {snap.safeRadius < GRID && <span data-bad>{result.params.borderDisaster} closing in</span>}
+        </p>
+        <Button icon="pencil" onClick={leave}>Change the cast</Button>
+      </Bar>
 
-      <section className={styles.panel} aria-label="Roster editor">
-        <h2 className={styles.panelTitle}>Tributes</h2>
-        <div className={styles.rosterScroll}>
-          <table className={styles.rosterTable}>
-            <thead>
-              <tr>
-                <th scope="col">Name</th>
-                <th scope="col">District</th>
-                {STAT_KEYS.map((k) => (
-                  <th key={k} scope="col" title={STAT_LABELS[k]}>
-                    {STAT_LABELS[k]}
-                  </th>
-                ))}
-                <th scope="col">
-                  <span className={styles.srOnly}>Remove</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {players.map((p, i) => (
-                <tr key={i}>
-                  <td>
-                    <input
-                      className={`${styles.nameInput}${p.name.trim() ? "" : ` ${styles.invalid}`}`}
-                      value={p.name}
-                      onChange={(e) => updatePlayer(i, { name: e.target.value })}
-                      placeholder={`Tribute ${i + 1}`}
-                      aria-label={`Tribute ${i + 1} name`}
-                      maxLength={24}
-                    />
-                  </td>
-                  <td>
-                    <select
-                      className={styles.districtSelect}
-                      value={p.district}
-                      onChange={(e) => updatePlayer(i, { district: Number(e.target.value) })}
-                      aria-label={`Tribute ${i + 1} district`}
-                    >
-                      {Array.from({ length: 12 }, (_, d) => (
-                        <option key={d + 1} value={d + 1}>
-                          {d + 1}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  {STAT_KEYS.map((k) => (
-                    <td key={k}>
-                      <input
-                        className={styles.numInput}
-                        type="number"
-                        min={0}
-                        max={statMax(k)}
-                        value={p.stats[k]}
-                        onChange={(e) => updateStat(i, k, Number(e.target.value))}
-                        aria-label={`${p.name || `Tribute ${i + 1}`} ${STAT_LABELS[k]}`}
-                      />
-                    </td>
-                  ))}
-                  <td>
-                    <button
-                      type="button"
-                      className={styles.removeBtn}
-                      onClick={() => removePlayer(i)}
-                      aria-label={`Remove ${p.name || `tribute ${i + 1}`}`}
-                    >
-                      ✕
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        {errors.length > 0 && (
-          <div role="alert" className={styles.errorBox} style={{ marginTop: "0.9rem" }}>
-            Fix these before starting:
-            <ul>
-              {errors.slice(0, 6).map((e) => (
-                <li key={e}>{e}</li>
-              ))}
-              {errors.length > 6 && <li>…and {errors.length - 6} more.</li>}
-            </ul>
-          </div>
-        )}
-
-        <div className={styles.toolbar} style={{ marginTop: "1rem" }}>
-          <button
-            type="button"
-            className={styles.btn}
-            onClick={addPlayer}
-            disabled={players.length >= MAX_PLAYERS}
-          >
-            + Add tribute
-          </button>
-          <button type="button" className={styles.btn} onClick={() => setPlayers(SAMPLE_ROSTER)}>
-            Sample roster
-          </button>
-          <button
-            type="button"
-            className={styles.btnDanger}
-            onClick={() => setPlayers([blankPlayer(), blankPlayer()])}
-          >
-            Clear all
-          </button>
-          <button type="button" className={styles.btn} onClick={exportRoster}>
-            ⇩ Export JSON
-          </button>
-          <button type="button" className={styles.btn} onClick={() => fileRef.current?.click()}>
-            ⇧ Import JSON
-          </button>
-          <input
-            ref={fileRef}
-            type="file"
-            accept="application/json,.json"
-            hidden
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) void importRoster(f);
-              e.target.value = "";
-            }}
-          />
-        </div>
-      </section>
-
-      <section className={styles.panel} aria-label="Saved rosters">
-        <h2 className={styles.panelTitle}>Saved rosters</h2>
-        {!signedIn ? (
-          <p className={styles.hint} style={{ margin: 0 }}>
-            <Link href="/login?callbackUrl=/games/hunger-games">Sign in</Link> or{" "}
-            <Link href="/signup">create an account</Link> to save rosters, resume simulations, and
-            keep a history of your runs.
-          </p>
-        ) : (
-          <>
-            <div className={styles.saveRow}>
-              <input
-                className={styles.textInput}
-                value={rosterName}
-                onChange={(e) => setRosterName(e.target.value)}
-                placeholder="Roster name"
-                aria-label="Roster name"
-                maxLength={40}
-              />
-              <button type="button" className={styles.btn} onClick={saveRoster} disabled={busy}>
-                <Icon name="save" /> Save roster
-              </button>
-              <button type="button" className={styles.btn} onClick={loadProgress} disabled={busy}>
-                <Icon name="load" /> Resume saved game
-              </button>
+      <Mat wide caption={snap.safeRadius < GRID || run.front > result.params.ringStart ? `${result.params.borderDescription}.` : `${article(result.params.weatherRegion)} arena, number ${run.seed}. Nobody has said when the edge will start to move.`}>
+        <div className={styles.watch} ref={mat}>
+          <div className={styles.ground}>
+            <div className={styles.frame}>
+              <ArenaMap result={result} turn={turn} pace={pace} yours={run.backed} picked={picked} onPick={setPicked} />
+              {over && turn === last && !looking && (
+                <Veil title={ended} note={<>{story}{won && !counted && " You had seen this arena before, so it doesn't pay twice."}</>}>
+                  <Button kind="primary" icon="again" onClick={again}>Same cast, new arena</Button>
+                  <Button onClick={leave}>Change the cast</Button>
+                  <Button kind="quiet" onClick={() => setLooking(true)}>See the map</Button>
+                </Veil>
+              )}
             </div>
-            {savedRosters.length > 0 && (
-              <ul className={styles.statusList}>
-                {savedRosters.map((r) => (
-                  <li key={r.id} className={styles.statusRow}>
-                    <span className={styles.statusName}>{r.name}</span>
-                    <span className={styles.feedMeta}>{r.playerCount} tributes</span>
-                    <button
-                      type="button"
-                      className={styles.btn}
-                      onClick={() => loadRoster(r.id)}
-                      disabled={busy}
-                    >
-                      Load
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.removeBtn}
-                      onClick={() => deleteRoster(r.id)}
-                      disabled={busy}
-                      aria-label={`Delete roster ${r.name}`}
-                    >
-                      ✕
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </>
-        )}
-      </section>
-
-      <section className={styles.panel} aria-label="Start simulation">
-        <h2 className={styles.panelTitle}>Run the games</h2>
-        <div className={styles.saveRow}>
-          <label className={styles.feedMeta} htmlFor="hg-seed">
-            Seed (optional)
-          </label>
-          <input
-            id="hg-seed"
-            className={styles.textInput}
-            value={seedInput}
-            onChange={(e) => setSeedInput(e.target.value)}
-            placeholder="random"
-            inputMode="numeric"
-            style={{ maxWidth: 140 }}
-          />
-          <button type="button" className={styles.btnPrimary} onClick={() => startSimulation()}>
-            <Icon name="play" /> Start simulation
-          </button>
+            <Timeline result={result} turn={turn} front={run.front} gifts={run.gifts} onTurn={(t) => { setPlaying(false); show(t); }} />
+            <div className={styles.transport}>
+              <Button icon="prev" aria-label="Back a turn" disabled={turn === 0} onClick={() => { setPlaying(false); step(-1); }} />
+              <span className={styles.roomy}>{playButton}</span>
+              <Button icon="step" aria-label="On a turn" disabled={turn >= last} onClick={() => { setPlaying(false); step(1); }} />
+              <Choice label="Speed" options={SPEEDS} value={pace} onChange={setPace} />
+              <Button icon="fast" aria-label="To the end" title="To the end" disabled={over} onClick={() => { setPlaying(false); setNote(null); show(last); }} />
+            </div>
+          </div>
+          {over && turn === last ? <Standings result={result} yours={run.backed} onPick={setPicked} /> : <Feed snap={snap} yours={run.backed} onPick={setPicked} />}
         </div>
-      </section>
+        <Dock>
+          <span>{note ? note : mine ? <><b>{mine.name}</b>{mine.alive ? `, ${mine.health} health` : ", fallen"}</> : `${snap.aliveCount} left`}</span>
+          {canSend && GIFTS.filter((g) => !has(g.kind)).map((g) => <Button key={g.kind} icon={g.icon} aria-label={`Send ${g.label.toLowerCase()}`} onClick={() => send(g.kind)} />)}
+          {playButton}
+        </Dock>
+      </Mat>
+
+      <Side>
+        {mine && (
+          <Panel title={mine.name}>
+            <Person p={mine} snap={snap} />
+            {chutes > 0 && !over && mine.alive && <>
+              <div className={styles.gifts}>{gifts}</div>
+              <p className={styles.small}>{left === 0 ? "That was everything you had to send." : turn < run.front ? "You can only send things to the present." : `${left === 1 ? "One parachute" : `${cap(["no", "one", "two", "three"][left])} parachutes`} left. They land at the start of the next turn.`}</p>
+            </>}
+            {note && <p className={styles.note} role="status">{note}</p>}
+          </Panel>
+        )}
+        {looked && <Panel title={looked.name}><Person p={looked} snap={snap} /></Panel>}
+        <Panel title="Still in it">
+          <ul className={styles.roll}>
+            {[...snap.players].filter((p) => p.alive).sort((a, b) => b.health - a.health || b.kills - a.kills).map((p) => (
+              <li key={p.name}>
+                <button type="button" aria-pressed={picked === p.name} data-yours={p.name === run.backed || undefined} onClick={() => setPicked(picked === p.name ? null : p.name)}>
+                  <span>{p.name}</span>
+                  {p.kills > 0 && <small>{p.kills} <Icon name="swords" label={p.kills === 1 ? "kill" : "kills"} /></small>}
+                  <i aria-label={`${p.health} health`} data-low={p.health < 35 || undefined}><b style={{ width: `${p.health}%` }} /></i>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+        {over && !run.replay && <Panel title="Tell somebody"><CopyLine line={line} /></Panel>}
+        {!run.replay && slot}
+      </Side>
+    </Play>
+  );
+}
+
+const article = (word: string) => `${/^[aeiou]/.test(word) ? "An" : "A"} ${word}`;
+
+/** How somebody went, in a sentence. */
+function fate(result: SimResult, name: string): string {
+  const p = result.placements.find((q) => q.name === name);
+  if (!p || p.deathTurn === null) return "Still standing at the end.";
+  if (p.killedBy) return `Killed by ${p.killedBy} on ${when(p.deathTurn)}.`;
+  const how = result.snapshots[p.deathTurn]?.players.find((q) => q.name === name)?.events.find((e) => e.tag === "died_ring" || e.tag === "died_hazard");
+  return `Lost to the ${how?.about ?? "arena"} on ${when(p.deathTurn)}.`;
+}
+
+function Person({ p, snap }: { p: PlayerSnapshot; snap: SimResult["snapshots"][number] }) {
+  const friends = p.ally === null ? [] : snap.players.filter((q) => q.name !== p.name && q.alive && q.ally === p.ally).map((q) => q.name);
+  return (
+    <>
+      <Meter label={`${p.name}'s health`} value={p.health / 100} tone={p.health < 35 ? "danger" : undefined} />
+      <Ledger rows={[["Health", p.alive ? p.health : "Fallen"], ["Kills", p.kills]]} />
+      {p.alive && (
+        <ul className={styles.facts}>
+          <li>In {{ water: "the shallows", toxic_bog: "a toxic bog", swamp: "a swamp", plains: "open ground", forest: "the trees", hills: "the hills", mountain: "the mountains", desert: "the sand", ruins: "the ruins", cornucopia: "the Cornucopia" }[p.on]}</li>
+          {friends.length > 0 && <li>With {friends.join(" and ")}</li>}
+          {p.carrying.length > 0 && <li>Carrying {p.carrying.join(", ")}</li>}
+          {p.injuries.length > 0 && <li>Hurt: {p.injuries.join("; ")}</li>}
+        </ul>
+      )}
+    </>
+  );
+}
+
+const TAG_ICON: [EventTag[], IconName][] = [
+  [["died", "died_hazard", "died_ring"], "skull"],
+  [["gift", "sponsor"], "capsule"],
+  [["attacked_win", "betrayed_win", "defended"], "swords"],
+  [["survived_hit"], "burst"],
+  [["hazard", "ring"], "flame"],
+  [["ally"], "clover"],
+  [["cache"], "bag"],
+];
+const iconFor = (tags: EventTag[]) => TAG_ICON.find(([of]) => of.some((t) => tags.includes(t)))?.[1];
+
+/** What happened this turn: the dead, then yours, then everyone who did anything. */
+function Feed({ snap, yours, onPick }: { snap: SimResult["snapshots"][number]; yours: string | null; onPick: (name: string) => void }) {
+  const told = snap.players.filter((p) => p.dialogue !== null);
+  const rank = (p: PlayerSnapshot) => (!p.alive ? 0 : p.name === yours ? 1 : 2);
+  const loud = told.filter((p) => p.tags.length > 0 || p.name === yours).sort((a, b) => rank(a) - rank(b));
+  const quiet = told.filter((p) => !loud.includes(p));
+  const item = (p: PlayerSnapshot) => {
+    const icon = iconFor(p.tags);
+    return (
+      <li key={p.name} data-fell={!p.alive || undefined} data-yours={p.name === yours || undefined}>
+        <span aria-hidden>{icon && <Icon name={icon} />}</span>
+        <p><button type="button" onClick={() => onPick(p.name)}>{p.name}</button><br />{p.dialogue}</p>
+      </li>
+    );
+  };
+  return (
+    <section className={styles.feed} aria-label={`What happened on ${when(snap.turn)}`}>
+      <h2>{snap.turn === 0 ? "They step off the plates" : "This turn"}</h2>
+      {loud.length > 0 ? <ul>{loud.map(item)}</ul> : <p className={styles.small}>Nobody met anybody.</p>}
+      {quiet.length > 0 && <details><summary>{quiet.length === 1 ? "One other keeps" : `${quiet.length} ${loud.length ? "others keep" : "keep"}`} out of trouble</summary><ul>{quiet.map(item)}</ul></details>}
+    </section>
+  );
+}
+
+function Standings({ result, yours, onPick }: { result: SimResult; yours: string | null; onPick: (name: string) => void }) {
+  return (
+    <section className={styles.feed} aria-label="How they placed">
+      <h2>How they placed</h2>
+      <ol className={styles.places}>
+        {result.placements.map((p) => (
+          <li key={p.name} data-yours={p.name === yours || undefined}>
+            <b>{p.place}</b>
+            <p><button type="button" onClick={() => onPick(p.name)}>{p.name}</button>{p.kills > 0 && <small> {p.kills} <Icon name="swords" label={p.kills === 1 ? "kill" : "kills"} /></small>}<br /><span>{p.deathTurn === null ? "Walked out" : fate(result, p.name)}</span></p>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/** How many were left, turn by turn, as far as you've watched. Drag along it. */
+function Timeline({ result, turn, front, gifts, onTurn }: { result: SimResult; turn: number; front: number; gifts: Gift[]; onTurn: (turn: number) => void }) {
+  const W = 400;
+  const H = 34;
+  const span = Math.max(12, front);
+  const all = result.snapshots[0].aliveCount;
+  const x = (t: number) => (t / span) * W;
+  const y = (n: number) => H - 2 - (n / all) * (H - 6);
+  let path = `M0 ${y(all)}`;
+  for (let t = 1; t <= front; t++) path += `H${x(t).toFixed(1)}V${y(result.snapshots[t].aliveCount).toFixed(1)}`;
+  const snap = result.snapshots[turn];
+  return (
+    <div className={styles.timeline}>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden>
+        <path className={styles.under} d={`${path}V${H}H0Z`} />
+        <path className={styles.count} d={path} />
+        {gifts.filter((g) => g.turn <= front).map((g) => <line key={g.kind} className={styles.sent} x1={x(g.turn)} x2={x(g.turn)} y1="0" y2={H} />)}
+        <line className={styles.here} x1={x(turn)} x2={x(turn)} y1="0" y2={H} />
+      </svg>
+      <input type="range" min={0} max={span} value={turn} onChange={(e) => onTurn(Math.min(front, Number(e.target.value)))} aria-label="Turn" aria-valuetext={`${when(turn)}, ${snap.aliveCount} left`} />
     </div>
   );
 }

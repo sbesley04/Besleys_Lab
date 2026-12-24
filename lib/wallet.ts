@@ -66,7 +66,7 @@ const WIN_PAY: Record<string, number | ({ default: number } & Record<string, num
   evolution: 25,
   snake: 20,
   life: 20,
-  "hunger-games": 20,
+  "hunger-games": { default: 20, favorite: 20, contender: 35, longshot: 60 },
 };
 
 /** What a win is worth before repeats and the piggy bank. Unknown modes pay the least. */

@@ -2,15 +2,18 @@
 // Run directly:  node --experimental-strip-types app/games/hunger-games/engine.test.ts
 // (wired into `npm test` alongside the other engine tests)
 
-import { simulate, RNG, buildArena, GRID } from "./engine.ts";
+import { simulate, tally, standingOf, radiusAt, RNG, buildArena, GRID, PARACHUTES } from "./engine.ts";
 import {
   SAMPLE_ROSTER,
   rosterProblems,
   parseRosterJson,
   rosterToJson,
   blankPlayer,
+  giftsProblem,
+  strangers,
   MIN_PLAYERS,
   MAX_PLAYERS,
+  type Gift,
   type RosterPlayer,
 } from "./roster.ts";
 
@@ -151,6 +154,51 @@ console.log("Simulation — edge cases");
     "turn-capped run has no winner but valid placements",
     capped.winner === null && capped.outcome === "cap" && capped.placements.length === SAMPLE_ROSTER.length,
   );
+}
+
+console.log("Gifts");
+{
+  const plain = simulate(SAMPLE_ROSTER, 42);
+  // Runs people recorded before there were gifts have to replay the same.
+  check("an old run still ends the way it did", plain.winner === "Connor" && plain.snapshots.length === 36);
+  check("no gifts is the same as none", JSON.stringify(simulate(SAMPLE_ROSTER, 42, undefined, [])) === JSON.stringify(plain));
+
+  const hurt = (turn: number) => plain.snapshots[turn].players.find((p) => p.alive && p.health < 60 && plain.snapshots[turn + 1]?.players.find((q) => q.name === p.name)!.alive);
+  const at = plain.snapshots.findIndex((_, t) => t > 0 && hurt(t));
+  const gift: Gift = { turn: at + 1, to: hurt(at)!.name, kind: "medicine" };
+  const helped = simulate(SAMPLE_ROSTER, 42, undefined, [gift]);
+  check("a gift changes nothing before it lands", JSON.stringify(helped.snapshots.slice(0, at + 1)) === JSON.stringify(plain.snapshots.slice(0, at + 1)));
+  const landed = helped.snapshots[at + 1].players.find((p) => p.name === gift.to)!;
+  check("and is reported when it does", landed.tags.includes("gift") && landed.dialogue!.includes("medicine"));
+
+  const armed = simulate(SAMPLE_ROSTER, 42, undefined, [{ turn: 1, to: "Sam", kind: "blade" }]);
+  check("a blade is carried", armed.snapshots[1].players.find((p) => p.name === "Sam")!.carrying.includes("your blade"));
+  const mapped = simulate(mini(["A", "B"]), 5, 7, [{ turn: 1, to: "A", kind: "map" }]);
+  const a = mapped.snapshots.at(-1)!.players.find((p) => p.name === "A")!;
+  check("a map leads to the middle", !a.alive || Math.max(Math.abs(a.x - GRID / 2), Math.abs(a.y - GRID / 2)) <= 2);
+  check("the dead get nothing", !simulate(SAMPLE_ROSTER, 42, undefined, [{ turn: 30, to: "Daniela", kind: "medicine" }]).snapshots[30].players.find((p) => p.name === "Daniela")!.tags.includes("gift"));
+
+  check("gifts are checked", !giftsProblem([gift], SAMPLE_ROSTER) && giftsProblem([gift, gift], SAMPLE_ROSTER) && giftsProblem([{ ...gift, to: "Nobody" }], SAMPLE_ROSTER) && giftsProblem([{ ...gift, kind: "tank" }], SAMPLE_ROSTER) && giftsProblem("x", SAMPLE_ROSTER));
+}
+
+console.log("Odds");
+{
+  const GAMES = 160;
+  const whole = tally(SAMPLE_ROSTER, GAMES);
+  check("everyone's wins add up to no more than the games", whole.reduce((n, w) => n + w, 0) <= GAMES);
+  const halves = [tally(SAMPLE_ROSTER, 80), tally(SAMPLE_ROSTER, 80, 80)];
+  check("two batches count the same as one", whole.every((w, i) => w === halves[0][i] + halves[1][i]));
+  const chance = (name: string) => whole[SAMPLE_ROSTER.findIndex((p) => p.name === name)] / GAMES;
+  check("the strong are favorites and the weak are long shots", standingOf(chance("Kailash")) === "favorite" && standingOf(chance("Daniela")) === "longshot");
+  check("the longer the odds, the more you can send", PARACHUTES.favorite < PARACHUTES.contender && PARACHUTES.contender < PARACHUTES.longshot);
+}
+
+console.log("Edge and casts");
+{
+  const params = { ringStart: 4, ringRate: 2 };
+  check("the edge waits, then only ever closes", radiusAt(params, 4) === GRID && Array.from({ length: 30 }, (_, t) => radiusAt(params, t + 5)).every((r, i, all) => r >= 3 && (i === 0 || r <= all[i - 1])));
+  const rng = new RNG(9);
+  check("strangers are always a valid cast", Array.from({ length: 40 }, (_, i) => strangers(() => rng.random(), i % 2 === 0)).every((cast) => cast.length === MAX_PLAYERS && rosterProblems(cast).length === 0));
 }
 
 // --- Roster validation ------------------------------------------------------------------

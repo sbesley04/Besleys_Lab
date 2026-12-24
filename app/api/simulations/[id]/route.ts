@@ -15,10 +15,12 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   if (!run) return NextResponse.json({ error: "Simulation not found." }, { status: 404 });
 
   try {
+    const kept = JSON.parse(run.roster);
     return NextResponse.json({
       id: run.id,
       seed: run.seed,
-      players: JSON.parse(run.roster),
+      players: Array.isArray(kept) ? kept : kept.players,
+      gifts: Array.isArray(kept) ? [] : kept.gifts,
       winner: run.winner,
       turns: run.turns,
       createdAt: run.createdAt,

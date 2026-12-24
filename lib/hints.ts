@@ -18,13 +18,14 @@ export interface HintDef {
 
 export const HINTS: Record<string, HintDef> = {
   "games/hunger-games": {
-    aim: "Build a cast, start the simulation, and watch until one tribute is left. Sign in, and a tribute with your name counts as you.",
+    aim: "Back one tribute and get them out alive. The longer their odds, the more parachutes you can send them and the more a win pays.",
+    keys: [["P", "play or pause"], ["← →", "back or on a turn"]],
     notes: [
-      ["Killer instinct", "picks fights"],
-      ["Survival", "finds caches and dodges hazards"],
-      ["Sponsors", "send help when health runs low"],
+      ["Medicine", "gives back 40 health"],
+      ["A blade", "counts in every fight, so send it early"],
+      ["A map", "keeps them in the middle for eight turns, away from the closing edge"],
     ],
-    tip: "A seed and a cast always replay the same game, so you can send someone the exact run where they lost.",
+    tip: "Open a card to change somebody. Combat decides fights, killer instinct starts them, and survival finds the food.",
   },
   "games/tetris": {
     aim: "Fill a row to clear it. Four at once is worth the most.",
@@ -87,7 +88,7 @@ export const HINTS: Record<string, HintDef> = {
       ["Spades & clubs", "are monsters. A weapon blocks its own number and you take the rest."],
       ["Running", "sends the whole room to the bottom. Never twice in a row."],
     ],
-    keys: [["1 to 4", "face that card"], ["Shift", "with a number, bare hands"], ["R", "run"]],
+    keys: [["1 to 4", "face that card. Hold Shift for bare hands."], ["R", "run"]],
     tip: "Fight the weak ones bare-handed and save a good weapon. Today's dungeon is the same for everyone.",
   },
   "games/loss-surface-golf": {
