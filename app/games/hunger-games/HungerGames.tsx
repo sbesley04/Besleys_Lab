@@ -624,12 +624,6 @@ export default function HungerGames({
 
       <section className={styles.panel} aria-label="Roster editor">
         <h2 className={styles.panelTitle}>Tributes</h2>
-        <p className={styles.hint}>
-          Build your own cast or start from the sample roster. Judge score runs 0–12; every other
-          trait runs 0–10. Traits drive behaviour: killer instinct picks fights, survival finds
-          caches and dodges hazards, sponsors send help when health runs low.
-        </p>
-
         <div className={styles.rosterScroll}>
           <table className={styles.rosterTable}>
             <thead>
@@ -829,9 +823,6 @@ export default function HungerGames({
             <Icon name="play" /> Start simulation
           </button>
         </div>
-        <p className={styles.hint} style={{ margin: "0.75rem 0 0" }}>
-          The same seed and roster always replay the same game — share a seed to compare fates.
-        </p>
       </section>
     </div>
   );

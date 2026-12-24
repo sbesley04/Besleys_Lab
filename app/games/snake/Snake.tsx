@@ -167,7 +167,6 @@ export default function Snake() {
             {state.status === "paused" ? "Resume" : "Pause"}
           </button>
         </div>
-        <p className={styles.help}>Arrows or WASD steer · P pauses · Enter starts</p>
         <SaveSlot<GameState>
           game="snake"
           getState={() => stateRef.current}

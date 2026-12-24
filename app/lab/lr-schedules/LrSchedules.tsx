@@ -244,9 +244,8 @@ export default function LrSchedules() {
 
       <p className={styles.note}>
         All four runs use plain SGD on the same ravine from the same starting point, with the same
-        number of steps. The only difference is how the learning rate changes along the way. Push
-        the peak rate up and watch which schedules survive it — that robustness is the real
-        argument for warmup.
+        number of steps. The only difference is how the learning rate changes along the way.
+        Surviving a high peak rate is the real argument for warmup.
       </p>
     </div>
   );

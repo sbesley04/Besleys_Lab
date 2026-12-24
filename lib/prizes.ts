@@ -102,7 +102,7 @@ export const CAPSULES: Capsule[] = [
   { id: "peeper", name: "Peeper (dried)", note: "Still looks surprised.", icon: "fish", rarity: "uncommon" },
   { id: "owl-feather", name: "Owl feather", note: "Found, not taken.", icon: "feather", rarity: "uncommon" },
   { id: "framed-loss", name: "Framed loss curve", note: "The one run that converged.", icon: "chart", rarity: "rare" },
-  { id: "stardrop", name: "Strange purple fruit", note: "Tastes like your favourite thing.", icon: "fruit", rarity: "rare" },
+  { id: "stardrop", name: "Strange purple fruit", note: "Tastes like your favorite thing.", icon: "fruit", rarity: "rare" },
 ];
 
 export const CAPSULES_BY_ID = new Map(CAPSULES.map((c) => [c.id, c]));

@@ -720,13 +720,6 @@ export default function Solitaire() {
     cur.won ? styles.celebrate : "",
   ].join(" ");
 
-  const help =
-    cur.variant === "spider"
-      ? "Drag a card or a single-suit run, or click it and then click where it goes. A finished K→A run of one suit clears itself. Click the stock to deal a new row — every column needs a card first."
-      : cur.variant === "freecell"
-        ? "Drag cards, or click one and then click where it goes. Park single cards in the four free cells; how many cards you can move at once grows with empty cells and columns. Double-click sends a card home."
-        : "Drag cards, or click one and then click where it goes. Double-click sends a card to its foundation — and a foundation card can come back down if you need it.";
-
   return (
     <div className={styles.layout}>
       <div className={styles.controls} role="group" aria-label="Variant">
@@ -827,8 +820,6 @@ export default function Solitaire() {
           {cur.tableau.map((pile, i) => renderPile(pile, i))}
         </div>
       </div>
-
-      <p className={styles.help}>{help}</p>
 
       <SaveSlot<SavePayload>
         game="solitaire"

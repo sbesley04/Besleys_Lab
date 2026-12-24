@@ -156,8 +156,8 @@ export default function SVM() {
       />
 
       <p className={styles.aside}>
-        Drag a circled point — those are the support vectors. Move one and the boundary follows;
-        move any other point and nothing happens at all. The plot also supports arrow-key editing.
+        The circled points are the support vectors. Move one and the boundary follows. Move any
+        other point and nothing happens at all.
       </p>
 
       <p className={styles.note}>

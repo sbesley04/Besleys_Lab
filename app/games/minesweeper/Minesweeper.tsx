@@ -229,11 +229,6 @@ export default function Minesweeper() {
         </div>
       </div>
 
-      <p className={styles.help}>
-        Left click reveals · right click flags (long-press on touch) · click a number with the right
-        number of flags around it to clear its neighbours at once.
-      </p>
-
       <BestTimes refresh={scoreRefresh} />
     </div>
   );

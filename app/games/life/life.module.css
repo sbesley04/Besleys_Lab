@@ -94,13 +94,6 @@
   margin-left: auto;
 }
 
-.help {
-  font-family: var(--font-body);
-  font-size: 0.8rem;
-  color: var(--ink-soft);
-  line-height: 1.5;
-  margin: 0;
-}
 
 /* ===========================================================================
    THE GRID — the Konami mode (:root[data-egg="tron"]). This file is otherwise

@@ -399,9 +399,6 @@ export default function Sudoku() {
           <button type="button" className={styles.padButton} onClick={hint} title="Fill one correct cell" aria-label="Hint: fill one correct cell" disabled={solved}>
             <Icon name="bulb" size={20} />
           </button>
-          <p className={`${styles.help} ${styles.padWide}`}>
-            1–9 to write · N for pencil marks · arrows move
-          </p>
         </div>
       </div>
 

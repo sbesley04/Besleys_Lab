@@ -11,7 +11,7 @@
     "test:engine": "node --experimental-strip-types app/games/tetris/engine.test.ts",
     "test:games": "node --experimental-strip-types app/games/_games.test.ts",
     "test:hunger": "node --experimental-strip-types app/games/hunger-games/engine.test.ts",
-    "test": "npm run test:security && npm run test:library && npm run test:engine && npm run test:games && npm run test:new-games && npm run test:hunger && npm run test:solitaire && npm run test:sudoku && npm run test:lab && npm run test:minesweeper && npm run test:wallet && npm run test:unlocks && npm run test:konami && npm run test:tunes && npm run test:emoji && npm run test:terminal",
+    "test": "npm run test:security && npm run test:library && npm run test:engine && npm run test:games && npm run test:new-games && npm run test:hunger && npm run test:solitaire && npm run test:sudoku && npm run test:lab && npm run test:minesweeper && npm run test:wallet && npm run test:unlocks && npm run test:konami && npm run test:tunes && npm run test:hints && npm run test:emoji && npm run test:terminal",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "db:seed": "tsx prisma/seed.ts",
@@ -28,6 +28,7 @@
     "test:unlocks": "node --experimental-strip-types lib/unlocks.test.ts",
     "test:konami": "node --experimental-strip-types lib/konami.test.ts",
     "test:tunes": "node --experimental-strip-types lib/tunes.test.ts",
+    "test:hints": "node --experimental-strip-types lib/hints.test.ts",
     "test:emoji": "node --experimental-strip-types lib/noEmoji.test.ts",
     "test:terminal": "node --experimental-strip-types app/terminal/engine.test.ts"
   },

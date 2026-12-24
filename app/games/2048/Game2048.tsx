@@ -188,7 +188,6 @@ export default function Game2048() {
           <button type="button" onClick={() => move("down")} aria-label="Slide down">↓</button>
           <button type="button" onClick={() => move("right")} aria-label="Slide right">→</button>
         </div>
-        <p className={styles.help}>Arrow keys or WASD, swipe, or use the pad to slide. Equal tiles merge.</p>
         <SaveSlot<GameState>
           game="2048"
           getState={() => stateRef2048.current}

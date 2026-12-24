@@ -305,16 +305,16 @@ export default function XorNet() {
         {solved
           ? "Solved. Look at the decision surface — it isn't a line. The hidden layer bent the space until XOR became separable."
           : epoch === 0
-            ? "Press Run. Watch the hidden-layer weights first: nothing much happens, then suddenly everything does."
+            ? "Untrained. It answers about the same for every corner."
             : "Still working. If it stalls near 0.69 loss, that's the network stuck predicting 0.5 for everything — reset with a new init."}
       </p>
 
       <p className={styles.note}>
         XOR is the classic proof that one layer isn&rsquo;t enough: no single straight line separates
         (0,1) and (1,0) from (0,0) and (1,1). The two hidden units each learn a line, and the output
-        unit combines them — which is why the finished decision surface has a corner in it. Try a
-        few different random inits: some runs solve it in a few hundred epochs, some stall for
-        thousands, and that variance is a real property of training, not a bug in the demo.
+        unit combines them — which is why the finished decision surface has a corner in it. How
+        long it takes depends on where the weights start, and that variance is a real property of
+        training, not a bug in the demo.
       </p>
     </div>
   );

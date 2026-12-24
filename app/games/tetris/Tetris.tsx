@@ -216,9 +216,6 @@ export default function Tetris() {
             {state.status === "paused" ? "Resume" : "Pause"}
           </button>
         </div>
-        <p className={styles.help}>
-          Arrows or WASD move and rotate · space hard drops · P pauses
-        </p>
         <SaveSlot<GameState>
           game="tetris"
           getState={() => stateRef.current}

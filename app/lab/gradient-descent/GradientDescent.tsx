@@ -307,14 +307,11 @@ export default function GradientDescent() {
           ? "That's divergence: each step overshoots harder than the last, and the loss runs off to infinity."
           : tooFast
             ? "This rate is past the stable limit for this surface — run it and watch the path fly apart."
-            : "Click anywhere on the surface to start from there. Then try nudging the learning rate up until it breaks."}
+            : "Every step goes straight downhill from where it stands. The learning rate is how far."}
       </p>
 
       <p className={styles.note}>
-        Click the surface or focus it and use the arrow keys to move the start. Colors run cream
-        (low loss) to deep rust (high). The bands are contour lines — where they
-        bunch together, the surface is steep. Every path here follows the true analytic gradient,
-        not a finite-difference approximation.
+        Every path here follows the true analytic gradient, not a finite-difference approximation.
       </p>
     </div>
   );

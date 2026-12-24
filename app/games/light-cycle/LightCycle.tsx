@@ -58,7 +58,6 @@ export default function LightCycle() {
       </div>
       <div className={styles.cycleBoard} role="img" aria-label={`Light-cycle arena. User ${state.playerScore}, hostile ${state.aiScore}. ${label}.`}>{cells}</div>
       <div className={styles.directionPad} role="group" aria-label="Touch steering">{(["up", "left", "down", "right"] as Dir[]).map((dir) => <button key={dir} className={styles.smallButton} disabled={state.status !== "running"} aria-label={`Steer ${dir}`} onClick={() => setState((s) => turnCycle(s, dir))}>{dir === "up" ? "↑" : dir === "down" ? "↓" : dir === "left" ? "←" : "→"}</button>)}</div>
-      <p className={styles.help}>Arrow keys or WASD steer. Space starts every round. The arena accelerates as trails grow; Expert actively contests your territory.</p>
     </div>
   );
 }

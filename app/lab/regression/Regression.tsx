@@ -208,7 +208,7 @@ export default function Regression() {
       <p className={styles.note}>
         {isLinear ? (
           <>
-            The plot supports pointer dragging and keyboard editing. Linear regression minimizes
+            Linear regression minimizes
             the sum of the <em>squared</em> dashed residuals. Squaring is
             what makes it solvable in closed form — and also what makes it fragile: one point twice
             as far away contributes four times the error, so outliers get a vote far larger than
@@ -216,7 +216,7 @@ export default function Regression() {
           </>
         ) : (
           <>
-            The plot supports pointer dragging and keyboard editing. Logistic regression runs the same linear expression through a sigmoid, turning an
+            Logistic regression runs the same linear expression through a sigmoid, turning an
             unbounded number into a probability. The fit is found by gradient descent on
             cross-entropy rather than in closed form — and unlike a straight line, the prediction
             saturates instead of running off to ±∞, which is exactly what you want when the answer

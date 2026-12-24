@@ -183,9 +183,7 @@ export default function Bayes() {
       <p className={styles.note}>
         The trap is that &ldquo;99% accurate&rdquo; describes the test, not your situation.
         What matters is how many <em>healthy</em> people get tested, because even a small error rate
-        applied to a large healthy population can swamp the true positives entirely. Slide
-        prevalence up and watch the answer transform without touching the test&rsquo;s accuracy at
-        all — same test, same person, completely different meaning.
+        applied to a large healthy population can swamp the true positives entirely.
       </p>
     </div>
   );

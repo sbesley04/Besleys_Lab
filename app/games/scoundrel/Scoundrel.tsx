@@ -89,7 +89,6 @@ export default function Scoundrel() {
   return (
     <div className={styles.stack}>
       <div className={styles.spread}>
-        <p className={styles.help}>Preserve strong weapons by fighting weak monsters bare-handed. Only the first heart tonic in each room heals; any other is discarded.</p>
         <div className={styles.row}>
           <label className={styles.control}>Difficulty<select className={styles.select} value={difficulty} onChange={(e) => restart(e.target.value as ScoundrelDifficulty)}>{(Object.keys(DIFFICULTIES) as ScoundrelDifficulty[]).map((key) => <option value={key} key={key}>{DIFFICULTIES[key].label}</option>)}</select></label>
           <button className={styles.button} onClick={() => restart()}><Icon name="again" /> New dungeon</button>

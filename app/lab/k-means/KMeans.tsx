@@ -190,12 +190,11 @@ export default function KMeans() {
       </p>
 
       <p className={styles.note}>
-        Click empty space to add a point, drag one to move it, or alt-click to remove it. Keyboard
-        users can focus the plot and use its arrow, Enter, and Delete controls. The faint lines show which
+        The faint lines show which
         centroid currently owns each point, and <em>inertia</em> is the total squared distance along
         those lines — the quantity k-means is minimizing. It never increases, which is exactly why
         the algorithm can get stuck: from a bad start, every step is an improvement right up until
-        it stops at the wrong answer. Try &ldquo;Bad corner&rdquo; a few times with re-seed.
+        it stops at the wrong answer.
       </p>
     </div>
   );

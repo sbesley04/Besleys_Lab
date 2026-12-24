@@ -213,7 +213,7 @@ export default function QLearning() {
 
       <p className={styles.aside} aria-live="polite">
         {q.episode === 0
-          ? "Right now the agent knows nothing — no map, no rules, not even which way the goal is. Press Run."
+          ? "Right now the agent knows nothing — no map, no rules, not even which way the goal is."
           : rate > 0.8
             ? "It has a policy. Follow the arrows from the start: that path was never programmed, only rewarded."
             : "Learning. Early episodes are mostly flailing into pits — that's the cost of exploration."}

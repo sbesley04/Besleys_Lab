@@ -1,10 +1,10 @@
 import Link from "next/link";
+import Hint from "@/app/_components/Hint";
 import NextUnlock from "./NextUnlock";
 import styles from "./gameFrame.module.css";
 
-// Shared chrome for a single game page: a back link to the arcade, the title,
-// and what the next win opens, with the game itself as children. Keeps every game page consistent
-// and makes new ones trivial to add.
+// Shared chrome for a game page: a way back to the arcade, the title with its
+// hint (lib/hints.ts), and what the next win opens.
 export default function GameFrame({
   title,
   children,
@@ -20,7 +20,7 @@ export default function GameFrame({
             ← Arcade
           </Link>
         </nav>
-        <h1 className={styles.title}>{title}</h1>
+        <Hint><h1 className={styles.title}>{title}</h1></Hint>
         <NextUnlock />
       </header>
       <div className={styles.content}>{children}</div>

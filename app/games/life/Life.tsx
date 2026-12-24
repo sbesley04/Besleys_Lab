@@ -152,11 +152,6 @@ export default function Life() {
         </span>
       </div>
 
-      <p className={styles.help}>
-        Click or drag to draw a pattern while paused, then press Play. Keyboard: arrows + Space. {COLS}×{ROWS} grid; cells off
-        the edge count as dead.
-      </p>
-
       <SaveSlot<GameState>
         game="life"
         getState={() => stateRef.current}

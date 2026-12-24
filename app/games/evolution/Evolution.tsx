@@ -282,14 +282,6 @@ export default function Evolution() {
               : "Traits are drifting. Starve them or flood them with food and watch the balance shift."}
       </p>
 
-      <p className={styles.help}>
-        Each generation, a creature that finds no food dies, one food survives, and two or more
-        survives <em>and</em> reproduces with a small mutation. Bigger and faster creatures reach
-        more food but burn energy far quicker — speed costs roughly v², size roughly s³ — so there
-        is no strictly best creature, only one that fits this environment. Change the environment
-        and the population will chase it, but only as fast as mutation and death allow.
-      </p>
-
       <SaveSlot<SavePayload>
         game="evolution"
         getState={() => ({ world: worldRef.current })}

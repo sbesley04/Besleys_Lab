@@ -121,7 +121,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { key: "egg-rusty", game: "secret", icon: "antlers", title: "The Lake Is Calling", desc: "Ask the terminal about a certain lake.", hidden: true,
     riddle: "The arcade terminal knows a quiet place with a mill beside it." },
   { key: "egg-jeb", game: "secret", icon: "rainbow", title: "jeb_", desc: "An old name tag still works here.", hidden: true,
-    riddle: "An old name, an underscore, and every colour of wool." },
+    riddle: "An old name, an underscore, and every color of wool." },
   { key: "egg-grid", game: "secret", icon: "grid", title: "End of Line", desc: "Take the whole site to the Grid.", hidden: true,
     riddle: "Up, up, and you know the rest. Hold on to something." },
 ];

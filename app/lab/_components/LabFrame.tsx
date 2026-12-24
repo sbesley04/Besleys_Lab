@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Hint from "@/app/_components/Hint";
 import NextPrev from "@/app/_components/NextPrev";
 import { demos } from "../registry";
 import styles from "../lab.module.css";
@@ -33,7 +34,7 @@ export default function LabFrame({
           ← All labs
         </Link>
         <p className={styles.eyebrow}>Interactive notebook</p>
-        <h1 className={styles.pageTitle}>{title}</h1>
+        <Hint><h1 className={styles.pageTitle}>{title}</h1></Hint>
         <p className={styles.aside}>{takeaway}</p>
       </header>
       {children}

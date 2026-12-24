@@ -156,13 +156,6 @@
 .hardDrop { grid-area: drop; }
 .pauseControl { grid-area: pause; }
 
-.help {
-  font-family: var(--font-body);
-  font-size: 0.8rem;
-  color: var(--ink-soft);
-  line-height: 1.5;
-  margin: 0;
-}
 
 /* Overlay shown for idle / paused / game-over states. */
 .overlay {
@@ -326,6 +319,5 @@
     gap: 0.75rem;
   }
   .touchControls,
-  .sidebar > .help,
   .sidebar > :last-child { grid-column: 1 / -1; }
 }
