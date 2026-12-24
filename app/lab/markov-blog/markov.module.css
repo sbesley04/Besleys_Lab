@@ -1,0 +1,84 @@
+.fresh {
+  margin: 0;
+  padding: 0.6rem 0.9rem;
+  border-left: 3px solid var(--accent);
+  background: var(--paper-deep);
+  font-size: 0.92rem;
+}
+
+.desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 15.5rem;
+  gap: 1.25rem;
+  align-items: start;
+}
+
+/* The post itself, typed on a clean sheet. */
+.sheet {
+  min-height: 19rem;
+  padding: clamp(1.1rem, 4vw, 2rem) clamp(1.1rem, 4vw, 2.2rem);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: var(--print);
+  box-shadow: var(--shadow-rest);
+}
+.title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.45rem, 4vw, 1.95rem);
+  line-height: 1.15;
+  text-wrap: balance;
+}
+.byline { margin: 0.35rem 0 1.1rem; color: var(--ink-soft); font-size: 0.84rem; }
+.text { border-radius: 2px; line-height: 1.85; }
+.text:focus-visible { outline: 2px solid var(--accent); outline-offset: 8px; }
+.text p { margin: 0 0 1em; }
+.text p:last-child { margin-bottom: 0; }
+
+.word { cursor: pointer; border-radius: 2px; }
+.word:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.phrase {
+  text-decoration: underline 2px color-mix(in srgb, var(--c) 62%, transparent);
+  text-underline-offset: 0.3em;
+  text-decoration-skip-ink: none;
+}
+.on, .on:hover { background: color-mix(in srgb, var(--accent) 26%, transparent); }
+/* Unwritten words keep their place so the sheet doesn't grow as it types. */
+.text [data-hidden] { visibility: hidden; }
+
+.side { display: grid; gap: 1.4rem; }
+/* The list changes length with every word. Hold the space. */
+.choices { min-height: 11.5rem; }
+.side h3 { font-family: var(--font-body); overflow-wrap: anywhere; }
+.only { margin: 0; font-size: 0.92rem; }
+.rest { margin: 0.45rem 0 0; color: var(--ink-soft); font-size: 0.8rem; }
+
+.bars, .lenders { display: grid; gap: 0.4rem; margin: 0; padding: 0; list-style: none; font-size: 0.9rem; }
+.bars li { display: grid; grid-template-columns: 5.4rem 1fr 2.4rem; gap: 0.5rem; align-items: center; color: var(--ink-soft); }
+.bars li[data-took] { color: var(--ink); font-weight: 650; }
+.option { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar { height: 0.55rem; background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.bar i { display: block; height: 100%; background: color-mix(in srgb, var(--ink) 34%, transparent); transform-origin: left; }
+.bars li[data-took] .bar i { background: var(--accent); }
+.share { color: var(--ink-soft); font-size: 0.8rem; font-variant-numeric: tabular-nums; text-align: right; }
+
+.lenders li { display: grid; grid-template-columns: 1fr auto; gap: 0.6rem; padding-left: 0.7rem; border-left: 3px solid var(--c); line-height: 1.35; }
+.lenders a { color: inherit; }
+
+/* On a phone the choices ride along the bottom of the screen while the post is
+   in view, since the word you tapped can be a long way above them. */
+@media (max-width: 760px) {
+  .desk { display: block; }
+  .side { display: contents; }
+  .sheet { min-height: 0; }
+  .choices {
+    position: sticky;
+    bottom: 0;
+    min-height: 8.4rem;
+    margin: 0 -0.35rem 1.1rem;
+    padding: 0.8rem 0.35rem 0.7rem;
+    border-top: 1px solid var(--line);
+    background: var(--paper);
+  }
+  .bars li:nth-child(n + 4):not([data-took]) { display: none; }
+}

@@ -6,6 +6,7 @@ import { slugify } from "@/lib/slug";
 import { canEditContent } from "@/lib/validation";
 import { isSafeImageSource } from "@/lib/images";
 import { isPostChannel } from "@/lib/posts";
+import { forgetCorpus } from "@/lib/corpus";
 
 // Item endpoints for a single post.
 //   PUT    /api/posts/:id → update
@@ -53,6 +54,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         publishedAt,
       },
     });
+    forgetCorpus();
     return NextResponse.json(post);
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
@@ -77,5 +79,6 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   }
 
   await prisma.post.delete({ where: { id } }).catch(() => null);
+  forgetCorpus();
   return NextResponse.json({ ok: true });
 }

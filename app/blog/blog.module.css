@@ -96,3 +96,5 @@
     aspect-ratio: 16 / 9;
   }
 }
+
+.machineNote { margin: 2.25rem 0 0; color: var(--ink-soft); font-size: 0.95rem; }

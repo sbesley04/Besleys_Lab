@@ -17,7 +17,7 @@ export default function SiteFooter() {
         </span>
         <span className="margin-note">
           <ThemeAtmosphere />
-          <GridText paper="thanks for stopping by ✌︎" grid="end of line ▮" />
+          <GridText paper="thanks for stopping by" grid="end of line ▮" />
         </span>
         <span className="site-footer-copyright">© {year} Samuel Besley</span>
       </div>

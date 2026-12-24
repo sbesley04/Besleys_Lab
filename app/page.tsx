@@ -4,8 +4,10 @@ import FieldNotebook from "./_components/FieldNotebook";
 import GridSwitch from "./_components/eggs/GridSwitch";
 import GridHome from "./_components/eggs/GridHome";
 import HomeHero from "./_components/home/HomeHero";
+import MachineLine from "./_components/home/MachineLine";
 import { prisma } from "@/lib/prisma";
 import { PUBLIC_POSTS } from "@/lib/posts";
+import { getMachineLines } from "@/lib/corpus";
 import { DEFAULT_FIELD_NOTES, type FieldNoteEntry } from "@/lib/fieldNotes";
 import { featuredProjects } from "@/lib/featuredProjects";
 import { games } from "@/app/games/registry";
@@ -24,7 +26,7 @@ import headshot from "@/public/photos/headshot-glasses.jpg";
 //
 // Sections: hero (pinned portrait + scrolling "beats" about the site) →
 // selected work (lib/featuredProjects.ts) → latest writing (only when posts
-// exist) → field notebook. The Konami Grid swaps the whole paper subtree for
+// exist) → a line from the Markov machine → field notebook. The Konami Grid swaps the whole paper subtree for
 // GridHome, exactly as before.
 // ---------------------------------------------------------------------------
 
@@ -35,7 +37,7 @@ const dateFmt = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric
 export default async function HomePage() {
   // Every query degrades independently: a cold or unreachable DB still
   // renders the page with defaults.
-  const [dbNotes, posts, postCount, bookCount] = await Promise.all([
+  const [dbNotes, posts, postCount, bookCount, machine] = await Promise.all([
     prisma.fieldNote.findMany({ orderBy: { position: "asc" } }).catch(() => []),
     prisma.post
       .findMany({
@@ -47,6 +49,7 @@ export default async function HomePage() {
       .catch(() => []),
     prisma.post.count({ where: PUBLIC_POSTS }).catch(() => 0),
     prisma.book.count({ where: { published: true } }).catch(() => 0),
+    getMachineLines().catch(() => null),
   ]);
 
   const fieldNotes: FieldNoteEntry[] =
@@ -152,6 +155,8 @@ export default async function HomePage() {
               </ul>
             </section>
           )}
+
+          {machine && machine.lines.length > 0 && <MachineLine {...machine} />}
 
           {/* --- Field notebook ------------------------------------------------ */}
           <section className={styles.section} aria-labelledby="field-notebook-title">

@@ -32,6 +32,18 @@ export const featuredProjects: FeaturedProject[] = [
     accent: "var(--dossier-slate)",
   },
   {
+    slug: "markov-blog",
+    title: "The Markov blog machine",
+    category: "data-science",
+    period: "Always learning",
+    description:
+      "A language model small enough to watch think. It reads every post on this blog, trains itself in your browser, and writes a new one a word at a time, showing the choices it had at each word and which post taught it every phrase. Publish something and it has read it by the next visit.",
+    tech: ["TypeScript", "Language modeling", "React"],
+    links: [{ label: "Watch it write", href: "/lab/markov-blog" }],
+    mark: "P(w)",
+    accent: "var(--dossier-moss)",
+  },
+  {
     slug: "nyc-airbnb",
     title: "NYC Airbnb price prediction",
     category: "data-science",

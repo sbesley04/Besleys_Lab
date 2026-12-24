@@ -15,6 +15,13 @@ export interface DemoMeta {
 
 export const demos: DemoMeta[] = [
   {
+    slug: "markov-blog",
+    title: "Markov Blog Machine",
+    blurb: "It has read every post on this blog, and it writes new ones while you watch. New posts go straight in.",
+    takeaway: "How much of writing is just conditional probability over the last few words.",
+    topic: "language",
+  },
+  {
     slug: "gradient-descent",
     title: "Gradient Descent",
     blurb: "Drop a marble on a loss surface and watch it roll. Race SGD, momentum, and Adam.",
@@ -62,13 +69,6 @@ export const demos: DemoMeta[] = [
     blurb: "A rare disease, an accurate test, and a positive result. Now what?",
     takeaway: "Why a 99%-accurate test can still be wrong most of the time it says yes.",
     topic: "probability",
-  },
-  {
-    slug: "markov-blog",
-    title: "Markov Blog Machine",
-    blurb: "An n-gram chain trained live on this site's own posts. Slide n from noise to me.",
-    takeaway: "How much of writing is just conditional probability over the last few words.",
-    topic: "language",
   },
   {
     slug: "q-learning",

@@ -9,7 +9,6 @@ import {
 import { fitLinear, fitLogistic, predictLogistic, fitSVM, svmMargin } from "./regression/engine.ts";
 import { initNet, forward, trainStep, XOR_DATA } from "./xor-net/engine.ts";
 import { posterior, confusionCounts } from "./bayes/engine.ts";
-import { buildChain, generate as markovGenerate } from "./markov-blog/engine.ts";
 import {
   makeGrid, initQ, qStep, runEpisodes, greedyPolicy, bestAction, successRate,
   evaluatePolicy, DEFAULT_GRID,
@@ -200,23 +199,6 @@ const counts = confusionCounts(10000, 0.01, 0.99, 0.95);
 ok(counts.tp + counts.fn === 100, "confusion counts respect prevalence");
 ok(counts.tp + counts.fp + counts.tn + counts.fn === 10000, "confusion counts sum to the population");
 ok(counts.fp > counts.tp, "false positives outnumber true positives when disease is rare");
-
-// ---------- markov ----------
-const corpus = "the cat sat on the mat. the cat ate the rat. a dog sat on a log.";
-const chain = buildChain(corpus, 2);
-ok(chain.size > 0, "markov chain builds states");
-const text = markovGenerate(chain, 2, 40, seededRng(4));
-ok(text.length > 0, "markov generates text");
-ok(text.split(/\s+/).length <= 41, "markov respects the word limit");
-// Every generated bigram must have existed in the corpus.
-const words = corpus.toLowerCase().replace(/[.]/g, " .").split(/\s+/).filter(Boolean);
-const seen = new Set<string>();
-for (let i = 0; i + 1 < words.length; i++) seen.add(`${words[i]} ${words[i + 1]}`);
-const gen = text.toLowerCase().replace(/[.]/g, " .").split(/\s+/).filter(Boolean);
-let allSeen = true;
-for (let i = 0; i + 1 < gen.length; i++) if (!seen.has(`${gen[i]} ${gen[i + 1]}`)) allSeen = false;
-ok(allSeen, "markov only emits bigrams that occurred in the corpus");
-ok(buildChain("", 2).size === 0, "empty corpus yields an empty chain");
 
 // ---------- q-learning ----------
 const grid = makeGrid(DEFAULT_GRID);

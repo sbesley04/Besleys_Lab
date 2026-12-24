@@ -122,6 +122,7 @@
 .button {
   display: inline-flex;
   align-items: center;
+  gap: 0.45rem;
   justify-content: center;
   min-height: 44px;
   font-family: var(--font-body);

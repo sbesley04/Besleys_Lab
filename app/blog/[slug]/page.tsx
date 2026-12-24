@@ -109,6 +109,11 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
           <p className={styles.emptyBody}>This note is still being assembled.</p>
         )}
       </article>
+      {isPublic(post) && (
+        <p className={styles.machineNote}>
+          The <Link href="/lab/markov-blog">Markov blog machine</Link> has read this one too. See what it made of it.
+        </p>
+      )}
       <NextPrev
         previous={index > 0 ? destination(published[index - 1]) : undefined}
         next={index >= 0 ? destination(published[index + 1]) : undefined}

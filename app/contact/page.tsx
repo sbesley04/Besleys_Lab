@@ -104,7 +104,7 @@ export default function ContactPage() {
       </div>
 
       <p className="margin-note" style={{ marginTop: "2rem" }}>
-        feel free to just say hi ✌︎
+        feel free to just say hi
       </p>
     </main>
   );

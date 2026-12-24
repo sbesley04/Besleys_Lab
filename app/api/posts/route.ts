@@ -5,6 +5,7 @@ import { requireApiStaff } from "@/lib/api";
 import { slugify } from "@/lib/slug";
 import { isSafeImageSource } from "@/lib/images";
 import { isPostChannel } from "@/lib/posts";
+import { forgetCorpus } from "@/lib/corpus";
 
 // Collection endpoints for blog posts.
 //   GET  /api/posts  → list all posts (admin only; includes drafts)
@@ -52,6 +53,7 @@ export async function POST(req: NextRequest) {
         authorId: auth.user.id,
       },
     });
+    forgetCorpus();
     return NextResponse.json(post, { status: 201 });
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
