@@ -15,9 +15,13 @@ function counted(rule: Rule, have: number, need: number): string {
   return "";
 }
 
+/** Pages in the arcade that aren't games, so nothing there is won. */
+const NOT_GAMES = new Set(["casino", "prizes", "collection"]);
+
 export default function NextUnlock() {
   const { wallet } = useWallet();
   const slug = usePathname().split("/")[2] ?? "";
+  if (NOT_GAMES.has(slug)) return null;
   const next = wallet ? nextUnlock(slug, wallet) : null;
   return (
     <p className={styles.next}>

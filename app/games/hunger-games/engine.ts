@@ -157,7 +157,7 @@ const REGION_FLAVOUR: Record<Biome, string[]> = {
   forest: ["the forest", "the dense treeline", "the dark undergrowth"],
   mountain: ["the rocky slopes", "the high ridgeline", "the boulder field"],
   water: ["the lake shore", "the river bend", "the still water"],
-  cornucopia: ["the Cornucopia", "the golden horn", "the centre of the arena"],
+  cornucopia: ["the Cornucopia", "the golden horn", "the center of the arena"],
   swamp: ["the swamp", "the murky wetlands", "the reed-choked bog"],
   hills: ["the rolling hills", "the high ground", "the grassy ridgeline"],
   desert: ["the sand flats", "the dry wastes", "the scorched plain"],
@@ -1003,7 +1003,7 @@ class Sim {
         return `${r.choice(HAZARD_ESCAPE[ev.data ?? ""] ?? ["Scrambles clear."])} (${ev.data})`;
       case "ring":
         return r.choice([
-          `Caught outside the safe zone as the ${this.params.borderDisaster} advances. Runs for the shrinking centre.`,
+          `Caught outside the safe zone as the ${this.params.borderDisaster} advances. Runs for the shrinking center.`,
           `The ${this.params.borderDisaster} closes in — takes damage crossing back inside the ring.`,
         ]);
       default:

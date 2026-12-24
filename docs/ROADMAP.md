@@ -1,54 +1,39 @@
 # Roadmap
 
-Rewritten December 2026, after the terminal change. It replaces the old arcade
-and lab wish list, which is still in this file's git history.
+What's done, what's next, and what's loose. `AGENTS.md` says what the site is and
+the direction it's heading; this is the list to work from.
 
-## Where the site stands
+## Done in December 2026: the antique overhaul
 
-Besley's Lab is two places:
+- Generated images are gone. Cards, papers, plants, and rewards are real antiques,
+  credited on the Collection page.
+- Winning games opens decks, boards, and themes. Zinc comes from playing more than
+  from waiting, and every prize does something.
+- The game room was redrawn and shows your scores, deck, and purchases.
+- The Konami code sweeps the Grid across the page, and phones can enter it from the
+  cabinet joystick.
+- Every game and demo has one hint, which leaves once you've read it.
+- The Markov machine reads each new post as it's published, writes a post word by
+  word, and is a featured project.
 
-- **The paper site** is the résumé: home, projects, about, contact, résumé. The
-  blog, lab, games, and library sit behind one tab, the **terminal**, as folders
-  you can type through, click through, or read as a plain list. Tucked away, not
-  secret.
-- **The Grid** is what the Konami code opens: only games, plus the **back room**,
-  a second blog that appears nowhere else.
-
-## Decided
-
-- The original paper design stays; the nav is what changed.
-- Blog, lab, games, and library are tucked away, not secret. Direct links to
-  posts, demos, games, and books keep working.
-- The Konami space is only games, plus its own hidden blog.
-
-## Built this way, easy to change
-
-Choices made while building, not yet confirmed:
-
-- The game room and the bookshelf stay as pages. The lab grid and the blog index
-  are gone; the terminal does their job.
-- Games can be reached from both the terminal and the Grid.
-- The back room is unlisted, not private.
+The design is in `docs/superpowers/specs/2026-12-24-antique-overhaul-design.md`.
 
 ## Next
 
-In order:
-
-1. **Write the first back-room post.** It's empty until then. In the post form,
-   set Blog to "Back room".
-2. **Watch whether people find things.** Vercel Analytics is already on the site.
-   If visits to the lab or blog drop too far, the first fixes are to open the
-   terminal in list view on phones, or to give one section its own tab again.
-3. **Decide about the home page.** Its "What's inside" list still names Lab, Blog,
-   Games, and Library, and links into the terminal's folders. Keep it as a
-   signpost, or trim it so the terminal is the only way in.
-4. **Retake the README screenshots** once the change is live.
+1. **Publish a few posts.** The Markov machine gets better with each one. Until it
+   has about 250 words it leans on a page of stand-in notes, and says so.
+2. **Write the first back-room post.** In the post form, set Blog to "Back room".
+3. **Check the analytics after a month.** If visits to the lab or blog drop too far,
+   open the terminal in list view on phones, or give one section its own tab again.
+4. **Pick from "Where it's going"** in `AGENTS.md`. The posts that go with each demo
+   are the cheapest and do the most for a visitor.
 
 ## Loose ends
 
-- **Sprites are placeholders.** The Junimo, sheep, bladderfish, grub, and Zote are
-  hand-drawn SVG standing in for real pixel art.
-- **The Grid needs a keyboard to enter.** Phones can leave it but not get in.
+- **Two cameos are still drawn in code:** the Junimo and the bladderfish. The
+  others are engravings now.
+- **The Calvin and Hobbes bookend is a product photo** with its background still in
+  it, so it looks dark on the shelf. A cut-out would fix that.
 - **Production deploys run `prisma db push --accept-data-loss`**
-  (`scripts/prepare-vercel.mjs`), so a schema change that drops or narrows a
-  column deletes that data without asking. Only add columns until that changes.
+  (`scripts/prepare-vercel.mjs`), so a schema change that drops or narrows a column
+  deletes that data without asking. Only add columns until that changes.

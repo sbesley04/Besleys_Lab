@@ -36,8 +36,9 @@ The site has four main parts:
   unit-tested engine.
 - **The Library.** A bookshelf drawn entirely in CSS. Visitors can pull a book's
   spine to read my review and sign in to leave their own.
-- **Accounts and progression.** Saved games, achievements, personal bests, and
-  replayable simulation runs, all backed by a role-based auth system.
+- **Accounts and progression.** Winning games opens antique card decks, boards, and
+  color themes. Saved games, achievements, and personal bests follow you when you
+  sign in, and guests get all of it in their own browser.
 
 <table>
   <tr>
@@ -68,10 +69,16 @@ its page.
 | [Linear vs. Logistic](https://sbesley.com/lab/regression) | Classic models | The same machinery predicting a number vs. a probability, with residuals drawn in |
 | [A Net Learns XOR](https://sbesley.com/lab/xor-net) | Neural networks | A 2-2-1 network training weight by weight until the hidden layer finds the feature |
 | [Bayes' Theorem](https://sbesley.com/lab/bayes) | Probability | Why a 99%-accurate test can still be wrong most of the time it says yes |
-| [Markov Blog Machine](https://sbesley.com/lab/markov-blog) | Language | An n-gram chain trained live on this site's own blog posts |
+| [Markov Blog Machine](https://sbesley.com/lab/markov-blog) | Language | A small language model that reads every post on this blog as it's published, writes new ones a word at a time, and shows the choices it had |
 | [Q-Learning Gridworld](https://sbesley.com/lab/q-learning) | Reinforcement learning | An agent learns a policy for a dangerous grid from rewards alone |
 
 ## The Arcade
+
+The arcade is a room drawn in perspective, and it changes as you play: your best
+scores are on the cabinets and your deck is on the card table. The decks are real,
+from an 1850s Dickens character game to a Florentine pack from the 1600s, all from
+open museum and library collections and credited on the
+[Collection](https://sbesley.com/games/collection) page.
 
 | Category | Games |
 | --- | --- |
@@ -111,7 +118,7 @@ Because of this split, the math is tested directly:
 - Hunger Games runs are checked for determinism, for always reaching an ending,
   and for JSON import/export round-trips.
 
-`npm test` runs ten test suites with no test framework, using Node's built-in
+`npm test` runs every suite with no test framework, using Node's built-in
 TypeScript stripping.
 
 ### Registry-driven architecture
@@ -119,8 +126,8 @@ TypeScript stripping.
 The arcade and the Lab each read from a single registry file
 ([`app/games/registry.ts`](app/games/registry.ts),
 [`app/lab/registry.ts`](app/lab/registry.ts)). To add a game, you add one entry
-and one folder. The hub page, save-slot validation, and categories update
-automatically.
+and one folder. The room, the terminal, save-slot validation, and categories
+update automatically.
 
 ### Progression that works for guests
 
@@ -168,6 +175,10 @@ color, font, and shadow is a CSS variable in
 [`app/globals.css`](app/globals.css). As a result, nine alternate color themes
 and a full hidden re-skin work without changing any component code.
 
+The pictures are antiques: Thomas Bewick's wood engravings, Ernst Haeckel's plates,
+block-printed papers, and old playing cards. Each has a named source in
+[`lib/artCredits.ts`](lib/artCredits.ts).
+
 ### Performance
 
 - Plots with more than about 1,000 marks draw to `<canvas>` instead of SVG. That
@@ -213,7 +224,8 @@ app/
 lib/                      auth, session guards, validation, achievements, sound
 prisma/                   schema, migrations, seed
 scripts/                  prepare-vercel.mjs (deploy prep), create-user.ts
-docs/                     ROADMAP.md, screenshots
+docs/                     ROADMAP.md, design notes, screenshots
+AGENTS.md                 The guide: what the site is, how it's built, where it's going
 ```
 
 ---

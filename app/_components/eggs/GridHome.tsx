@@ -44,7 +44,7 @@ const GRID_ONLY_PROGRAMS = [
 const GRID_PROGRAMS = [...games, ...GRID_ONLY_PROGRAMS];
 
 // --- Deterministic seeds ----------------------------------------------------
-// The CLAUDE.md gotcha that bites hardest here: anything random or clock-derived
+// The AGENTS.md lesson that bites hardest here: anything random or clock-derived
 // has to render a *fixed* value on the server and only start moving in a mount
 // effect, or hydration mismatches. Nothing below is recomputed during render,
 // and Math.random() is only ever reached from inside the interval callback.
@@ -170,7 +170,7 @@ export default function GridHome() {
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const id = window.setInterval(() => {
       // Jitter is computed *outside* the updaters: strict mode invokes updater
-      // functions twice, so they have to stay pure (CLAUDE.md).
+      // functions twice, so they have to stay pure (AGENTS.md).
       const nextLink = 99 + Math.random() * 0.9;
       const nextBar = 1 + Math.floor(Math.random() * 9);
       setCycle((c) => c + 1);

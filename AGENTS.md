@@ -1,240 +1,298 @@
-# Besley's Lab — working notes
+# Besley's Lab
 
-Personal site of Samuel Besley: blog, projects, digital library, an arcade of
-browser games, and `/lab/*` — interactive machine-learning demos. The blog,
-lab, games, and library are all reached through one nav tab, `/terminal`; the
-Konami code turns the site into a game-only space with its own hidden blog. Next.js App
-Router + Prisma + NextAuth. Built by hand; no UI framework, no chart library,
-no game engine. The one animation dependency is `motion` (`motion/react`), used
-only by the home hero's scroll effects (`app/_components/home/HomeHero.tsx`).
+The guide to this site: what it is, how it's built, and where it's going. If the
+code and this file disagree, the code is right; fix this file in the same change.
+
+Sam Besley's personal site. A résumé on the surface, and under it a workshop:
+a blog, nine machine-learning demos you can put your hands on, a bookshelf, and
+an arcade that remembers you. Next.js App Router, Prisma, NextAuth, hand-written
+CSS Modules. No UI kit, chart library, or game engine. The one animation
+dependency is `motion`, for the home hero only (`app/_components/home/HomeHero.tsx`).
+
+## What it's for
+
+Three kinds of people come here, and every change should help at least one
+without getting in the way of the others.
+
+1. **Someone deciding whether to hire or work with Sam.** They have ninety
+   seconds. Home, projects, and résumé answer them without a click wasted.
+2. **Someone who followed a link** to a post, a demo, or a game. That page has to
+   stand on its own: one idea, clear in the first screen, working on a phone.
+3. **Someone who stays.** For them the place gets deeper the longer they look:
+   things unlock, the room fills up, a second site turns up under the first.
+
+## What it should feel like
+
+**A paper notebook kept by someone who builds things.** Cream stock, black ink,
+graph paper, a margin note in pencil. Four rules follow from that:
+
+- **Real over generated.** Pictures are antiques with a named maker and an open
+  license, photographs Sam took, or drawings made in code. Never AI-generated
+  images. Add every borrowed picture to `lib/artCredits.ts`, which the
+  Collection page prints. Say who made it, when, and where it's from.
+- **Motion answers something.** A card moves because you moved it; a curve moves
+  because the algorithm did. Nothing drifts, wobbles, or bobs to look alive.
+- **Everything does something.** A prize that only sits there, a hint that
+  repeats the button beside it, a stat nobody acts on: cut it or make it work.
+- **Tucked away, never locked away.** Secrets are extra. Nobody has to win to
+  play, sign in to try, or guess to find the blog.
+
+**Voice:** plain, short, a little dry. Say what a thing does. American spelling.
+No emoji and no exclamation marks in the interface; `test:emoji` enforces the
+first. Icons come from `app/_components/Icon.tsx`.
 
 ## Commands
 
 ```bash
-npm run dev          # dev server
-npm test             # all engine test suites (pure logic, no browser)
-npm run typecheck    # tsc --noEmit
-npm run lint         # next lint
+npm run dev              # dev server
+npm test                 # every engine suite: plain Node, no browser
+npm run typecheck
+npm run lint
 npm run prisma:migrate   # after editing prisma/schema.prisma
 ```
 
-Always run `npm test && npm run typecheck && npm run lint` before calling work
-done.
+**Work is done when all three checks pass and you have driven the change in a
+browser**: a phone width, a dark theme (`data-theme="noir"`), and the Grid if it
+shows up there. Tests prove the rules; only looking proves the page. To check a
+game, win it, don't just load it.
 
-## Aesthetic: "Paper Lab"
-
-Cream parchment, ink-black type, rust/aged-green accents, graph paper, photos
-taped in like prints, handwriting (Caveat) for margin notes. **Every color,
-font, and shadow comes from a CSS variable in `app/globals.css`** — never
-hardcode a hex in a component unless it's data-viz series color (those live in
-`app/lab/_components/plot.ts`). Token-driven styling is what lets the two
-secret themes work for free (see Easter eggs).
-
-## Architecture
+## Map
 
 ```
 app/
-  games/          arcade — registry.ts drives the hub; one folder per game
-    _components/  GameFrame (page chrome), SaveSlot (save/load to account)
-    registry.ts   ← add a game here + a folder; hub needs no edits
-    ArcadeHub.tsx client hub: game cards + Junimo + sheep + terminal + glider
-  terminal/       the Terminal tab: engine.ts (commands, paths, completion),
-                  tree.ts (folders from the registries + DB), Terminal.tsx
-  backroom/       the hidden blog, drawn only on the Grid
-  lab/            ML demos — same pattern, own registry (no index page)
-    _components/  LabFrame, PointCanvas, Axes, Controls, plot.ts (scales/palette)
-    registry.ts   ← add a demo here + a folder
-  api/            route handlers; every query scoped to the session user
+  page.tsx         home: hero, selected work, writing, the machine's line, pictures
+  terminal/        the one nav tab for blog, lab, games, and library
+  lab/             ML demos, one folder each, listed in registry.ts
+  games/           the arcade, one folder per game, listed in registry.ts
+    _room/         the game room at /games
+    _components/   GameFrame, PlayingCard, NextUnlock, SaveSlot, WalletBar
+    casino/ prizes/ collection/   slot machine, prize counter, everything unlocked
+  blog/ backroom/  the two blogs (the second is drawn only on the Grid)
+  library/         the bookshelf
+  api/             route handlers; every query is scoped to the session user
+  _components/     site-wide pieces; eggs/ holds the Grid and the cameos
 lib/
-  posts.ts        the two blogs: PUBLIC_POSTS / BACKROOM_POSTS query filters
-  gameSpace.ts    which paths exist on the Grid
-  achievements.ts achievement definitions (single source of truth)
-  arcade.ts       client-side progression: unlock(), recordPlayed(), postResult()
-  saves.ts        save-payload rules; GAME_SLUGS derives from the registry
-  sound.ts        tiny WebAudio effects (no audio assets)
-prisma/schema.prisma
+  unlocks.ts       what winning opens          wallet.ts    zinc and win counts
+  prizes.ts        what zinc buys              hints.ts     how to play, everywhere
+  decks.ts boards.ts themes.ts                 artCredits.ts where the art is from
+  corpus.ts        what the blog machine reads  posts.ts    the two blogs' filters
+  arcade.ts        unlock(), recordWin(), postResult()
+public/
+  decks/ boards/ papers/ engravings/ plants/   the antique art, all WebP
 ```
 
-### The engine/component split (important)
+## How things are built
 
-Every game and demo separates **pure logic** from **React**:
+**Rules in one file, screen in another.** Every game and demo has an `engine.ts`
+(no React, no DOM, deterministic, `rng` and `now` passed in) and a component that
+owns the loop, input, and drawing. `engine.test.ts` is a plain script with an
+`ok(cond, name)` helper and a fail count; add it to `package.json` and to the
+`test` chain. This is why the math can be trusted: gradients are checked against
+finite differences, the slot machine's return is enumerated exactly, Minesweeper's
+first click is swept over many seeds. Files that tests import use relative
+imports with the `.ts` extension, not `@/`.
 
-- `engine.ts` — no React, no DOM, deterministic, `rng` injectable as a
-  parameter so tests can seed it. All rules live here.
-- `Component.tsx` — owns the loop, input, and painting. A dumb router.
-- `engine.test.ts` — plain `node --experimental-strip-types`, no test
-  framework. Style: `const ok = (cond, name) => ...` then a `fail` counter and
-  `process.exit(fail ? 1 : 0)`. Register the script in package.json and append
-  it to the `test` chain.
+**Registries, not wiring.** Pages, menus, the terminal, the room, and save slots
+read from registries. If adding something means editing five files that only list
+things, build the registry instead.
 
-This is why the engines are trustworthy: gradient math is checked against
-finite differences, k-means inertia is asserted non-increasing, Minesweeper's
-first-click safety is swept over 25 seeds, etc.
+**Tokens, not colors.** Every color, font, and shadow is a CSS variable from
+`app/globals.css`; that's what lets nine themes and the Grid work without touching
+components. Exceptions: data-series colors in `app/lab/_components/plot.ts`, and
+artwork.
 
-## Adding a game
+### Adding a game
 
-1. Append to `app/games/registry.ts` (slug, title, blurb, renderer).
-2. Create `app/games/<slug>/` with `engine.ts`, `engine.test.ts`,
-   `<Name>.tsx`, `page.tsx` (wrap in `GameFrame`), `<name>.module.css`.
-3. Add the test script to package.json and the `test` chain.
-4. In the component: `recordPlayed("<slug>")` on mount, `postResult(...)` on
-   finish, `unlock(...)` for achievements, `<SaveSlot>` if it has state worth
-   keeping.
-5. Add achievements to `lib/achievements.ts` and the slug to `LAB_RAT_SLUGS`
-   in `lib/arcade.ts`.
+1. Add it to `app/games/registry.ts` and make `app/games/<slug>/` with
+   `engine.ts`, `engine.test.ts`, `<Name>.tsx`, `<name>.module.css`, and `page.tsx`
+   wrapped in `GameFrame`. Its drawer in the room and its terminal entry appear by
+   themselves.
+2. Call `recordPlayed(slug)` on mount, `recordWin(slug, mode)` on a win, and
+   `postResult(...)` when it ends. Use `<SaveSlot>` if there's a state worth keeping.
+3. Say what a win pays in `WIN_PAY` (`lib/wallet.ts`) and which group it counts
+   toward in `lib/unlocks.ts`. Tests fail if the groups and the registry disagree.
+4. Write its hint in `lib/hints.ts`. Tests fail without one.
+5. Add achievements to `lib/achievements.ts` and the slug to `LAB_RAT_SLUGS`.
 
-Adding a `/lab` demo is the same shape with `LabFrame`, `useDemoVisit(slug)`,
-and `LAB_DEMO_SLUGS`.
+A lab demo is the same shape with `LabFrame`, `useDemoVisit(slug)`, and
+`LAB_DEMO_SLUGS`.
 
-## The terminal
+### Adding a deck, board, or prize
+
+- **Deck:** one sheet at `public/decks/<id>.webp`, 13 columns (A to K) by 4 rows
+  (spades, hearts, diamonds, clubs), plus `<id>-back.webp`. Every deck prints the
+  same corner index, so any of them can be read fanned out. Add it to
+  `lib/decks.ts`, then its rule to `lib/unlocks.ts`, then its source to
+  `lib/artCredits.ts`.
+- **Board or theme:** `lib/boards.ts` or `lib/themes.ts`, then the same two.
+- **Prize:** `lib/prizes.ts`. `does` has to be a true sentence about something that
+  changes. Decor also needs drawing in `_room/`.
+
+## Progress
+
+Playing opens things. Winning is the only way to get a deck, board, or theme;
+zinc can't buy them, and nothing earned is ever taken back.
+
+- **`lib/unlocks.ts`** holds the rules, `lib/wallet.ts` counts the wins.
+  Both run on the server for people who are signed in and in the browser for
+  guests, through the single `applyAction()`. Put no wallet logic anywhere else.
+- **Zinc (Zn)** comes from playing. The first win in a game each day pays 20 to 80
+  by difficulty, and repeats pay a quarter. Also 40 a day for showing up, 25 per
+  achievement, and 4 an hour while away, for up to 12 hours. Playing once should
+  always beat waiting overnight; keep it that way when tuning.
+- **Never rename** an achievement key, prize id, deck id, or flag, and never raise
+  a threshold. People already have these. A stored wallet from any older version
+  has to load whole: `normalizeWallet()` and `mergeWins()` do that, with tests.
+- An id someone hasn't earned, or that no longer exists, falls back to the plain
+  one. Read it through `equippedIn()`, or `useDeck()` and `useBoard()` in a game.
+- Progress lives in the `Wallet.data` JSON column. New progress needs no migration.
+- Achievement zinc for signed-in people is credited by `/api/achievements` from
+  rows it really inserted. `parseClientAction` drops any request to claim it.
+- Wallet writes check a version and retry, so parallel spins conserve zinc.
+- The slot machine's return is pinned between 90% and 98%, and printed on the
+  machine. It announces a win after the reels stop, not before.
+- `GameResult` keeps one row per finished game; `/api/results` aggregates in SQL.
+
+## The room
+
+`/games` is drawn in one-point perspective from Sam's sketch. The vanishing point
+is (800, 400) in a 1600 by 1000 view. Place things with the helpers in
+`_room/perspective.ts` instead of by eye. Furniture is grouped into `STATIONS`
+(`GameRoom.tsx`); each opens a drawer of games or goes to a page. Hit areas are
+HTML buttons laid over the drawing, so they work with a keyboard.
+
+The room reflects the player: best scores on the cabinets, the deck in use on the
+table, a fish for every different game won. New furniture should do the same.
+
+## Hints
+
+`lib/hints.ts` has one entry per game and demo: the aim, only the controls the
+screen doesn't show, and the thing you'd tell a friend after watching them lose.
+`<Hint>` opens it on the first visit and keeps it behind a `?` afterward. Don't
+print instructions anywhere else on the page.
+
+Secrets get a riddle that can be solved, never `???`. Each hidden achievement also
+has a fortune cookie that gives it away, and a test checks that.
+
+## The blog machine
+
+`/lab/markov-blog` is a language model small enough to watch think, and it's a
+featured project. It trains in the browser on every published main-blog post.
+
+- `getCorpus()` in `lib/corpus.ts` is the only way it gets text. It's cached, and
+  **every route that changes a post must call `forgetCorpus()`** so the next visit
+  has read it. It must never see drafts or the back room.
+- `lib/prose.ts` strips code, tables, links, and headings first, so it learns
+  sentences and not markup.
+- It never quotes more than eight words in a row from one post.
+- With too few posts it also reads a page of stand-in notes, and says so.
+
+## The terminal and the two blogs
 
 `/terminal` is the only way in from the nav to the blog, lab, games, and library.
-Sam wants those **tucked away, not secret**: direct links work, and the folders
-are clickable.
 
-- `/blog` and `/lab` have no index page; `next.config.js` redirects them (307)
-  to `/terminal?dir=…`. `/games` (the room) and `/library` (the shelf) are still
-  pages, listed as `game-room` and `bookshelf` in their folders.
-- **The folder and view live in the URL** (`?dir=lab`, `?view=list`), so back,
-  forward, and links into a folder all work. Link to a folder with
-  `/terminal?dir=<folder>`, never to `/blog` or `/lab`.
-- What a command means lives in `engine.ts` and is tested in
-  `engine.test.ts`. A new game or demo shows up from its registry by itself.
-- Links that print in the terminal must stay real `<a>`s: the first listing is
-  server-rendered, so the page works without typing (or JavaScript).
-- The prompt carries `data-konami="listen"` so the Konami code works while it has
-  focus; `EggEffects` ignores every other text field.
-- This is not the hidden arcade terminal (`SecretTerminal.tsx`), which `sudo` or
-  `besley` still opens.
+- The folder and view live in the URL (`?dir=lab`, `?view=list`). `/blog` and `/lab`
+  redirect there; `/games` and `/library` are still pages.
+- What a command means lives in `terminal/engine.ts`. Listings are real links and
+  the first one is rendered on the server, so it works without typing.
+- `sudo` anywhere, or `besley` on `/games`, opens a different, hidden terminal
+  (`eggs/SecretTerminal.tsx`).
 
-## Two blogs
+`Post.channel` is `"main"` or `"backroom"`. **Every public query filters with
+`PUBLIC_POSTS` or `BACKROOM_POSTS` from `lib/posts.ts`.** A bare
+`{ published: true }` leaks back-room posts. The back room is unlisted and not
+indexed, but it isn't private.
 
-`Post.channel` is `"main"` or `"backroom"`, picked in the post form. **Every
-public query must filter with `PUBLIC_POSTS` or `BACKROOM_POSTS` from
-`lib/posts.ts`** — a bare `{ published: true }` leaks back-room posts onto the
-paper site. The back room is unlisted and noindexed, not private: its posts are
-in the page payload.
+## The Grid
 
-## Progression system
+The Konami code, typed anywhere or played on a cabinet's joystick in the room,
+turns the site into a place that is only games, with its own hidden blog. It lasts
+for the session. The code again or an exit button sweeps you back; Esc drops you
+out at once.
 
-- **`Achievement`** (Prisma) — one row per user per key. Keys come from
-  `lib/achievements.ts`; the API rejects unknown ones. Never rename a key.
-- **`GameResult`** — one row per finished game: `event` is `"deal"` (started)
-  or `"win"`, plus `mode` (variant/difficulty), `timeMs`, `moves`, `score`,
-  and a small JSON `meta`. `/api/results` aggregates **in SQL** (`groupBy`) so
-  a personal best survives any number of later games.
-- **`lib/arcade.ts`** — `unlock()` writes to localStorage first (guests earn
-  achievements too), fires the toast event, then POSTs. `syncLocalToServer()`
-  flushes guest unlocks to the account once per browser session.
-- Trophy case renders on `/profile`; hidden achievements show as `???`.
+- **`eggs/inkSweep.ts` owns the way in and out.** The page's ink lights up from
+  where you last touched it, then the Grid sweeps out from the same spot. It's one
+  picture throughout: no black frame, no white one. Cleanup happens only in its
+  `finally`, and nothing it adds may take pointer events, so a failure can't leave
+  the page unclickable.
+- `setGrid()` in `lib/grid.ts` is the only switch. To leave from a button, fire
+  `LEAVE_GRID_EVENT`. Keep an exit on screen; phones have no Esc.
+- `GridBorder.tsx` keeps you inside the paths in `lib/gameSpace.ts` and puts you
+  back where you were when you leave.
+- **Scope every style to `:root[data-egg='tron']`.** Never edit a base rule for
+  the Grid's sake: the paper site and its nine themes must not change. Order is
+  `globals.css`, then `_styles/grid-motion.css`, then `_styles/grid-hud.css`.
+- Swap words with `<GridText>` and whole sections with `<GridSwitch>`.
+- Michroma has only a 400 weight. Don't glow body text.
 
-## Easter eggs and cameos (don't delete by accident)
+## Things hidden here
+
+Don't remove these by accident.
 
 | Where | What |
 |---|---|
-| Anywhere | Konami code → hyperspace jump into **the Grid** — see the section below |
-| The Grid home | Hidden **Light-Cycle** program; unavailable outside Grid mode |
-| `/games` | Type `besley` → secret terminal. `theme blueprint` unlocks the dark theme; `synthesize`, `train`, `lake`, `jeb_` are unlisted and grant hidden achievements |
-| Solitaire | ~1/100 Klondike deals contain a Joker (rank 0, wild, can't reach a foundation); playing it stamps the win "assisted" |
-| Game of Life | Draw a real glider → permanent drifting glider on the arcade hub |
-| `/games` hub | Junimo asleep behind a random card; sheep shears after 5 clicks |
-| Snake | 1/50 food pellets is a bladderfish (worth 5, plays a bloop) |
-| Terminal, `blog/` folder | Grub in a jar below the console — click to free it |
-| Any bad loss | Zote the Mighty recites a Precept (~30% chance) |
+| Anywhere | The Konami code opens the Grid |
+| The Grid's home | Light-Cycle, which exists nowhere else, and the back room |
+| The Grid, any card game | Its own deck. Win with it and you keep it |
+| `/games` | Type `besley`. The terminal there knows `synthesize`, `train`, `lake`, `jeb_`, and `theme <name>` |
+| `/games` | A Junimo asleep on the furniture; a sheep that can be sheared in five clicks |
+| Solitaire | One Klondike deal in a hundred holds a Joker: wild, and can't go to a foundation |
+| Game of Life | Draw a glider and one follows you to the arcade |
+| Snake | One pellet in fifty is a bladderfish, worth five |
+| Terminal, `blog/` | A grub in a jar |
+| A bad loss | Sometimes a beetle arrives to comment |
 
-Sprites are hand-rolled inline SVG placeholders — Sam intends to replace them.
+## Learned the hard way
 
-## "The Grid" — the Konami mode
+- **Random content needs a fixed seed on the server** and a real one after mount,
+  or hydration breaks.
+- **Never set state inside a state updater.** Strict mode runs updaters twice, and
+  it once double-counted epochs. Keep values that move together in one object.
+- **Freeze the clock when a game ends,** or the win banner reads 0:00.
+- **Clip SVG overlays.** `.plotSvg` lets axis labels overflow, so everything else
+  drawn on it needs a clip path.
+- **More than about 1,000 marks go on a canvas.** One demo shipped 1 MB of
+  `<rect>`s.
+- **Overriding a positioned layer?** Check which `inset` the base rule set. An
+  over-constrained box silently ignores `bottom`.
+- **Ambient motion** is transform and opacity only, pauses under `html.bl-idle`,
+  and stops for `prefers-reduced-motion`.
+- **`distDir` is `.next.nosync` locally,** because iCloud corrupts `.next`.
+- **`scripts/prepare-vercel.mjs` rewrites the database provider** from SQLite to
+  Postgres in the build container. Keep the schema SQLite-compatible (no enums or
+  scalar lists; JSON goes in `String`).
+- **Only production builds touch the database.** Previews share it. Production
+  runs `db push --accept-data-loss`, so only ever add columns.
+- **Background tabs throttle timers.** Bring the tab forward before timing
+  anything.
 
-↑↑↓↓←→←→BA anywhere fires a hyperspace jump into a Tron skin. Session-only.
-Konami again reverses it, Esc bails instantly, `prefers-reduced-motion` snaps
-without the cinematic. First entry grants the hidden `egg-grid` achievement.
+## Where it's going
 
-**The Grid is only games.** `GridBorder.tsx` sends any page outside
-`lib/gameSpace.ts` to the Grid's home, and puts you back where you jumped from
-when you leave. The header, footer, and sector strip swap to arcade links there;
-the strip's `back_room` is the only link to the hidden blog. Touch visitors have
-no Esc key, so keep an exit button on screen.
+The direction, so that small decisions add up. These are proposals until Sam picks
+them up; the working list is in `docs/ROADMAP.md`.
 
-```
-lib/grid.ts          setGrid() is the ONLY way to toggle. Fires `bl:egg-change`
-                     and grants the achievement. useOnGrid() subscribes.
-<GridText paper grid>   swaps a string per mode   (app/_components/eggs/)
-<GridSwitch paper grid> swaps a whole subtree     — app/page.tsx uses it to
-                        replace the paper home with GridHome
-GridHome.tsx         the Iron Man/JARVIS HUD landing: reticle, live telemetry,
-                     arcade programs as lock-on targets. Arcade-first by design.
-HyperspaceJump.tsx   the cinematic. Fixed-step sim decoupled from rAF.
-lib/sound.ts         warp* — layered sub/engine/noise/plate through one
-                     compressed bus.
-```
+**One place, not five sections.** The best things here happen where parts touch:
+the machine reads the blog, a win changes the room, a book could explain a demo.
+Prefer a link between two things that exist over a sixth thing.
 
-**Styling lives in three global files, in cascade order:** `globals.css`
-(tokens + jump + component restyles) → `_styles/grid-motion.css` (ambient
-background layers) → `_styles/grid-hud.css` (the HUD landing). Later files
-override earlier ones at equal specificity — that's deliberate, so the
-background layers are tuned from grid-motion rather than by editing globals.
-Per-game re-skins live in each game's own `*.module.css`.
+1. **Let the writing and the demos point at each other.** Each demo gets a short
+   post on what it taught Sam, and each post that mentions an idea links to where
+   you can touch it. Ninety seconds in a demo should end somewhere worth reading.
+2. **Give the machine a sibling.** A tiny attention model, trained in the browser on
+   the same posts, writing beside the Markov chain. Same corpus, same page layout,
+   and the difference between them is the lesson.
+3. **A reason to come back tomorrow.** One shared puzzle a day (the same deal, board,
+   or grid for everyone, seeded by the date) and a line you can copy to a friend. No
+   streak guilt and no notifications.
+4. **Let the room keep going.** Seasons outside the window, new decks as good sources
+   turn up, a shelf for things found on the Grid. Each has to come from something
+   the player did.
+5. **Make the Grid worth staying on.** Games that only make sense there, and writing
+   in the back room that isn't anywhere else.
 
-**Rules for touching any of this:**
-
-- **Everything must be scoped `:root[data-egg='tron']`** (or
-  `:global(:root[data-egg='tron'])` in a module). Never change a base rule to
-  get a Grid effect — the cream site and its nine `data-theme` variants must
-  stay pixel-identical.
-- **Overriding a positioned pseudo-element?** Check what `inset` the base rule
-  set. The grid floor silently never rendered for weeks because the Grid rule
-  overrode `bottom` while `top: 0` from the base `inset: 0` kept winning, and
-  over-constrained boxes drop `bottom`.
-- **The jump's timeline is owned by `HyperspaceJump.tsx`** and passed into
-  `warpCharge(rise)` / `warpDown(fall)`. Don't re-declare beat times in
-  sound.ts; two hardcoded copies drifted 260ms apart once already.
-- **`cleanup()` is the single teardown path** and the end check sits in a
-  `finally`. The overlay is `z-index: 9000` with `pointer-events: auto`, so
-  anything that skips teardown makes the whole site unclickable. A wall-clock
-  watchdog also *completes* the jump if rAF never fires (hidden tab).
-- **Ambient animation:** transform/opacity only, must pause under
-  `html.bl-idle` (set by EggEffects on `visibilitychange`) and stop entirely
-  under `prefers-reduced-motion`.
-- **Michroma has only a 400 weight** — asking for 600 gives you smeared
-  faux-bold. And keep the heading bloom off small text; body copy gets
-  `text-shadow: none`.
-
-## Gotchas learned the hard way
-
-- **SSR/hydration:** anything random (card deals, puzzle generation, creature
-  spawns) must render a *fixed-seed* placeholder on the server and swap to a
-  real random one in a mount effect. Otherwise hydration mismatches.
-- **`reactStrictMode: true`** — state updater functions are invoked twice in
-  dev. Never call `setState` inside another `setState` updater; updaters must
-  be pure. This silently double-counted epochs in the XOR demo until it was
-  found. Keep values that advance together in one state object.
-- **Freeze end-of-game timers.** Displaying `won ? 0 : now - startedAt` shows
-  `0:00` on the win banner. Capture a `finalElapsed` when the game ends.
-- **SVG overlays must be clipped.** `.plotSvg` uses `overflow: visible` so axis
-  labels aren't cut off; fit lines and margin bands therefore spill across the
-  page unless clipped (`PointCanvas` has a `clipPath` for the underlay).
-- **Don't render >1000 marks as DOM/SVG nodes.** The Bayes demo shipped 1 MB of
-  HTML as 10,000 `<rect>`s; painting to a canvas took it to 17 KB.
-- **`distDir` is `.next.nosync` locally** because iCloud corrupts `.next`
-  mid-session (symptom: sudden MODULE_NOT_FOUND / login breaking).
-- **Vercel deploy** runs `scripts/prepare-vercel.mjs`, which rewrites the
-  Prisma datasource sqlite → postgresql *in the build container only*. Keep
-  the datasource block line-anchored and SQLite-compatible (no enums, no
-  scalar lists — JSON goes in `String` columns).
-- **Only production builds touch the database** (`db push` + seed, gated on
-  `VERCEL_ENV`). Previews share production's database, so a preview of a branch
-  that adds a column can't use it until the branch is merged. Don't loosen the
-  gate: a preview push once dropped another branch's column.
-- **Verifying in the browser:** background tabs are timer-throttled, so
-  animation-driven demos look frozen. Front the tab (`tabs_select`) before
-  timing anything.
-
-## Testing philosophy
-
-Engine tests are the safety net; browser checks prove the wiring. When
-verifying a game, actually drive it (a constraint solver won a Minesweeper
-board to exercise the win path) rather than asserting the page renders.
+**What would make it worse:** a feed, a popup, a chatbot, a login wall, a
+leaderboard that ranks strangers, a currency you can buy, a dashboard for its own
+sake, a page that exists because sites have one.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

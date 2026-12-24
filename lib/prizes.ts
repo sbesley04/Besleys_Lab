@@ -34,7 +34,7 @@ export const PRIZES: Prize[] = [
   { id: "capsule", kind: "consumable", price: 40, icon: "capsule", name: "Capsule toy", desc: "Turn the crank, get a tiny thing for your cabinet of curiosities.", does: "10 Zn back if you already have it" },
 
   // --- upgrades ---
-  { id: "piggy-bank", kind: "upgrade", price: 250, icon: "piggy", name: "Piggy bank", desc: "Rounds things up in your favour. Don't ask where it gets the difference.", does: "Every win pays 10% more" },
+  { id: "piggy-bank", kind: "upgrade", price: 250, icon: "piggy", name: "Piggy bank", desc: "Rounds things up in your favor. Don't ask where it gets the difference.", does: "Every win pays 10% more" },
   { id: "coin-hopper", kind: "upgrade", price: 400, icon: "cog", name: "Coin hopper", desc: "Catches what falls out of the machine when you play the same game again.", does: "Repeat wins pay half, not a quarter" },
 
   // --- room decor ---
