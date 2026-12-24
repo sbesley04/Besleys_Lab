@@ -26,6 +26,7 @@ const SECTORS = [
   { href: "/games", label: "Game room" },
   { href: "/games/casino", label: "Slot machine" },
   { href: "/games/prizes", label: "Prize counter" },
+  { href: "/games/collection", label: "Collection" },
   { href: BACKROOM_PATH, label: "back_room" },
 ];
 

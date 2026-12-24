@@ -185,7 +185,7 @@ featured project. It trains in the browser on every published main-blog post.
 - `lib/prose.ts` strips code, tables, links, and headings first, so it learns
   sentences and not markup.
 - It never quotes more than eight words in a row from one post.
-- With too few posts it also reads a page of stand-in notes, and says so.
+- With too few posts it also reads a page of practice notes, and says so.
 
 ## The terminal and the two blogs
 

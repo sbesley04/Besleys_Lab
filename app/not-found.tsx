@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import GridSwitch from "./_components/eggs/GridSwitch";
 import GridText from "./_components/eggs/GridText";
@@ -8,6 +9,10 @@ export const metadata = { title: "Page not found" };
 export default function NotFound() {
   return (
     <main className="system-page">
+      <GridSwitch
+        paper={<Image className="ink-print" src="/engravings/hare.webp" alt="" width={634} height={349} priority style={{ width: "min(15rem, 62vw)", height: "auto", margin: "0 auto 1.5rem" }} />}
+        grid={null}
+      />
       <p className="margin-note" style={{ margin: 0 }}>
         <GridText paper="404 — not in this notebook" grid="ERROR 404 // SECTOR NOT MAPPED" />
       </p>

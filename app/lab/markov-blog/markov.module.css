@@ -80,5 +80,6 @@
     border-top: 1px solid var(--line);
     background: var(--paper);
   }
+  .lenders a { display: block; padding: 0.35rem 0; }
   .bars li:nth-child(n + 4):not([data-took]) { display: none; }
 }

@@ -145,7 +145,7 @@ export default function MarkovBlog({ sources: latest, firstSeed }: { sources: So
           <h2 className={styles.title}>{post.title}</h2>
           <p className={styles.byline}>
             by the machine, which has read {posts === 0 ? "" : posts === 1 ? "the one post" : `all ${posts} posts`}
-            {posts > 0 && " on this blog"}{posts > 0 && padded && " and "}{padded && FALLBACK_NOTE}
+            {posts > 0 && " on this blog"}{posts > 0 && padded && " and "}{padded && (posts > 0 ? "a page of practice notes" : "a page of practice notes while it waits for the first post")}
           </p>
           <div
             className={styles.text}
@@ -222,8 +222,6 @@ export default function MarkovBlog({ sources: latest, firstSeed }: { sources: So
     </div>
   );
 }
-
-const FALLBACK_NOTE = "a page of stand-in notes until there are more";
 
 function Bit({ word, at, first, hidden, on, color, joined }: {
   word: Word; at: number; first: boolean; hidden: boolean; on: boolean; color: string | null; joined: boolean;

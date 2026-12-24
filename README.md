@@ -15,7 +15,7 @@
 
 <br />
 
-<img src="docs/screenshots/home.png" alt="Besley's Lab home page: a cream paper-notebook design with taped-in photo prints" width="880" />
+<img src="docs/screenshots/home.webp" alt="Besley's Lab home page: a cream page with a large title and a portrait photo" width="880" />
 
 </div>
 
@@ -42,14 +42,14 @@ The site has four main parts:
 
 <table>
   <tr>
-    <td width="33%"><img src="docs/screenshots/lab-gradient-descent.png" alt="Gradient descent demo with a contour-shaded loss surface" /></td>
-    <td width="33%"><img src="docs/screenshots/arcade.png" alt="Arcade hub listing games by category" /></td>
-    <td width="33%"><img src="docs/screenshots/library.png" alt="Library page with CSS-drawn book spines on wooden shelves" /></td>
+    <td width="33%"><img src="docs/screenshots/lab-gradient-descent.webp" alt="Gradient descent demo: three optimizers racing across a loss surface" /></td>
+    <td width="33%"><img src="docs/screenshots/arcade.webp" alt="The game room: cabinets, a card table, a prize shelf, and a slot machine, drawn in perspective" /></td>
+    <td width="33%"><img src="docs/screenshots/collection.webp" alt="The Collection page: antique card decks, some unlocked and some still to win" /></td>
   </tr>
   <tr>
-    <td align="center"><sub><b>Lab:</b> gradient descent on a loss surface</sub></td>
-    <td align="center"><sub><b>Arcade:</b> registry-driven game hub</sub></td>
-    <td align="center"><sub><b>Library:</b> CSS bookshelf with reviews</sub></td>
+    <td align="center"><sub><b>Lab:</b> optimizers on a loss surface</sub></td>
+    <td align="center"><sub><b>Arcade:</b> every piece of furniture opens</sub></td>
+    <td align="center"><sub><b>Collection:</b> decks you win</sub></td>
   </tr>
 </table>
 

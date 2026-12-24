@@ -256,7 +256,7 @@ export function stats(model: Model): Stats {
 /** Read alongside the posts until there are enough of them. */
 export const FALLBACK: Source = {
   slug: null,
-  title: "a page of stand-in notes",
+  title: "a page of practice notes",
   text: `
 The lab is quiet in the morning, which is when the best debugging happens.
 A model is only as good as the question you asked it, and most of the work is in the asking.

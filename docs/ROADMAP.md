@@ -21,7 +21,7 @@ The design is in `docs/superpowers/specs/2026-12-24-antique-overhaul-design.md`.
 ## Next
 
 1. **Publish a few posts.** The Markov machine gets better with each one. Until it
-   has about 250 words it leans on a page of stand-in notes, and says so.
+   has about 250 words it leans on a page of practice notes, and says so.
 2. **Write the first back-room post.** In the post form, set Blog to "Back room".
 3. **Check the analytics after a month.** If visits to the lab or blog drop too far,
    open the terminal in list view on phones, or give one section its own tab again.
