@@ -2,70 +2,219 @@
 
 import { useEffect, useState } from "react";
 import { firstTime, postResult, recordPlayed, recordWin, unlock } from "@/lib/arcade";
-import styles from "../_components/newGame.module.css";
-import { CASES, DETECTIVE_MODES, clueCost, initialBeliefs, updateBeliefs, type DetectiveDifficulty } from "./engine";
+import { useRecord } from "@/lib/useRecord";
+import { Bar, Button, Choice, Ledger, Mat, Meter, Panel, Play, Side } from "../_components/Play";
+import CopyLine from "../_components/CopyLine";
+import { dailySeed, seededRng, todayString } from "../sudoku/engine";
+import { CASES, DETECTIVE_MODES, chance, clueCost, initialBeliefs, makeCase, spread, updateBeliefs, type DetectiveCase, type DetectiveDifficulty } from "./engine";
+import styles from "./detective.module.css";
+
+// Buy evidence, watch the odds move, accuse one person. engine.ts writes the
+// cases and does the arithmetic.
+
+const MODES = (Object.keys(DETECTIVE_MODES) as DetectiveDifficulty[]).map((value) => ({
+  value,
+  label: { guided: "Guided", detective: "Detective", cold: "Cold case" }[value],
+  title: { guided: "More to spend, and you're told how much each test can tell you", detective: "A fair budget", cold: "Less to spend, and the odds stay sealed until your second finding" }[value],
+}));
+const FILES = [
+  { value: "new", label: "New case" },
+  { value: "today", label: "Today's", title: "The same case for everyone today" },
+  ...CASES.map((c, i) => ({ value: c.id, label: String(i + 1), title: `From the files: ${c.title}` })),
+];
+/** Nobody gets accused of a new case on a hunch. */
+const NEEDED = 2;
+
+const pct = (n: number) => (n > 0.995 && n < 1 ? "99%" : `${Math.round(n * 100)}%`);
+const prettyDay = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString("en-US", { month: "long", day: "numeric" });
+
+interface Score { cases: number; right: number; sure: number; run: number }
+const NO_SCORE: Score = { cases: 0, right: 0, sure: 0, run: 0 };
+const SCORE_KEY = "bl:detective";
+
+function readScore(): Score {
+  try {
+    const s = JSON.parse(localStorage.getItem(SCORE_KEY) ?? "null");
+    return s && typeof s.cases === "number" ? { ...NO_SCORE, ...s } : NO_SCORE;
+  } catch {
+    return NO_SCORE;
+  }
+}
+
+function open(file: string): DetectiveCase {
+  if (file === "new") return makeCase(Math.random);
+  if (file === "today") return makeCase(seededRng(dailySeed(`case ${todayString()}`)), todayString());
+  return CASES.find((c) => c.id === file)!;
+}
 
 export default function BayesianDetective() {
-  const [caseIndex, setCaseIndex] = useState(0);
-  const [difficulty, setDifficulty] = useState<DetectiveDifficulty>("detective");
-  const current = CASES[caseIndex];
-  const [beliefs, setBeliefs] = useState(() => initialBeliefs(CASES[0]));
+  const [file, setFile] = useState("new");
+  const [mode, setMode] = useState<DetectiveDifficulty>("detective");
+  // The first one is fixed so that the server and the browser agree on it.
+  const [current, setCurrent] = useState<DetectiveCase>(() => makeCase(seededRng(0xca5e)));
   const [used, setUsed] = useState<string[]>([]);
-  const [budget, setBudget] = useState(DETECTIVE_MODES.detective.budget);
-  const [lastShift, setLastShift] = useState<Record<string, number>>({});
-  const [outcome, setOutcome] = useState<null | { correct: boolean; suspect: string }>(null);
-  useEffect(() => recordPlayed("bayesian-detective"), []);
+  const [accused, setAccused] = useState<string | null>(null);
+  const [score, setScore] = useState<Score>(NO_SCORE);
+  const longest = useRecord("bayesian-detective", "in-a-row", "high");
 
-  function investigate(clueId: string) {
-    const clue = current.clues.find((c) => c.id === clueId)!;
-    const cost = clueCost(clue, difficulty);
-    if (used.includes(clueId) || budget < cost || outcome) return;
-    const next = updateBeliefs(beliefs, clue);
-    setLastShift(Object.fromEntries(current.suspects.map((s) => [s.id, next[s.id] - beliefs[s.id]])));
-    setBeliefs(next); setUsed([...used, clueId]); setBudget(budget - cost);
+  const rules = DETECTIVE_MODES[mode];
+  const found = used.map((id) => current.clues.find((c) => c.id === id)!);
+  const spent = found.reduce((sum, c) => sum + clueCost(c, mode), 0);
+  const budget = rules.budget - spent;
+  // The odds after each finding, starting with what you were told.
+  const history = found.reduce((all, clue) => [...all, updateBeliefs(all.at(-1)!, clue)], [initialBeliefs(current)]);
+  const now = history.at(-1)!;
+  const before = history.at(-2);
+  const sealed = mode === "cold" && used.length < 2 && !accused;
+  const drawn = file === "new" || file === "today";
+  const ready = !drawn || used.length >= NEEDED;
+  const right = accused === current.culprit;
+  const culprit = current.suspects.find((s) => s.id === current.culprit)!;
+
+  function begin(nextFile = file, nextMode = mode) {
+    setFile(nextFile);
+    setMode(nextMode);
+    setCurrent(open(nextFile));
+    setUsed([]);
+    setAccused(null);
   }
-  function accuse(suspect: string) {
-    if (outcome) return;
-    const correct = suspect === current.culprit;
-    setOutcome({ correct, suspect });
-    if (correct) {
-      // The culprit never changes, so a reopened case only counts once.
-      if (firstTime("bl:cases-closed", `${difficulty}-${current.id}`)) recordWin("bayesian-detective", difficulty);
-      if (budget >= 50) unlock("bayes-frugal");
-      if (difficulty === "cold") unlock("bayes-cold");
-      postResult({ game: "bayesian-detective", event: "win", mode: `${difficulty}-${current.id}`, score: budget, moves: used.length, meta: { confidence: beliefs[suspect] } });
+
+  useEffect(() => {
+    recordPlayed("bayesian-detective");
+    setScore(readScore());
+    setCurrent(open("new"));
+  }, []);
+
+  function investigate(id: string) {
+    const clue = current.clues.find((c) => c.id === id)!;
+    if (accused || used.includes(id) || clueCost(clue, mode) > budget) return;
+    setUsed([...used, id]);
+  }
+
+  function accuse(id: string) {
+    if (accused || !ready) return;
+    setAccused(id);
+    const correct = id === current.culprit;
+    const sure = now[id];
+    // A case you've closed before proves nothing the second time.
+    const fresh = file === "new" || firstTime("bl:cases-closed", `${mode}-${current.id}`);
+    if (fresh && drawn) {
+      const next = { cases: score.cases + 1, right: score.right + (correct ? 1 : 0), sure: score.sure + sure, run: correct ? score.run + 1 : 0 };
+      setScore(next);
+      longest.offer(next.run);
+      try { localStorage.setItem(SCORE_KEY, JSON.stringify(next)); } catch { /* storage blocked */ }
     }
-  }
-  function loadCase(index: number, mode = difficulty) {
-    const next = CASES[index];
-    setCaseIndex(index); setDifficulty(mode); setBeliefs(initialBeliefs(next)); setUsed([]);
-    setBudget(DETECTIVE_MODES[mode].budget); setLastShift({}); setOutcome(null);
+    if (!correct) return;
+    if (fresh) recordWin("bayesian-detective", mode);
+    if (budget >= 50) unlock("bayes-frugal");
+    if (mode === "cold") unlock("bayes-cold");
+    postResult({ game: "bayesian-detective", event: "win", mode: `${mode}-${drawn ? file : current.id}`, score: budget, moves: used.length, meta: { confidence: sure } });
   }
 
-  const showNumbers = difficulty !== "cold" || used.length >= 2;
-  const latestClue = current.clues.find((clue) => clue.id === used[used.length - 1]);
+  const some = (n: number) => `${n} ${n === 1 ? "test" : "tests"}`;
+
   return (
-    <div className={styles.stack}>
-      <div className={styles.spread}>
-        <div><p className={styles.kicker}>Case {caseIndex + 1} of {CASES.length}</p><p className={styles.stat}>{current.title}</p></div>
-        <div className={styles.row}><label className={styles.control}>Investigation<select className={styles.select} value={difficulty} onChange={(e) => loadCase(caseIndex, e.target.value as DetectiveDifficulty)}>{(Object.keys(DETECTIVE_MODES) as DetectiveDifficulty[]).map((key) => <option key={key} value={key}>{DETECTIVE_MODES[key].label}</option>)}</select></label><div className={styles.row} role="group" aria-label="Choose a case">{CASES.map((c, i) => <button key={c.id} aria-label={`Load case ${i + 1}: ${c.title}`} aria-pressed={i === caseIndex} className={`${styles.button} ${i === caseIndex ? styles.buttonActive : ""}`} onClick={() => loadCase(i)}>{i + 1}</button>)}</div></div>
-      </div>
-      <div className={styles.banner}><p className={styles.help}>{current.setup} {difficulty === "cold" ? "Priors remain sealed until two findings are logged." : "Every test spends inquiry points, and you get one accusation."}</p></div>
-      {outcome ? <div className={styles.banner} role={outcome.correct ? "status" : "alert"}><h2>{outcome.correct ? "Case closed." : "The accusation does not hold."}</h2><p className={styles.help}>{outcome.correct ? `Correct, with ${budget} inquiry points left and ${(beliefs[outcome.suspect] * 100).toFixed(1)}% posterior confidence.` : `The culprit was ${current.suspects.find((s) => s.id === current.culprit)!.name}. Review which clues actually distinguished the alternatives.`}</p><div className={styles.row} style={{ marginTop: "0.6rem" }}>{caseIndex < CASES.length - 1 ? <button className={`${styles.button} ${styles.primary}`} onClick={() => loadCase(caseIndex + 1)}>Next case →</button> : null}<button className={styles.button} onClick={() => loadCase(caseIndex)}>Reopen this case</button></div></div> : null}
-      <p className={styles.srOnly} aria-live="polite">{latestClue ? `${latestClue.finding} ${budget} inquiry points remain.` : ""}</p>
-      <div className={styles.layout}>
-        <section className={styles.stack}>
-          <div className={styles.suspects}>{current.suspects.map((suspect) => {
-            const shift = lastShift[suspect.id] ?? 0;
-            const shiftLabel = Math.abs(shift) < 0.0005 ? "No change from latest evidence" : `${shift > 0 ? "+" : ""}${(shift * 100).toFixed(1)} points from latest evidence`;
-            return <article className={styles.suspect} key={suspect.id}><div className={styles.suspectTop}><h3>{suspect.name}</h3><span>{showNumbers ? `${(beliefs[suspect.id] * 100).toFixed(1)}%` : "SEALED"}</span></div>{showNumbers ? <div className={styles.meter} role="progressbar" aria-label={`Posterior probability for ${suspect.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Number((beliefs[suspect.id] * 100).toFixed(1))}><span style={{ width: `${beliefs[suspect.id] * 100}%` }} /></div> : null}<p className={styles.help}>{suspect.note}</p>{used.length > 0 && showNumbers ? <p className={`${styles.shift} ${shift > 0 ? styles.shiftUp : styles.shiftDown}`}>{shiftLabel}</p> : null}<button className={styles.button} aria-label={`Accuse ${suspect.name}`} disabled={!!outcome} onClick={() => accuse(suspect.id)}>Accuse</button></article>;
-          })}</div>
-        </section>
-        <aside className={styles.sidebar}>
-          <div className={styles.panel}><p className={styles.kicker}>Inquiry budget</p><p className={styles.stat} aria-live="polite">{budget}</p><div className={styles.meter} role="progressbar" aria-label="Inquiry points remaining" aria-valuemin={0} aria-valuemax={DETECTIVE_MODES[difficulty].budget} aria-valuenow={budget}><span style={{ width: `${(budget / DETECTIVE_MODES[difficulty].budget) * 100}%` }} /></div></div>
-          <div className={styles.clues}>{current.clues.map((clue) => { const found = used.includes(clue.id); const cost = clueCost(clue, difficulty); const shortfall = Math.max(0, cost - budget); const likelihoods = Object.values(clue.likelihood); const spread = Math.max(...likelihoods) / Math.max(0.01, Math.min(...likelihoods)); return <button key={clue.id} className={`${styles.clue} ${found ? styles.clueFound : ""}`} disabled={found || shortfall > 0 || !!outcome} onClick={() => investigate(clue.id)}><strong>{clue.label}</strong> · {cost}{DETECTIVE_MODES[difficulty].revealLikelihoods && !found ? <small>Diagnostic spread: {spread.toFixed(1)}×</small> : null}{found ? <small>{clue.finding}</small> : shortfall > 0 ? <small>Need {shortfall} more inquiry point{shortfall === 1 ? "" : "s"}.</small> : null}</button>; })}</div>
-        </aside>
-      </div>
-    </div>
+    <Play>
+      <Bar>
+        <Choice label="Case" options={FILES} value={file} onChange={(f) => begin(f)} />
+        <Choice label="Rules" options={MODES} value={mode} onChange={(m) => begin(file, m)} />
+        {file !== "new" && <Button icon="again" onClick={() => begin()}>Reopen</Button>}
+      </Bar>
+
+      <Mat wide>
+        <header className={styles.brief}>
+          <h2>{current.title}</h2>
+          <p>{current.setup}</p>
+        </header>
+
+        <ul className={styles.suspects} aria-label="Suspects">
+          {current.suspects.map((s) => {
+            const p = now[s.id];
+            const move = before ? p - before[s.id] : 0;
+            const verdict = accused && (s.id === current.culprit ? "guilty" : s.id === accused ? "wrong" : "cleared");
+            return (
+              <li key={s.id} className={styles.suspect} data-verdict={verdict || undefined}>
+                <span className={styles.seal} aria-hidden>{s.name[0]}</span>
+                <h3>{s.name}</h3>
+                <p>{s.note}</p>
+                <div className={styles.odds}>
+                  <strong>{sealed ? "Sealed" : pct(p)}</strong>
+                  {!sealed && before && Math.abs(move) >= 0.005 && <span data-up={move > 0 || undefined}>{move > 0 ? "up" : "down"} {Math.round(Math.abs(move) * 100)}</span>}
+                </div>
+                <div className={styles.bar} role="img" aria-label={sealed ? "Odds sealed" : `${pct(p)} likely`}>
+                  {!sealed && <i style={{ transform: `scaleX(${p})` }} />}
+                  {!sealed && before && <b style={{ left: `${before[s.id] * 100}%` }} />}
+                </div>
+                {verdict ? <span className={styles.stamp}>{verdict === "guilty" ? "Did it" : verdict === "wrong" ? "Innocent" : "Cleared"}</span>
+                  : <Button onClick={() => accuse(s.id)} disabled={!ready} aria-label={`Accuse ${s.name}`}>Accuse</Button>}
+              </li>
+            );
+          })}
+        </ul>
+
+        <ul className={styles.tests} aria-label="Tests">
+          {current.clues.map((clue) => {
+            const cost = clueCost(clue, mode);
+            const done = used.includes(clue.id);
+            const open = done || accused !== null;
+            const tells = spread(clue);
+            return (
+              <li key={clue.id} data-done={done || undefined}>
+                <button type="button" onClick={() => investigate(clue.id)} disabled={open || cost > budget}>
+                  <strong>{clue.label}</strong>
+                  <span>{done ? clue.finding : accused ? `Would have found: ${clue.finding[0].toLowerCase()}${clue.finding.slice(1)}` : cost > budget ? `Costs ${cost}. You have ${budget}.` : `Costs ${cost}`}</span>
+                  {!open && rules.revealLikelihoods && <small>{tells > 5 ? "Could settle a lot" : tells > 2.5 ? "Would help" : "Won't tell you much"}</small>}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </Mat>
+
+      <Side>
+        {accused && (
+          <Panel title={right ? "Case closed" : "The wrong person"}>
+            <p className={styles.says} role="status">
+              {right ? `It was ${culprit.name}. You were ${pct(now[accused])} sure, after ${some(used.length)}.`
+                : `It was ${culprit.name}. You had them at ${pct(now[culprit.id])}${now[accused] > 0.6 ? ", and the evidence did point the other way. That happens" : ""}.`}
+            </p>
+            {file === "today" && <CopyLine line={`Detective, ${prettyDay(current.id)}: ${right ? "right" : "wrong"}, ${pct(now[accused])} sure after ${some(used.length)}.`} />}
+            <Button kind="primary" onClick={() => begin("new")}>Next case</Button>
+          </Panel>
+        )}
+        <Panel>
+          <Ledger rows={[["Left to spend", budget], ["Tests bought", used.length]]} />
+          <Meter label="Left to spend" value={budget / rules.budget} tone={budget < 25 ? "danger" : undefined} />
+          {!accused && <p className={styles.says}>{!ready ? `Buy ${used.length === 0 ? "two tests" : "one more test"} before you accuse anyone.` : "You get one accusation."}</p>}
+        </Panel>
+        {found.length > 0 && !sealed && (
+          <Panel title="How telling it was">
+            <ol className={styles.log}>
+              {found.map((clue, k) => (
+                <li key={clue.id}>
+                  <p>{clue.finding}</p>
+                  <dl>
+                    {current.suspects.map((s) => (
+                      <div key={s.id}>
+                        <dt>{s.name.split(" ")[0]}</dt>
+                        <dd><i style={{ transform: `scaleX(${chance(clue, s.id)})` }} /></dd>
+                        <dd>{pct(chance(clue, s.id))}</dd>
+                        <dd>{pct(history[k + 1][s.id])}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </li>
+              ))}
+            </ol>
+            <p className={styles.says}>The bar is how often you&apos;d find that if they had done it. The last figure is what it left their odds at.</p>
+          </Panel>
+        )}
+        {score.cases > 0 && (
+          <Panel title="Your record">
+            <Ledger rows={[["Closed", `${score.right} of ${score.cases}`], ["You expected", Math.round(score.sure * 10) / 10], ["In a row", score.run], ["Longest run", longest.best ?? 0]]} />
+          </Panel>
+        )}
+      </Side>
+    </Play>
   );
 }

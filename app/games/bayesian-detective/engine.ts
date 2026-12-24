@@ -4,7 +4,10 @@ export interface Clue {
   label: string;
   finding: string;
   cost: number;
+  /** How likely that finding is if each of them did it. */
   likelihood: Record<string, number>;
+  /** What turned up instead, when the finding didn't. */
+  instead?: string;
 }
 export interface DetectiveCase {
   id: string;
@@ -101,16 +104,117 @@ export function initialBeliefs(c: DetectiveCase): Record<string, number> {
   return Object.fromEntries(c.suspects.map((s) => [s.id, s.prior]));
 }
 
+/** Bayes' rule. A clue with `instead` came up the other way, which is evidence
+ *  too: it's what each of them would have left the rest of the time. */
 export function updateBeliefs(
   beliefs: Record<string, number>,
   clue: Clue,
 ): Record<string, number> {
-  const weighted = Object.fromEntries(Object.keys(beliefs).map((id) => [id, beliefs[id] * (clue.likelihood[id] ?? 0)]));
+  const weighted = Object.fromEntries(Object.keys(beliefs).map((id) => [id, beliefs[id] * chance(clue, id)]));
   const total = Object.values(weighted).reduce((a, b) => a + b, 0);
   if (total <= 0) return beliefs;
   return Object.fromEntries(Object.entries(weighted).map(([id, value]) => [id, value / total]));
 }
 
+/** How likely what turned up was, if `suspect` did it. */
+export function chance(clue: Clue, suspect: string): number {
+  const p = clue.likelihood[suspect] ?? 0;
+  return clue.instead ? 1 - p : p;
+}
+
+/** How far apart a test pulls the suspects, before you know the answer: 1 tells
+ *  you nothing. */
+export function spread(clue: Clue): number {
+  const p = Object.values(clue.likelihood);
+  return Math.max(...p) / Math.max(0.01, Math.min(...p));
+}
+
 export function confidence(beliefs: Record<string, number>, suspect: string): number {
   return beliefs[suspect] ?? 0;
+}
+
+// ---------------------------------------------------------------------------
+// New cases. The culprit is drawn from the odds you're shown, and each test
+// comes up the way it would for that culprit, so the numbers on the page are
+// the real ones: someone you're 80% sure of did it four times in five.
+// ---------------------------------------------------------------------------
+
+const NAMES = [
+  "Ada Finch", "Barnaby Coil", "Clemence Ott", "Dorian Pell", "Edith Marsh", "Felix Thorne", "Greta Lund", "Hollis Wray", "Imogen Tarn", "Jonas Birch",
+  "Kit Sorrel", "Lottie Vane", "Magnus Dell", "Nell Ashby", "Otto Reeve", "Pearl Quist", "Rufus Hale", "Sylvie Crane", "Theo Marl", "Una Frost",
+];
+
+const THEFTS = [
+  { title: "The Orchid That Wasn't There", setup: "A blue orchid was dug out of its pot in the glasshouse overnight. The pot was left behind." },
+  { title: "Eleven Butterflies", setup: "The museum's drawer of swallowtails holds twelve. This morning it held eleven." },
+  { title: "The Missing Tide Table", setup: "Somebody tore August out of the harbor master's book, and the boats go out on Friday." },
+  { title: "A Quiet Orrery", setup: "Saturn has been unscrewed from the brass orrery in the reading room." },
+  { title: "The Prize Marrow", setup: "The winning marrow was gone from the tent before the judges had finished their tea." },
+  { title: "One Sheet Short", setup: "The engraver's last proof of the great fern plate has walked out of the print shop." },
+  { title: "The Wrong Violin", setup: "The violin in the case is a good copy. It wasn't a copy on Tuesday." },
+  { title: "Sixpence in the Pudding", setup: "The old coin that goes in the pudding every year is not in the pudding." },
+];
+
+// A habit, the test that looks for it, and what the test says either way.
+const HABITS = [
+  { id: "mud", habit: "walks in across the north field", test: "Look at the doormat", yes: "Fresh mud, from the north field.", no: "The mat is clean and dry." },
+  { id: "ink", habit: "writes in green ink", test: "Test the smudge on the desk", yes: "It's green ink.", no: "Soot from the lamp, nothing more." },
+  { id: "pipe", habit: "smokes a pipe", test: "Smell the curtains", yes: "Pipe smoke, a few hours old.", no: "Dust and lavender." },
+  { id: "left", habit: "is left-handed", test: "Study the scratches on the lock", yes: "Made by someone left-handed.", no: "Made by someone right-handed." },
+  { id: "tall", habit: "never needs the library ladder", test: "Dust the top shelf", yes: "Fingerprints, and no sign of the ladder.", no: "The ladder was dragged over to reach it." },
+  { id: "key", habit: "has a key to the side door", test: "Check the side door", yes: "Unlocked with a key.", no: "Forced, and not neatly." },
+  { id: "dog", habit: "feeds the dog", test: "Ask if the dog barked", yes: "Not once.", no: "For a full minute, a little after one." },
+  { id: "late", habit: "sits up reading until all hours", test: "Ask the neighbors about lights", yes: "A lamp was lit well after midnight.", no: "The house was dark by eleven." },
+  { id: "debt", habit: "owes money in town", test: "Write to the pawnbroker", yes: "Somebody came in asking about prices.", no: "Nobody has been in all week." },
+  { id: "french", habit: "learned French abroad", test: "Read the note in the grate", yes: "What's left of it is in French.", no: "What's left of it is in English." },
+  { id: "bicycle", habit: "goes everywhere by bicycle", test: "Walk the lane", yes: "One bicycle track, out and back.", no: "Footprints only." },
+];
+
+export function makeCase(rng: () => number, id = "new"): DetectiveCase {
+  const take = <T,>(from: readonly T[], n: number): T[] => {
+    const left = from.slice();
+    return Array.from({ length: n }, () => left.splice(Math.floor(rng() * left.length), 1)[0]);
+  };
+  const between = (lo: number, hi: number) => lo + rng() * (hi - lo);
+  const round = (n: number) => Math.round(n * 100) / 100;
+
+  const count = 3 + Math.floor(rng() * 3);
+  const names = take(NAMES, count);
+  const ids = names.map((n) => n.split(" ")[0].toLowerCase());
+  const tests = take(HABITS, 6);
+  // Everyone gets two or three habits, and every test is about somebody but
+  // never about everybody.
+  const has = new Map(tests.map((t) => [t.id, new Set<string>()]));
+  for (const who of ids) for (const t of take(tests, 2 + Math.floor(rng() * 2))) has.get(t.id)!.add(who);
+  for (const t of tests) {
+    const set = has.get(t.id)!;
+    if (set.size === 0) set.add(take(ids, 1)[0]);
+    if (set.size === count) set.delete(take(ids, 1)[0]);
+  }
+
+  const weights = ids.map(() => between(1, 3));
+  const sum = weights.reduce((a, b) => a + b, 0);
+  const priors = weights.map((w) => round(w / sum));
+  priors[0] = round(priors[0] + 1 - priors.reduce((a, b) => a + b, 0));
+  let roll = rng();
+  let who = priors.findIndex((p) => (roll -= p) < 0);
+  if (who < 0) who = count - 1;
+  const culprit = ids[who];
+
+  const clues = tests.map((t): Clue => {
+    const likelihood = Object.fromEntries(ids.map((s) => [s, round(has.get(t.id)!.has(s) ? between(0.7, 0.92) : between(0.08, 0.34))]));
+    const found = rng() < likelihood[culprit];
+    return { id: t.id, label: t.test, finding: found ? t.yes : t.no, cost: Math.round(between(14, 30)), likelihood, ...(found ? {} : { instead: t.no }) };
+  });
+
+  const list = (parts: string[]) => (parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`);
+  return {
+    id, culprit, clues,
+    ...take(THEFTS, 1)[0],
+    suspects: ids.map((s, i) => {
+      const habits = tests.filter((t) => has.get(t.id)!.has(s)).map((t) => t.habit);
+      const note = habits.length > 0 ? list(habits) : "keeps to themselves";
+      return { id: s, name: names[i], prior: priors[i], note: `${note[0].toUpperCase()}${note.slice(1)}.` };
+    }),
+  };
 }

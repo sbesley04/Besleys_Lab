@@ -22,6 +22,11 @@ export interface CycleState {
   aiScore: number;
   matchWinner: "player" | "ai" | null;
   difficulty: CycleDifficulty;
+  /** The other rider is a person at the same keyboard. */
+  duel?: boolean;
+  /** What they've asked for next, the way pendingDir and queuedDir are for you. */
+  aiPending?: Dir;
+  aiQueued?: Dir | null;
 }
 
 const DELTA: Record<Dir, Point> = {
@@ -40,8 +45,9 @@ function roundPositions() {
   };
 }
 
-export function initialCycleState(difficulty: CycleDifficulty = "standard"): CycleState {
+export function initialCycleState(difficulty: CycleDifficulty = "standard", duel = false): CycleState {
   return {
+    duel, aiPending: "left", aiQueued: null,
     ...roundPositions(), playerDir: "right", aiDir: "left", pendingDir: "right", queuedDir: null,
     status: "idle", ticks: 0, round: 1, playerScore: 0, aiScore: 0,
     matchWinner: null, difficulty,
@@ -50,9 +56,9 @@ export function initialCycleState(difficulty: CycleDifficulty = "standard"): Cyc
 
 export function startNextRound(state: CycleState): CycleState {
   if (state.status === "running") return state;
-  if (state.matchWinner) return { ...initialCycleState(state.difficulty), status: "running" };
+  if (state.matchWinner) return { ...initialCycleState(state.difficulty, state.duel), status: "running" };
   return {
-    ...state, ...roundPositions(), playerDir: "right", aiDir: "left", pendingDir: "right", queuedDir: null,
+    ...state, ...roundPositions(), aiPending: "left", aiQueued: null, playerDir: "right", aiDir: "left", pendingDir: "right", queuedDir: null,
     status: "running", ticks: 0,
     round: state.status === "idle" ? state.round : state.round + 1,
   };
@@ -108,10 +114,16 @@ export function turnCycle(state: CycleState, dir: Dir): CycleState {
   return { ...state, pendingDir: dir };
 }
 
+/** The same for the second rider. Their half is kept under its own names. */
+export function turnRival(state: CycleState, dir: Dir): CycleState {
+  const { playerDir, pendingDir, queuedDir } = turnCycle({ ...state, playerDir: state.aiDir, pendingDir: state.aiPending ?? state.aiDir, queuedDir: state.aiQueued }, dir);
+  return state.status === "running" && state.duel ? { ...state, aiDir: playerDir, aiPending: pendingDir, aiQueued: queuedDir } : state;
+}
+
 export function tickCycle(state: CycleState): CycleState {
   if (state.status !== "running") return state;
   const playerDir = state.pendingDir;
-  const aiDir = chooseAiDir(state);
+  const aiDir = state.duel ? state.aiPending ?? state.aiDir : chooseAiDir(state);
   const p = move(state.player[0], playerDir);
   const a = move(state.ai[0], aiDir);
   const occupied = new Set([...state.player, ...state.ai].map(key));
@@ -134,6 +146,7 @@ export function tickCycle(state: CycleState): CycleState {
     ai: aiCrash ? state.ai : [a, ...state.ai],
     playerDir, aiDir, status, ticks: state.ticks + 1,
     pendingDir: state.queuedDir ?? playerDir, queuedDir: null,
+    aiPending: state.aiQueued ?? aiDir, aiQueued: null,
     playerScore, aiScore, matchWinner,
   };
 }

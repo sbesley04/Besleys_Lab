@@ -1,7 +1,7 @@
 import { createScoundrel, fleeRoom, makeDungeon, resolveCard, tonicHeal, type ScoundrelState } from "./scoundrel/engine.ts";
-import { initialCycleState, startNextRound, tickCycle, turnCycle, type CycleState } from "./light-cycle/engine.ts";
-import { createGolf, takeShot } from "./loss-surface-golf/engine.ts";
-import { CASES, clueCost, initialBeliefs, updateBeliefs } from "./bayesian-detective/engine.ts";
+import { initialCycleState, startNextRound, tickCycle, turnCycle, turnRival, type CycleState } from "./light-cycle/engine.ts";
+import { COURSES, aim, createGolf, golfScore, holeBudget, holeTolerance, nextHole, takeShot, type Course, type GolfDifficulty } from "./loss-surface-golf/engine.ts";
+import { CASES, DETECTIVE_MODES, chance, clueCost, initialBeliefs, makeCase, updateBeliefs } from "./bayesian-detective/engine.ts";
 import { CONTRACTS, crossPlants, matchingContracts, phenotype, starterPlants } from "./genetic-garden/engine.ts";
 
 let fail = 0;
@@ -50,6 +50,15 @@ const roundTwo = startNextRound({ ...tickCycle(wall), aiScore: 1 });
 ok(roundTwo.status === "running" && roundTwo.round === 2 && roundTwo.aiScore === 1, "light-cycle starts a new round while preserving match score");
 ok(startNextRound(roundTwo) === roundTwo, "light-cycle start control cannot reset a live round");
 
+{
+  let duel = startNextRound(initialCycleState("standard", true));
+  ok(turnRival(duel, "right") === duel || turnRival(duel, "right").aiPending === "left", "the second rider can't reverse either");
+  duel = tickCycle(turnRival(turnRival(duel, "up"), "right"));
+  ok(duel.aiDir === "up" && duel.aiPending === "right", "the second rider's quick double turn is kept");
+  ok(tickCycle(duel).ai[0].x === duel.ai[0].x + 1, "and taken on the next tick");
+  ok(turnRival(startNextRound(initialCycleState()), "up").aiDir === "left", "nobody steers the machine's cycle");
+}
+
 // Loss-surface golf
 let golf = createGolf();
 golf = takeShot(golf, "sgd", "constant", 0.2, 0, 80);
@@ -63,6 +72,71 @@ const poisoned = { ...createGolf(), activeOptimizer: "momentum" as const, ball: 
 const switched = takeShot(poisoned, "adam", "constant", 0.02, 0, 1);
 const cleanSwitch = takeShot({ ...poisoned, activeOptimizer: null }, "adam", "constant", 0.02, 0, 1);
 ok(Math.abs(switched.ball.x - cleanSwitch.ball.x) < 1e-10 && Math.abs(switched.ball.y - cleanSwitch.ball.y) < 1e-10, "golf resets incompatible optimizer state when methods change");
+
+// Every hole can be made in par by somebody lucky, on both sets of rules.
+{
+  const rng = seeded(77);
+  const pick = <T,>(list: readonly T[]) => list[Math.floor(rng() * list.length)];
+  for (const course of Object.keys(COURSES) as Course[]) for (const rules of ["field", "grant"] as GolfDifficulty[]) {
+    let round = createGolf(rules, course);
+    for (const hole of COURSES[course].holes) {
+      let made: typeof round | null = null;
+      for (let tries = 0; tries < 4000 && !made; tries++) {
+        let g = round;
+        for (let shot = 0; shot < hole.par && g.status === "playing"; shot++) {
+          g = takeShot(g, pick(["sgd", "momentum", "adam"] as const), pick(["constant", "step", "cosine", "warmup"] as const), 0.01 + rng() * 0.69, Math.floor(rng() * 50) / 50, 1 + Math.floor(rng() * 60));
+        }
+        if (g.status === "hole") made = g;
+      }
+      ok(made !== null, `${course} ${hole.key} can be made in par on ${rules} rules`);
+      if (made) round = nextHole(made);
+    }
+    ok(round.status === "complete" && golfScore(round) <= 0, `${course} course finishes on ${rules} rules`);
+  }
+}
+{
+  const g = createGolf();
+  const line = aim(g, "momentum", "cosine", 0.1, 0.8, 30);
+  const hit = takeShot(g, "momentum", "cosine", 0.1, 0.8, 30).ball.path;
+  ok(line.length === 6 && line.every(([x, y], i) => Math.hypot(x - hit[i][0], y - hit[i][1]) < 1e-12), "the aiming line is where the ball goes");
+  ok(holeBudget(COURSES.back.holes[0], "grant") < holeBudget(COURSES.back.holes[0], "field") && holeTolerance(COURSES.back.holes[0], "grant") < holeTolerance(COURSES.back.holes[0], "field"), "grant rules are tighter on the back too");
+  const { course: _, ...old } = createGolf();
+  ok(takeShot(old, "sgd", "constant", 0.2, 0, 80).status === "hole", "a round saved before the back four still plays");
+}
+
+// New cases: well made, and honest about their odds.
+{
+  const rng = seeded(4242);
+  let sane = true;
+  let careful = 0;
+  let guessing = 0;
+  let sure = 0;
+  const N = 2000;
+  for (let k = 0; k < N; k++) {
+    const c = makeCase(rng);
+    const ids = c.suspects.map((s) => s.id);
+    if (new Set(ids).size !== ids.length || !ids.includes(c.culprit) || c.clues.length !== 6) sane = false;
+    if (Math.abs(c.suspects.reduce((a, s) => a + s.prior, 0) - 1) > 1e-9 || c.suspects.some((s) => s.prior <= 0)) sane = false;
+    if (c.clues.some((q) => ids.some((id) => !(chance(q, id) > 0 && chance(q, id) < 1)))) sane = false;
+    // Buy everything the budget allows, cheapest first, then name the likeliest.
+    let beliefs = initialBeliefs(c);
+    const first = ids.reduce((a, b) => (beliefs[b] > beliefs[a] ? b : a));
+    let budget = DETECTIVE_MODES.detective.budget;
+    for (const q of [...c.clues].sort((a, b) => a.cost - b.cost)) {
+      if (clueCost(q, "detective") > budget) break;
+      budget -= clueCost(q, "detective");
+      beliefs = updateBeliefs(beliefs, q);
+    }
+    const best = ids.reduce((a, b) => (beliefs[b] > beliefs[a] ? b : a));
+    sure += beliefs[best];
+    if (best === c.culprit) careful++;
+    if (first === c.culprit) guessing++;
+  }
+  ok(sane, "generated cases are well formed");
+  ok(Math.abs(careful / N - sure / N) < 0.03, `the odds are honest (${(sure / N).toFixed(2)} sure, right ${(careful / N).toFixed(2)})`);
+  ok(careful / N > 0.68 && guessing / N < 0.5, `evidence beats guessing (${(careful / N).toFixed(2)} against ${(guessing / N).toFixed(2)})`);
+  console.log(`  cases: careful ${(careful / N).toFixed(2)}, guessing ${(guessing / N).toFixed(2)}, sure ${(sure / N).toFixed(2)}`);
+}
 
 // Bayesian detective
 const c = CASES[0];

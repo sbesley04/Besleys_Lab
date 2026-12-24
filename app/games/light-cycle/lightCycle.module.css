@@ -1,0 +1,16 @@
+/* Light-Cycle only ever draws on the Grid, so it needs no paper version. */
+
+.arena { width: min(100%, max(320px, (100svh - 345px) * 1.4)); margin-inline: auto; }
+.board { display: block; width: 100%; height: auto; background: #02070b; touch-action: none; }
+
+.score { display: flex; flex-wrap: wrap; gap: 0.5rem 1.4rem; }
+.pips { display: inline-flex; gap: 0.4rem; align-items: center; font: 500 0.82rem/1 var(--font-mono); text-transform: uppercase; }
+.pips i { width: 13px; height: 13px; border: 1px solid currentColor; }
+.pips i:first-of-type { margin-left: 0.2rem; }
+.pips i[data-on] { background: currentColor; box-shadow: 0 0 8px currentColor; }
+.pips[data-tone="player"] { color: #7df9ff; }
+.pips[data-tone="ai"] { color: #ff3ca0; }
+
+.offline { max-width: 44ch; padding: clamp(2rem, 8vw, 5rem) 0; }
+.offline h2 { margin: 0 0 0.4rem; font-size: 1.6rem; }
+.offline p { margin: 0; color: var(--ink-soft); line-height: 1.6; }

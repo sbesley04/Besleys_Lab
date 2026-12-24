@@ -66,6 +66,34 @@ export const SURFACES: Surface[] = [
     start: [-3.6, 2.6],
     divergesAbove: 0.42,
   },
+  {
+    key: "banana",
+    name: "Banana",
+    note: "A curved valley. Getting into it is quick; following the bend to the bottom is not.",
+    f: (x, y) => 0.04 * x * x + 1.2 * (y - 0.18 * x * x) ** 2,
+    grad: (x, y) => {
+      const off = y - 0.18 * x * x;
+      return [0.08 * x - 0.864 * x * off, 2.4 * off];
+    },
+    domain: [-4, 4],
+    range: [-1.8, 3.2],
+    start: [-3.6, 3],
+    divergesAbove: 0.45,
+  },
+  {
+    key: "crater",
+    name: "Crater",
+    note: "Almost flat, with one deep hole. Out on the plain there's hardly any slope to follow.",
+    f: (x, y) => 2.2 * (1 - Math.exp(-(x * x + y * y) / 3)) + 0.012 * (x * x + y * y),
+    grad: (x, y) => {
+      const pull = (4.4 / 3) * Math.exp(-(x * x + y * y) / 3) + 0.024;
+      return [pull * x, pull * y];
+    },
+    domain: [-4.2, 4.2],
+    range: [-3.2, 3.2],
+    start: [-3.4, 2],
+    divergesAbove: 1.3,
+  },
 ];
 
 export const SURFACES_BY_KEY = new Map(SURFACES.map((s) => [s.key, s]));

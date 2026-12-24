@@ -110,6 +110,18 @@ export function Choice<T extends string | number>({ label, show = false, options
   );
 }
 
+/** A dial from `min` to `max`. `show` is what to print for the value. */
+export function Slider({ label, value, show = String(value), min, max, step, onChange, disabled }: {
+  label: string; value: number; show?: string; min: number; max: number; step: number; onChange: (n: number) => void; disabled?: boolean;
+}) {
+  return (
+    <label className={styles.slider}>
+      <span>{label}</span><b>{show}</b>
+      <input type="range" min={min} max={max} step={step} value={value} aria-valuetext={show} disabled={disabled} onChange={(e) => onChange(Number(e.target.value))} />
+    </label>
+  );
+}
+
 /** A bar that fills. `value` runs from 0 to 1. */
 export function Meter({ label, value, tone }: { label: string; value: number; tone?: "danger" }) {
   const pct = Math.round(Math.max(0, Math.min(1, value)) * 100);

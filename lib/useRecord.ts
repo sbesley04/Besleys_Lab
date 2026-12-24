@@ -21,13 +21,13 @@ function readAll(): Record<string, number> {
 }
 
 /**
- * `better` is "high" for scores and "low" for times. `offer(n)` keeps n if it
+ * `better` is "high" for scores, "low" for times, and "few" for moves. `offer(n)` keeps n if it
  * beats the record and says whether it did; the first one always does. `best` is
  * null until the page has mounted, so it's safe to render on the server.
  * `cabinet` also counts the score on that game's cabinet in the room, which
  * follows an account from one browser to the next.
  */
-export function useRecord(game: string, mode: string, better: "high" | "low", cabinet = false) {
+export function useRecord(game: string, mode: string, better: "high" | "low" | "few", cabinet = false) {
   const { wallet } = useWallet();
   const account = useResults(game)?.byMode[mode];
   const id = `${game}/${mode}`;
@@ -38,7 +38,7 @@ export function useRecord(game: string, mode: string, better: "high" | "low", ca
     setHere(typeof kept === "number" ? kept : null);
   }, [id]);
 
-  const known = [here, better === "high" ? account?.bestScore : account?.bestTimeMs, cabinet ? wallet?.best[game] : null]
+  const known = [here, better === "high" ? account?.bestScore : better === "low" ? account?.bestTimeMs : account?.fewestMoves, cabinet ? wallet?.best[game] : null]
     .filter((n): n is number => typeof n === "number" && n > 0);
   const best = known.length === 0 ? here : better === "high" ? Math.max(...known) : Math.min(...known);
 
