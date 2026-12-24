@@ -1,5 +1,6 @@
 import GameFrame from "../_components/GameFrame";
+import { gamePage } from "../registry";
 import BayesianDetective from "./BayesianDetective";
 
-export const metadata = { title: "Bayesian Detective", description: "Spend an inquiry budget, update your beliefs, and make the accusation." };
+export const metadata = gamePage("bayesian-detective");
 export default function Page() { return <GameFrame title="Bayesian Detective"><BayesianDetective /></GameFrame>; }

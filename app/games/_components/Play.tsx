@@ -56,7 +56,7 @@ export function Veil({ title, note, children }: { title: string; note?: ReactNod
  *  press while you look at the board can go here, last in the mat, and it stays
  *  at the bottom of the screen. The first child is the line of text. */
 export function Dock({ children }: { children: ReactNode }) {
-  return <div className={styles.dock}>{children}</div>;
+  return <div className={styles.dock} data-dock>{children}</div>;
 }
 
 export function Side({ children }: { children: ReactNode }) {
@@ -73,10 +73,10 @@ export function Panel({ title, children }: { title?: string; children: ReactNode
 }
 
 /** Numbers the way an account book sets them: label, dots, figure. */
-export function Ledger({ rows }: { rows: (readonly [label: string, value: ReactNode] | false | null | undefined)[] }) {
+export function Ledger({ rows }: { rows: (readonly [label: ReactNode, value: ReactNode] | false | null | undefined)[] }) {
   return (
     <dl className={styles.ledger}>
-      {rows.map((row) => row && <div key={row[0]}><dt>{row[0]}</dt><dd>{row[1]}</dd></div>)}
+      {rows.map((row, i) => row && <div key={i}><dt>{row[0]}</dt><dd>{row[1]}</dd></div>)}
     </dl>
   );
 }

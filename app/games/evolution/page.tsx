@@ -1,11 +1,8 @@
 import GameFrame from "../_components/GameFrame";
+import { gamePage } from "../registry";
 import Evolution from "./Evolution";
 
-export const metadata = {
-  title: "Evolution",
-  description:
-    "A sandbox where creatures with heritable traits compete for food. Set the environment; selection does the rest.",
-};
+export const metadata = gamePage("evolution");
 
 export default function EvolutionPage() {
   return (

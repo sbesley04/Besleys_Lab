@@ -37,7 +37,7 @@ export const featuredProjects: FeaturedProject[] = [
     category: "data-science",
     period: "Always learning",
     description:
-      "A language model small enough to watch think. It reads every post on this blog, trains itself in your browser, and writes a new one a word at a time, showing the choices it had at each word and which post taught it every phrase. Publish something and it has read it by the next visit.",
+      "A language model small enough to watch think. It reads every post on this blog, trains itself in your browser, and writes a new one a word at a time, showing the choices it had at each word and which post taught it every phrase. Change a word and it goes on from there. Publish something and it has read it by the next visit.",
     tech: ["TypeScript", "Language modeling", "React"],
     links: [{ label: "Watch it write", href: "/lab/markov-blog" }],
     mark: "P(w)",
@@ -61,7 +61,7 @@ export const featuredProjects: FeaturedProject[] = [
     category: "other",
     period: "Ongoing lab experiment",
     description:
-      "A deterministic, trait-driven arena simulation: procedural biome terrain, weather systems, alliances and betrayals, and a narrative event feed. Started life as a Python prototype; now a TypeScript engine you can play right here — bring your own roster.",
+      "A deterministic arena you can play. Back a tribute and send them parachutes while weather, alliances, and betrayals play out turn by turn on a hand-inked map that's different every time. It started life as a Python prototype and is now a TypeScript engine. Bring your own roster.",
     tech: ["TypeScript", "Simulation", "Procedural generation", "React"],
     links: [{ label: "Run it in the arcade", href: "/games/hunger-games" }],
     mark: "SIM",

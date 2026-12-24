@@ -100,10 +100,22 @@ export function train(sources: Source[], memory: number): Model {
   return model;
 }
 
-/** What the model has seen after a context, most often first. */
-export function choices(model: Model, context: string): { word: string; share: number }[] {
-  const after = model.next.get(context);
-  if (!after) return [];
+/** How it chooses: always the likeliest, as often as it has seen each, or any of
+ *  them with no favorites. */
+export type Taste = "safe" | "fair" | "wild";
+
+/** The same counts, weighted to taste. */
+function weigh(after: Map<string, number>, taste: Taste): Map<string, number> {
+  if (taste === "fair") return new Map(after);
+  const most = Math.max(...after.values());
+  return new Map([...after].map(([word, n]) => [word, taste === "wild" ? 1 : n === most ? 1 : 1e-6]));
+}
+
+/** What might come after a context, likeliest first. */
+export function choices(model: Model, context: string, taste: Taste = "fair"): { word: string; share: number }[] {
+  const seen = model.next.get(context);
+  if (!seen) return [];
+  const after = weigh(seen, taste);
   let total = 0;
   for (const n of after.values()) total += n;
   return [...after].sort((a, b) => b[1] - a[1]).map(([word, n]) => ({ word, share: n / total }));
@@ -143,24 +155,26 @@ const TOO_LONG = 55;
 /** One sentence. `copyLimit` is the most words it may take in a row from one
  *  place. Rather than go over, it forgets a word of context and picks again; if
  *  there's still only one thing to say, it scraps the sentence and starts over.
- *  `before` is what it has just written, with a START ahead of each sentence. */
-export function writeSentence(model: Model, rng: () => number, copyLimit: number, before: string[] = []): Word[] {
+ *  `before` is what it has just written, with a START ahead of each sentence.
+ *  `given` is how this one has to begin. */
+export function writeSentence(model: Model, rng: () => number, copyLimit: number, before: string[] = [], taste: Taste = "fair", given: Word[] = []): Word[] {
   for (let tries = 0; tries < 60; tries++) {
-    const sentence = attempt(model, rng, copyLimit, before, false);
+    const sentence = attempt(model, rng, copyLimit, before, false, taste, given);
     if (sentence) return sentence;
   }
-  return attempt(model, rng, copyLimit, before, true)!;
+  return attempt(model, rng, copyLimit, before, true, taste, given)!;
 }
 
 /** Null if it could only go on by copying, unless `settle`: then it stops there. */
-function attempt(model: Model, rng: () => number, copyLimit: number, before: string[], settle: boolean): Word[] | null {
-  const out: Word[] = [];
-  const words: string[] = [];
+function attempt(model: Model, rng: () => number, copyLimit: number, before: string[], settle: boolean, taste: Taste, given: Word[]): Word[] | null {
+  const out: Word[] = [...given];
+  const words: string[] = given.map((w) => w.text);
+  if (words.length && TERMINAL.test(words[words.length - 1])) return out;
   while (model.next.size > 0) {
     let chosen: Word | null = null;
     for (let k = Math.min(model.memory, words.length + 1); k >= 1 && !chosen; k--) {
       const context = [START, ...words].slice(-k).map(low).join(" ");
-      const options = new Map(model.next.get(context));
+      const options = weigh(model.next.get(context) ?? new Map(), taste);
       // Running long: finish if there's any way to.
       if (words.length >= LONG) {
         const stops = [...options].filter(([w]) => TERMINAL.test(w));
@@ -203,15 +217,32 @@ function writeTitle(model: Model, body: Word[][], rng: () => number): string {
   return second ? `On ${first} and ${second}` : `On ${first}`;
 }
 
-/** A whole post, about `length` words long. */
-export function writePost(model: Model, { length, copyLimit = 8 }: { length: number; copyLimit?: number }, rng: () => number = Math.random): Post {
-  const paragraphs: Word[][] = [];
-  let written = 0;
+export interface Order {
+  /** About how many words. */
+  length: number;
+  copyLimit?: number;
+  taste?: Taste;
+  /** Carry on from here. The last paragraph may stop in the middle of a sentence. */
+  opening?: Post;
+}
+
+/** A whole post. */
+export function writePost(model: Model, { length, copyLimit = 8, taste = "fair", opening }: Order, rng: () => number = Math.random): Post {
+  const paragraphs: Word[][] = opening?.paragraphs.slice(0, -1) ?? [];
+  let started = opening?.paragraphs.at(-1) ?? [];
+  let written = paragraphs.flat().length;
   let before: string[] = [];
-  while (written < length) {
-    const paragraph: Word[] = [];
-    for (let left = 2 + Math.floor(rng() * 3); left > 0 && written < length; left--) {
-      const sentence = writeSentence(model, rng, copyLimit, before);
+  while (written < length || started.length) {
+    // Whole sentences already in this paragraph stay. A loose end is finished.
+    const cut = started.findLastIndex((w, i) => TERMINAL.test(w.text) && i < started.length - 1) + 1;
+    const paragraph: Word[] = started.slice(0, cut);
+    let given = started.slice(cut);
+    written += cut;
+    if (cut) before = [START, ...paragraph.map((w) => w.text)].slice(-40);
+    started = [];
+    for (let left = 2 + Math.floor(rng() * 3); left > 0 && (written < length || given.length); left--) {
+      const sentence = writeSentence(model, rng, copyLimit, before, taste, given);
+      given = [];
       if (sentence.length === 0) return { title: "Untitled", paragraphs };
       paragraph.push(...sentence);
       before = [...before, START, ...sentence.map((w) => w.text)].slice(-40);
@@ -219,7 +250,7 @@ export function writePost(model: Model, { length, copyLimit = 8 }: { length: num
     }
     paragraphs.push(paragraph);
   }
-  return { title: writeTitle(model, paragraphs, rng), paragraphs };
+  return { title: opening?.title ?? writeTitle(model, paragraphs, rng), paragraphs };
 }
 
 /** Cut a paragraph into the longest runs that stand in a source. */

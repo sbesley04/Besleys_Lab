@@ -1,213 +1,131 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useDeferredValue, useMemo, useState } from "react";
 import styles from "../lab.module.css";
+import { Bar, Button, Choice, Dock, Ledger, Mat, Panel, Play, Side, Slider } from "@/app/games/_components/Play";
 import { useDemoVisit } from "../_components/useDemoVisit";
-import PointCanvas from "../_components/PointCanvas";
-import { Axes, demoScale } from "../_components/Axes";
-import { Button, Legend, Readout, Slider } from "../_components/Controls";
-import { CLASS_COLORS, SERIES, seededRng, stablePoint } from "../_components/plot";
-import {
-  fitSVM, svmMargin, svmDecision, supportVectors, sampleTwoBlobs, sampleRings,
-  type LabeledPt,
-} from "../regression/engine";
+import Exercises from "../_components/Exercises";
+import Field, { type Tint } from "../_components/Field";
+import PointPlot from "../_components/PointPlot";
+import { CLASS_COLORS, contours, seededRng, stablePoint } from "../_components/plot";
+import Lift from "./Lift";
+import { fit, right, sample, score, street, type KernelKind, type Labeled, type SetName } from "./engine";
 
-// Linear SVM with a live margin, plus the kernel view: the same ring dataset
-// re-plotted with radius as an axis, where a straight line suddenly works.
+// The widest street between two classes, refitted as fast as you can drag.
 
-const W = 480;
-const H = 380;
-const DOMAIN: [number, number] = [-5, 5];
-const RANGE: [number, number] = [-4, 4];
+const DOMAIN = [-6, 6] as const;
+const RANGE = [-4.1, 4.1] as const;
+const SETS: { value: SetName | "blank"; label: string }[] = [
+  { value: "apart", label: "Apart" }, { value: "mixed", label: "Mixed" }, { value: "rings", label: "Rings" }, { value: "moons", label: "Moons" }, { value: "corners", label: "Corners" }, { value: "blank", label: "Blank" },
+];
+const KERNELS: { value: KernelKind; label: string; title: string }[] = [
+  { value: "linear", label: "None", title: "A straight street" },
+  { value: "cubic", label: "Cubic", title: "Bends as a cubic can" },
+  { value: "rbf", label: "RBF", title: "Every point is a bump, and they add up" },
+];
+const first = sample("apart", 44, seededRng(3)).map(stablePoint);
 
 export default function SVM() {
   useDemoVisit("svm");
-  const scale = useMemo(() => demoScale(DOMAIN, RANGE, W, H, 34), []);
-  const [points, setPoints] = useState<LabeledPt[]>(() =>
-    sampleTwoBlobs(24, seededRng(3)).map(stablePoint),
-  );
+  const [set, setSet] = useState<SetName | "blank">("apart");
+  const [seed, setSeed] = useState(3);
+  const [points, setPoints] = useState<Labeled[]>(first);
   const [brush, setBrush] = useState(0);
-  const [C, setC] = useState(1);
-  const [mode, setMode] = useState<"linear" | "rings">("linear");
+  const [strict, setStrict] = useState(0);
+  const [reach, setReach] = useState(-0.5);
+  const [kind, setKind] = useState<KernelKind>("linear");
+  const [side, setSide] = useState(false);
+  /** How far points that hold nothing up have been dragged. */
+  const [idle, setIdle] = useState(0);
 
-  const fit = useMemo(() => fitSVM(points, 1500, C), [points, C]);
-  const margin = svmMargin(fit);
-  const svIdx = useMemo(() => new Set(supportVectors(fit, points)), [fit, points]);
+  const C = 10 ** strict;
+  const gamma = 10 ** reach;
+  const machine = useMemo(() => fit(points, { kind, gamma }, C), [points, kind, gamma, C]);
+  const holding = useMemo(() => new Set(machine.support.map((s) => s.index)), [machine]);
+  const slow = useDeferredValue(machine);
+  const wash = useCallback((x: number, y: number): Tint => { const s = score(slow, x, y); return [s > 0 ? "rust" : "blue", 0.05 + 0.2 * Math.min(1, Math.abs(s))]; }, [slow]);
 
-  // Boundary and margin lines: w·x + b = {0, +1, -1}, solved for y across the plot.
-  const lineFor = (offset: number): [number, number][] | null => {
-    const [w1, w2] = fit.w;
-    if (Math.abs(w2) < 1e-6) {
-      if (Math.abs(w1) < 1e-6) return null;
-      const x = (offset - fit.b) / w1;
-      return [[x, RANGE[0]], [x, RANGE[1]]];
-    }
-    const yAt = (x: number) => (offset - fit.b - w1 * x) / w2;
-    return [[DOMAIN[0], yAt(DOMAIN[0])], [DOMAIN[1], yAt(DOMAIN[1])]];
+  // Points it never saw, from the same place as the ones it did.
+  const fresh = useMemo(() => (set === "blank" ? [] : sample(set, 400, seededRng(seed + 500))), [set, seed]);
+  const fits = points.length > 0 ? right(machine, points) : 0;
+  const holds = fresh.length > 0 && machine.support.length > 0 ? right(slow, fresh) / fresh.length : null;
+  const width = street(machine);
+  const ready = machine.support.length > 0;
+
+  const deal = (next: SetName | "blank", from = seed) => {
+    setSet(next);
+    setSeed(from);
+    setPoints(next === "blank" ? [] : sample(next, 44, seededRng(from)));
   };
 
-  const boundary = lineFor(0);
-  const upper = lineFor(1);
-  const lower = lineFor(-1);
-  const toPath = (pts: [number, number][] | null) =>
-    pts ? pts.map(([x, y]) => `${scale.x(x)},${scale.y(y)}`).join(" ") : "";
-
-  // --- Kernel view ---
-  const kernelScale = useMemo(() => demoScale([0, 4], [0, 14], 420, 300, 38), []);
-  const kernelPoints = useMemo(
-    () => points.map((p) => ({
-      x: Math.hypot(p.x, p.y),
-      y: p.x * p.x + p.y * p.y,
-      label: p.label,
-    })),
-    [points],
-  );
-
-  const misclassified = points.filter(
-    (p) => (svmDecision(fit, p.x, p.y) > 0 ? 1 : 0) !== p.label,
-  ).length;
+  const missed = points.length - fits;
+  const say = !ready ? "It needs at least one point of each color."
+    : side ? "Each spot is as high as its score. The flat sheet is the cut."
+    : kind === "linear" && (set === "rings" || set === "corners") ? "No straight street gets through this. Give it a kernel."
+    : missed === 0 ? `Everything is on its own side. ${machine.support.length} points are holding the street up.`
+    : `${missed} on the wrong side. It pays for each one, and C sets the price.`;
 
   return (
-    <div className={styles.layout}>
-      <div className={styles.controls} role="group" aria-label="Dataset">
-        <Button active={mode === "linear"} onClick={() => { setMode("linear"); setPoints(sampleTwoBlobs(24, seededRng(3))); }}>
-          Separable blobs
-        </Button>
-        <Button active={mode === "rings"} onClick={() => { setMode("rings"); setPoints(sampleRings(40, seededRng(9))); }}>
-          Concentric rings
-        </Button>
-        <Button onClick={() => setPoints([])} disabled={points.length === 0}>Clear</Button>
-      </div>
-
-      <div className={styles.stage}>
-        <PointCanvas
-          ariaLabel="SVM classification plot — click to add points, drag to move them"
-          points={points}
-          scale={scale}
-          colors={CLASS_COLORS}
-          onAdd={(p) => setPoints((pts) => [...pts, { ...p, label: brush }])}
-          onMove={(i, p) => setPoints((pts) => pts.map((q, j) => (j === i ? { ...q, ...p } : q)))}
-          onRemove={(i) => setPoints((pts) => pts.filter((_, j) => j !== i))}
-          xLabel="x₁"
-          yLabel="x₂"
-          underlay={
-            <g>
-              {/* Margin band */}
-              {upper && lower && (
-                <polygon
-                  points={`${toPath(upper)} ${toPath([...lower].reverse())}`}
-                  fill={SERIES.gold}
-                  opacity={0.12}
-                />
-              )}
-              {boundary && <polyline points={toPath(boundary)} fill="none" stroke={SERIES.ink} strokeWidth={2.2} />}
-              {upper && <polyline points={toPath(upper)} fill="none" stroke={SERIES.ink} strokeWidth={1} strokeDasharray="5 4" opacity={0.7} />}
-              {lower && <polyline points={toPath(lower)} fill="none" stroke={SERIES.ink} strokeWidth={1} strokeDasharray="5 4" opacity={0.7} />}
-            </g>
-          }
-        >
-          {/* Ring the support vectors */}
-          {points.map((p, i) =>
-            svIdx.has(i) ? (
-              <circle
-                key={`sv-${i}`}
-                cx={scale.x(p.x)}
-                cy={scale.y(p.y)}
-                r={9}
-                fill="none"
-                stroke={SERIES.ink}
-                strokeWidth={1.4}
-                opacity={0.75}
-              />
-            ) : null,
-          )}
-        </PointCanvas>
-      </div>
-
-      <div className={styles.controls} role="group" aria-label="Class for new points">
-        <span className={styles.note}>Add points as:</span>
-        <Button active={brush === 0} onClick={() => setBrush(0)}>● Class A</Button>
-        <Button active={brush === 1} onClick={() => setBrush(1)}>● Class B</Button>
-      </div>
-
-      <div className={styles.sliderGrid}>
-        <Slider
-          label="C (violation penalty)"
-          value={C}
-          onChange={setC}
-          min={0.05}
-          max={12}
-          step={0.05}
-          format={(v) => v.toFixed(2)}
-        />
-        <div className={styles.readouts}>
-          <Readout label="margin width" value={Number.isFinite(margin) ? margin.toFixed(3) : "—"} />
-          <Readout label="support vectors" value={svIdx.size} />
-          <Readout label="misclassified" value={misclassified} />
-        </div>
-      </div>
-
-      <Legend
-        items={[
-          { color: CLASS_COLORS[0], label: "Class A" },
-          { color: CLASS_COLORS[1], label: "Class B" },
-          { color: SERIES.gold, label: "Margin" },
-        ]}
-      />
-
-      <p className={styles.aside}>
-        The circled points are the support vectors. Move one and the boundary follows. Move any
-        other point and nothing happens at all.
-      </p>
-
-      <p className={styles.note}>
-        The SVM doesn&rsquo;t just find <em>a</em> separating line, it finds the one with the widest
-        empty street between the classes. Only the points touching that street matter — everything
-        else could be deleted without changing the answer. Lowering <strong>C</strong> makes the
-        model tolerate violations in exchange for a wider margin; raising it forces a tighter fit
-        around awkward points.
-      </p>
-
-      {mode === "rings" && (
-        <>
-          <h2 className={styles.sectionHeading}>
-            The kernel trick
-          </h2>
-          <p className={styles.note}>
-            No straight line can separate two concentric rings — you can see the SVM above failing.
-            But nothing says the line has to live in <em>these</em> coordinates. Re-plot every point
-            using its distance from the origin, and the problem falls apart:
-          </p>
-          <div className={styles.stage}>
-            <svg className={styles.plotSvg} viewBox={`0 0 ${kernelScale.width} ${kernelScale.height}`} role="img" aria-label="Rings lifted into a separable space">
-              <Axes scale={kernelScale} xLabel="r = √(x₁² + x₂²)" yLabel="r²" />
-              {/* A hand-placed separating line in the lifted space. */}
-              <line
-                x1={kernelScale.x(0)} y1={kernelScale.y(3.4)}
-                x2={kernelScale.x(4)} y2={kernelScale.y(3.4)}
-                stroke={SERIES.ink} strokeWidth={2.2} strokeDasharray="6 4"
-              />
-              {kernelPoints.map((p, i) => (
-                <circle
-                  key={i}
-                  cx={kernelScale.x(p.x)}
-                  cy={kernelScale.y(Math.min(p.y, 14))}
-                  r={4.5}
-                  fill={CLASS_COLORS[p.label]}
-                  stroke="var(--paper)"
-                  strokeWidth={1}
-                />
-              ))}
-            </svg>
-          </div>
-          <p className={styles.note}>
-            Same points, same labels, one new axis — and now a single straight line does the job. A
-            kernel is just this idea done implicitly: it computes distances <em>as if</em> the points
-            had been lifted into that higher-dimensional space, without ever building the
-            coordinates.
-          </p>
-        </>
-      )}
-    </div>
+    <Play>
+      <Bar>
+        <Choice label="Points" options={SETS} value={set} onChange={(s) => deal(s)} />
+        <Choice label="View" options={[{ value: 0, label: "From above" }, { value: 1, label: "From the side" }]} value={side ? 1 : 0} onChange={(v) => setSide(v === 1)} disabled={!ready} />
+      </Bar>
+      <Mat wide caption={say}>
+        {side && ready ? <Lift machine={machine} points={points} domain={DOMAIN} range={RANGE} /> : (
+          <PointPlot domain={DOMAIN} range={RANGE} equal leave={330} label="Two classes of points, and the street between them"
+            points={points.map((p, i) => ({ ...p, color: CLASS_COLORS[p.label], ring: holding.has(i) }))}
+            back={() => ready && <Field at={wash} domain={DOMAIN} range={RANGE} />}
+            onAdd={(p) => setPoints((all) => [...all, { ...p, label: brush }])}
+            onMove={(i, p) => {
+              if (!holding.has(i) && points[i]) setIdle((d) => d + Math.hypot(p.x - points[i].x, p.y - points[i].y));
+              setPoints((all) => all.map((q, j) => (j === i ? { ...q, ...p } : q)));
+            }}
+            onRemove={(i) => setPoints((all) => all.filter((_, j) => j !== i))}>
+            {(s) => {
+              if (!ready) return null;
+              const [kerb, cut, other] = contours((x, y) => score(machine, x, y), s, [-1, 0, 1]);
+              return (
+                <g fill="none" stroke="var(--ink)" strokeLinecap="round">
+                  <path d={kerb + other} strokeWidth={1.3} strokeDasharray="6 5" />
+                  <path d={cut} strokeWidth={2.6} />
+                </g>
+              );
+            }}
+          </PointPlot>
+        )}
+        <Dock>
+          <p>{say}</p>
+          <Button onClick={() => setBrush(1 - brush)}><i className={styles.dab} style={{ background: CLASS_COLORS[brush] }} />Adding {brush ? "red" : "blue"}</Button>
+        </Dock>
+      </Mat>
+      <Side>
+        <Panel>
+          <Choice label="Kernel" show options={KERNELS} value={kind} onChange={setKind} />
+          <Slider label="C, the price of a miss" value={strict} show={C < 1 ? C.toFixed(2) : C.toFixed(C < 10 ? 1 : 0)} min={-1.5} max={2} step={0.05} onChange={setStrict} />
+          <Slider label="γ, how fast a point's reach fades" value={reach} show={gamma.toFixed(gamma < 1 ? 2 : 1)} min={-1.5} max={1.3} step={0.05} onChange={setReach} disabled={kind !== "rbf"} />
+        </Panel>
+        <Panel title="How it does">
+          <Ledger rows={[
+            ["These points", points.length ? `${Math.round((fits / points.length) * 100)}%` : ""],
+            fresh.length > 0 && ["400 new ones", holds === null ? "" : `${Math.round(holds * 100)}%`],
+            ["Holding it up", ready ? `${machine.support.length} of ${points.length}` : ""],
+            width !== null && ["Street width", width.toFixed(2)],
+          ]} />
+        </Panel>
+        <Panel title="Adding points">
+          <Choice label="New points are" value={brush} onChange={setBrush} options={[0, 1].map((v) => ({ value: v, label: <><i className={styles.dab} style={{ background: CLASS_COLORS[v] }} />{v ? "Red" : "Blue"}</> }))} />
+          {set !== "blank" && <div className={styles.transport}><Button icon="die" onClick={() => deal(set, Math.floor(Math.random() * 1e6))}>New points</Button></div>}
+        </Panel>
+        <Exercises slug="svm" items={[
+          { id: "idle", ask: "Drag a point that has no ring around it.", done: idle > 0.8,
+            shows: "Nothing happened. Only the ringed ones hold the street up, and you could throw the rest away and get the same answer." },
+          { id: "rings", ask: "Get every point right on Rings.", done: set === "rings" && ready && missed === 0,
+            shows: "No straight line can. Look at it from the side: the kernel lifts the paper, and up there a flat cut is enough. Seen from above, that cut is a circle." },
+          { id: "learned", ask: "On Mixed, get every point right and still do badly on new ones.", done: set === "mixed" && ready && missed === 0 && holds !== null && holds < 0.8,
+            shows: "It drew an island around each point. That's memorizing. A wider street gets a few of these wrong and more of the next ones right." },
+        ]} />
+      </Side>
+    </Play>
   );
 }

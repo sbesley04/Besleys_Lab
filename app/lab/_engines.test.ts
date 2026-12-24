@@ -1,19 +1,16 @@
 // Pure-logic tests for the /lab demo engines. Run with:
 //   npm run test:lab   (node --experimental-strip-types)
 import {
-  SURFACES, SURFACES_BY_KEY, initOpt, stepOpt, gradNorm, scheduleLr,
+  SURFACES, SURFACES_BY_KEY, initOpt, stepOpt, stepsToBottom, hasBottom, BOTTOM, gradNorm, scheduleLr, type OptimizerKey,
 } from "./gradient-descent/engine.ts";
-import {
-  kmeansInit, assign, updateCentroids, inertia, kmeansPlusPlus,
-} from "./k-means/engine.ts";
-import { fitLinear, fitLogistic, predictLogistic, fitSVM, svmMargin } from "./regression/engine.ts";
-import { initNet, forward, trainStep, XOR_DATA } from "./xor-net/engine.ts";
-import { posterior, confusionCounts } from "./bayes/engine.ts";
-import {
-  makeGrid, initQ, qStep, runEpisodes, greedyPolicy, bestAction, successRate,
-  evaluatePolicy, DEFAULT_GRID,
-} from "./q-learning/engine.ts";
-import { heatRamp, makeScale, seededRng, stablePoint, ticks } from "./_components/plot.ts";
+import { TOTAL, averageFinal, descend, draw, rates, slope, valley } from "./lr-schedules/engine.ts";
+import { assign, bestCost, inertia, kmeansInit, kmeansPlusPlus, sample, settle, start, type InitMode, updateCentroids } from "./k-means/engine.ts";
+import { at as curveAt, chance, fitCurve, fitS, miss, sampleAnswers, samplePoints, tally, tilt } from "./regression/engine.ts";
+import { fit as fitSVM, right, sample as sampleSVM, score, street } from "./svm/engine.ts";
+import { begin, gradient, loss as netLoss, newNet, sample as sampleNet, solved, stuck, train } from "./xor-net/engine.ts";
+import { CASES, afterNegative, afterPositives, crowd, howCommon, percent, weight } from "./bayes/engine.ts";
+import { COLS, ROOMS, ROWS, learn, newRobot, plan, shortest, success, type RoomName } from "./q-learning/engine.ts";
+import { contours, heatRamp, makeScale, seededRng, stablePoint, ticks } from "./_components/plot.ts";
 
 let fail = 0;
 const ok = (c: boolean, n: string) => { if (!c) { fail++; console.log("FAIL:", n); } };
@@ -81,7 +78,45 @@ ok(Math.abs(adam1.x - adam.x) > 0.05, "adam's first step is bias-corrected, not 
 for (let i = 0; i < 400; i++) adam = stepOpt(adam, bowl, "adam", 0.1, 0.9);
 ok(bowl.f(adam.x, adam.y) < 0.01, "adam converges on the bowl");
 
+// The quick walk behind the map of good starts agrees with the real one, step for step.
+for (const s of SURFACES.filter(hasBottom)) for (const o of ["sgd", "momentum", "adam"] as OptimizerKey[]) {
+  let slow = initOpt(...s.start);
+  let found: number | null = null;
+  for (let i = 0; i <= 400 && found === null && !slow.diverged; i++) {
+    if (s.f(slow.x, slow.y) < BOTTOM) found = i;
+    slow = stepOpt(slow, s, o, 0.12, 0.9);
+  }
+  ok(stepsToBottom(s, o, 0.12, 0.9, s.start) === found, `${o} on ${s.key}: the map agrees with the run (${found})`);
+}
+// What the exercises say about the ravine and the bumps has to be true.
+{
+  const steps = (o: OptimizerKey, lr: number, m = 0.9) => stepsToBottom(ravine, o, lr, m, ravine.start, 400) ?? Infinity;
+  const tries = Array.from({ length: 100 }, (_, i) => 0.01 * 1.05 ** i);
+  ok(Math.min(...tries.map((lr) => steps("sgd", lr))) >= 40, "plain SGD can't cross the ravine in under 40 steps");
+  ok(steps("momentum", 0.25) < 40 && steps("adam", 0.3) < 40, "momentum and Adam can");
+  const bumps = SURFACES_BY_KEY.get("bumpy")!;
+  ok(stepsToBottom(bumps, "sgd", 0.12, 0.9, bumps.start) === null && stepsToBottom(bumps, "sgd", 0.12, 0.9, [1, 1]) !== null, "on Bumpy, the start decides");
+}
+
 // ---------- lr schedules ----------
+{
+  const [gx, gy] = slope(0.7, -0.9);
+  const h = 1e-5;
+  ok(near(gx, (valley(0.7 + h, -0.9) - valley(0.7 - h, -0.9)) / (2 * h), 1e-4) && near(gy, (valley(0.7, -0.9 + h) - valley(0.7, -0.9 - h)) / (2 * h), 1e-4), "the valley's slope matches a finite difference");
+  const end = (k: "constant" | "step" | "cosine" | "warmup", peak: number, noise: number) => averageFinal(rates(k, peak), noise);
+  ok(end("cosine", 0.3, 0.6).loss < end("step", 0.3, 0.6).loss && end("step", 0.3, 0.6).loss < end("constant", 0.3, 0.6).loss, "with noise, easing off beats a constant rate");
+  ok(end("constant", 0.3, 0).loss < end("cosine", 0.3, 0).loss, "without noise, it doesn't");
+  ok(end("warmup", 0.4, 0.6).survived === 1 && (["constant", "step", "cosine"] as const).every((k) => end(k, 0.4, 0.6).survived === 0), "only warmup survives a high peak");
+  let mine = draw(rates("cosine", 0.3), { t: 0, rate: 0 }, { t: 10, rate: 0.4 });
+  mine = draw(mine, { t: 10, rate: 0.4 }, { t: 40, rate: 0.4 });
+  mine = draw(mine, { t: 110, rate: 0.06 }, { t: 40, rate: 0.4 });
+  mine = draw(mine, { t: 110, rate: 0.06 }, { t: 159, rate: 0 });
+  ok(mine.length === TOTAL && mine.every((r) => r >= 0) && near(mine[159], 0) && near(mine[25], 0.4), "drawing sets the steps it passes over, in either direction");
+  const drawn = averageFinal(mine, 0.6);
+  ok(drawn.survived > 0.9 && drawn.loss < end("cosine", 0.3, 0.6).loss, `a drawn schedule can beat them all (${drawn.loss.toFixed(4)}, ${drawn.survived})`);
+  ok(JSON.stringify(descend(mine, 0.6, 3)) === JSON.stringify(descend(mine, 0.6, 3)), "the same seed gives the same run");
+}
+
 ok(scheduleLr("constant", 0.1, 0, 100) === 0.1, "constant schedule is flat");
 ok(scheduleLr("constant", 0.1, 99, 100) === 0.1, "constant stays flat at the end");
 ok(near(scheduleLr("cosine", 0.1, 0, 100), 0.1, 1e-9), "cosine starts at the base rate");
@@ -139,107 +174,200 @@ ok(kmeansPlusPlus(blobs, 3, seededRng(5)).length === 3, "k-means++ returns k cen
 const tiny = [{ x: 1, y: 1 }, { x: 1, y: 1 }];
 const tinyC = updateCentroids(tiny, assign(tiny, kmeansInit(tiny, 3, seededRng(1))), 3);
 ok(tinyC.every((c) => Number.isFinite(c.x) && Number.isFinite(c.y)), "empty clusters stay finite");
+{
+  // What the page and its exercises say.
+  const four = sample("blobs", seededRng(3));
+  const target = bestCost(four.points, four.groups, seededRng(1));
+  const run = (mode: InitMode, seed: number) => settle(four.points, start(four.points, four.groups, mode, seededRng(seed)));
+  const runs = (mode: InitMode) => Array.from({ length: 60 }, (_, i) => run(mode, i + 1).cost);
+  const stuck = (mode: InitMode) => runs(mode).filter((c) => c > target * 1.05).length;
+  ok([...runs("plusplus"), ...runs("random"), ...runs("bad")].every((c) => c >= target * 0.999), "no run beats the best of many");
+  ok(stuck("bad") > 0 && stuck("plusplus") < stuck("bad"), `starting in a corner gets stuck more (${stuck("bad")} of 60) than spreading out (${stuck("plusplus")})`);
+  const byK = [1, 2, 3, 4, 5, 6, 7].map((k) => bestCost(four.points, k, seededRng(2)));
+  ok(byK.every((c, i) => i === 0 || c <= byK[i - 1] * 1.001), "another cluster never costs more");
+  const gain = (k: number) => byK[k - 2] - byK[k - 1];
+  ok(gain(four.groups) > 3 * gain(four.groups + 1), "and the curve bends at the real number of groups");
+  const done = run("plusplus", 1);
+  ok(JSON.stringify(assign(four.points, done.centers)) === JSON.stringify(done.labels), "finished means nobody wants to move");
+  const twoMoons = sample("moons", seededRng(5));
+  ok(twoMoons.groups === 2 && settle(twoMoons.points, start(twoMoons.points, 2, "plusplus", seededRng(1))).labels.length === twoMoons.points.length, "moons come in twos");
+}
 
 // ---------- regression ----------
-// Perfect line: y = 2x + 1.
-const linePts = [0, 1, 2, 3, 4].map((x) => ({ x, y: 2 * x + 1 }));
-const fit = fitLinear(linePts);
-ok(near(fit.slope, 2, 1e-9) && near(fit.intercept, 1, 1e-9), "linear regression recovers the line");
-ok(near(fit.r2, 1, 1e-9), "perfect fit has r² = 1");
-// Noisy data still has 0 <= r² <= 1.
-const noisy = [{ x: 0, y: 1 }, { x: 1, y: 2.4 }, { x: 2, y: 4.1 }, { x: 3, y: 8 }];
-const nf = fitLinear(noisy);
-ok(nf.r2 >= 0 && nf.r2 <= 1, "r² stays in range on noisy data");
-// Degenerate input (all same x) must not produce NaN.
-const vert = [{ x: 2, y: 0 }, { x: 2, y: 5 }];
-ok(Number.isFinite(fitLinear(vert).slope), "vertical data doesn't produce NaN");
+{
+  const f = fitCurve([-4, -2, 0, 2, 4].map((x) => ({ x, y: 2 * x + 1 })), 1);
+  ok(near(tilt(f), 2, 1e-6) && near(curveAt(f, 0), 1, 1e-6), "a straight fit recovers the line");
+  const cubic = (x: number) => 0.1 * x ** 3 - x + 0.5;
+  const g = fitCurve([-4.5, -3, -1, 0, 1, 2.5, 4].map((x) => ({ x, y: cubic(x) })), 3);
+  ok([-4, -0.5, 3].every((x) => near(curveAt(g, x), cubic(x), 1e-5)), "a cubic fit recovers a cubic");
+  ok(Number.isFinite(curveAt(fitCurve([{ x: 2, y: 0 }, { x: 2, y: 5 }], 1), 3)) && Number.isFinite(curveAt(fitCurve([{ x: 1, y: 1 }], 11), 3)), "too little to go on gives no NaN");
+  const pts = samplePoints("curve", 24, seededRng(3));
+  const total = (c: ReturnType<typeof fitCurve>) => pts.reduce((n, p) => n + (p.y - curveAt(c, p.x)) ** 2, 0);
+  const best = fitCurve(pts, 4);
+  ok([0, 1, 2, 3, 4].every((i) => [-0.02, 0.02].every((d) => total({ ...best, c: best.c.map((v, j) => (j === i ? v + d : v)) }) > total(best))), "nudging any part of the fit makes it worse");
+  const by = [1, 3, 5, 7, 9, 11].map((d) => miss(fitCurve(pts, d), pts));
+  ok(by.every((m, i) => i === 0 || m <= by[i - 1] + 1e-9), "more freedom never fits the seen points worse");
+  const wiggle = (r: number) => fitCurve(pts, 9, r).c.slice(1).reduce((n, v) => n + v * v, 0);
+  ok(wiggle(10) < wiggle(0.1) && wiggle(0.1) < wiggle(0), "charging for wiggles buys fewer of them");
+  // What the exercises say.
+  let dragged = 0, fooled = 0;
+  for (let i = 1; i <= 10; i++) {
+    const stray = samplePoints("stray", 24, seededRng(i));
+    if (Math.abs(tilt(fitCurve(stray, 1, 0, "absolute")) - 0.55) < Math.abs(tilt(fitCurve(stray, 1)) - 0.55)) dragged++;
+    const all = samplePoints("curve", 24, seededRng(i));
+    const [seen, held] = [all.filter((_, j) => j % 3 !== 1), all.filter((_, j) => j % 3 === 1)];
+    if ([9, 10, 11].some((d) => { const c = fitCurve(seen, d); return miss(c, seen) < 0.6 && miss(c, held) > 2 * miss(c, seen); })) fooled++;
+  }
+  ok(dragged >= 9, `a stray point drags squares more than plain misses (${dragged} of 10)`);
+  ok(fooled >= 8, `enough bends memorize the points (${fooled} of 10)`);
+}
+{
+  const apart = [-3, -2.5, -2, -1.5].map((x) => ({ x, yes: false })).concat([1.5, 2, 2.5, 3].map((x) => ({ x, yes: true })));
+  const s = fitS(apart);
+  ok(Number.isFinite(s.w) && chance(s, -2.5) < 0.1 && chance(s, 2.5) > 0.9, "two clean groups get a steep S and not an infinite one");
+  const people = sampleAnswers(40, seededRng(4));
+  const t = fitS(people, 0);
+  // At the best fit, the chances add up to the number who really passed.
+  ok(near(people.reduce((n, p) => n + chance(t, p.x), 0), people.filter((p) => p.yes).length, 1e-4), "the chances add up to the count");
+  ok(near(people.reduce((n, p) => n + (chance(t, p.x) - (p.yes ? 1 : 0)) * p.x, 0), 0, 1e-3), "and the slope is where it should be");
+  const strict = tally(t, people, 0.9), loose = tally(t, people, 0.05);
+  ok(strict.missed >= loose.missed && strict.alarm <= loose.alarm && strict.hit + strict.missed + strict.alarm + strict.clear === 40, "a lower cutoff trades misses for false alarms");
+  ok(chance(t, -1e4) >= 0 && chance(t, 1e4) <= 1, "a chance stays between 0 and 1");
+}
 
-// Logistic separates two clean groups.
-const logPts = [
-  ...[-3, -2.5, -2, -1.5].map((x) => ({ x, y: 0, label: 0 })),
-  ...[1.5, 2, 2.5, 3].map((x) => ({ x, y: 0, label: 1 })),
-];
-const lg = fitLogistic(logPts, 400, 0.5);
-ok(predictLogistic(lg, -2.5) < 0.25, "logistic predicts low for class 0");
-ok(predictLogistic(lg, 2.5) > 0.75, "logistic predicts high for class 1");
-ok(predictLogistic(lg, -100) >= 0 && predictLogistic(lg, 100) <= 1, "logistic output stays in [0,1]");
+// ---------- contour lines ----------
+{
+  const s = makeScale(400, 300, [-4, 4], [-3, 3], 0);
+  const [ring] = contours((x, y) => Math.hypot(x, y), s, [2]);
+  ok((ring.match(/M/g) ?? []).length === 1 && ring.endsWith("Z"), "a circle is one closed line");
+  const pts = ring.slice(1, -1).split("L").map((p) => p.split(" ").map(Number));
+  ok(pts.length > 40 && pts.every(([x, y]) => near(Math.hypot(x - 200, y - 150), 100, 1)), "and it's round");
+  const [flat] = contours((x) => x, s, [1]);
+  ok((flat.match(/M/g) ?? []).length === 1 && !flat.includes("Z") && near(Number(flat.slice(1).split(" ")[0]), 250, 0.6), "a straight one is open and in the right place");
+  ok(contours(() => 1, s, [0])[0] === "", "no crossing, no line");
+}
 
-// SVM finds a separating boundary with a positive margin.
-const svmPts = [
-  { x: -2, y: -2, label: 0 }, { x: -2.5, y: -1.4, label: 0 }, { x: -1.6, y: -2.6, label: 0 },
-  { x: 2, y: 2, label: 1 }, { x: 2.4, y: 1.5, label: 1 }, { x: 1.7, y: 2.7, label: 1 },
-];
-const svm = fitSVM(svmPts, 900);
-const sides = svmPts.map((p) => Math.sign(svm.w[0] * p.x + svm.w[1] * p.y + svm.b));
-ok(sides.slice(0, 3).every((s) => s === sides[0]), "svm puts class 0 on one side");
-ok(sides.slice(3).every((s) => s === sides[3]), "svm puts class 1 on the other side");
-ok(sides[0] !== sides[3], "svm separates the two classes");
-ok(svmMargin(svm) > 0 && Number.isFinite(svmMargin(svm)), "svm margin is positive and finite");
+// ---------- svm ----------
+{
+  const six = [
+    { x: -2, y: -2, label: 0 }, { x: -2.5, y: -1.4, label: 0 }, { x: -1.6, y: -2.6, label: 0 },
+    { x: 2, y: 2, label: 1 }, { x: 2.4, y: 1.5, label: 1 }, { x: 1.7, y: 2.7, label: 1 },
+  ];
+  const linear = { kind: "linear", gamma: 1 } as const;
+  const m = fitSVM(six, linear, 100);
+  ok(right(m, six) === 6, "svm separates two clean groups");
+  // The rules every trained machine has to obey: nobody inside the street
+  // unless they're paying the full price, and the pushes cancel out.
+  for (const set of ["apart", "mixed", "rings", "moons", "corners"] as const) for (const k of [linear, { kind: "cubic", gamma: 1 }, { kind: "rbf", gamma: 0.5 }] as const) {
+    const pts = sampleSVM(set, 44, seededRng(12));
+    const t = fitSVM(pts, k, 2);
+    ok(Math.abs(t.support.reduce((n, s) => n + s.push, 0)) < 1e-6, `${k.kind} on ${set}: the pushes balance`);
+    const paying = new Map(t.support.map((s) => [s.index, s.capped]));
+    ok(pts.every((p, i) => {
+      const inside = 1 - (p.label ? 1 : -1) * score(t, p.x, p.y);
+      return paying.get(i) === true ? inside > -0.01 : paying.has(i) ? Math.abs(inside) < 0.01 : inside < 0.01;
+    }), `${k.kind} on ${set}: every point is where its push says`);
+  }
+  // Two points: the street runs the whole way between them.
+  const two = fitSVM([{ x: -1, y: 0, label: 0 }, { x: 2, y: 0, label: 1 }], linear, 100);
+  ok(near(street(two)!, 3, 0.01) && near(score(two, 0.5, 1), 0, 0.01), "the widest street between two points is the gap between them");
+  // Taking away a point that holds nothing up changes nothing.
+  const all = sampleSVM("apart", 44, seededRng(3));
+  const before = fitSVM(all, linear, 1);
+  const spare = all.findIndex((_, i) => !before.support.some((s) => s.index === i));
+  const after = fitSVM(all.filter((_, i) => i !== spare), linear, 1);
+  ok([[0, 0], [2, 1], [-3, 2]].every(([x, y]) => near(score(before, x, y), score(after, x, y), 0.01)), "only the ringed points matter");
+  ok(fitSVM(all.filter((p) => p.label), linear, 1).support.length === 0, "one class alone has no street");
+  // What the exercises promise.
+  const rings = sampleSVM("rings", 44, seededRng(3));
+  ok(right(fitSVM(rings, linear, 100), rings) < 44 && right(fitSVM(rings, { kind: "rbf", gamma: 0.3 }, 1), rings) === 44, "rings need a kernel");
+  let fooled = 0;
+  for (let i = 1; i <= 10; i++) {
+    const t = fitSVM(sampleSVM("mixed", 44, seededRng(i * 77)), { kind: "rbf", gamma: 20 }, 100);
+    const fresh = sampleSVM("mixed", 400, seededRng(i * 77 + 500));
+    if (right(t, sampleSVM("mixed", 44, seededRng(i * 77))) === 44 && right(t, fresh) / 400 < 0.8) fooled++;
+  }
+  ok(fooled >= 9, `a sharp enough kernel memorizes (${fooled} of 10)`);
+}
 
 // ---------- xor net ----------
-let net = initNet(seededRng(7));
-const before = trainStep(net, XOR_DATA, 0.5).loss;
-for (let i = 0; i < 4000; i++) net = trainStep(net, XOR_DATA, 0.5).net;
-const after = trainStep(net, XOR_DATA, 0.5).loss;
-ok(after < before, "xor net reduces loss");
-ok(after < 0.05, "xor net actually learns xor");
-for (const d of XOR_DATA) {
-  const out = forward(net, d.x[0], d.x[1]).out;
-  ok(Math.round(out) === d.y, `xor net predicts ${d.x} -> ${d.y}`);
-  ok(out >= 0 && out <= 1, "xor output is a probability");
+{
+  const pts = sampleNet("moons", seededRng(5));
+  for (const bend of ["tanh", "relu", "none"] as const) {
+    const net = newNet(4, bend, seededRng(9));
+    const g = gradient(net, pts);
+    const h = 1e-5;
+    const nudged = (d: number, i: number, j: number) => ({ ...net, w: net.w.map((r, a) => r.map((v, b) => (a === i && b === j ? v + d : v))) });
+    const nudgedOut = (d: number, i: number) => ({ ...net, v: net.v.map((v, a) => (a === i ? v + d : v)) });
+    ok(net.w.every((r, i) => r.every((_, j) => near(g.w[i][j], (netLoss(nudged(h, i, j), pts) - netLoss(nudged(-h, i, j), pts)) / (2 * h), 1e-4)))
+      && net.v.every((_, i) => near(g.v[i], (netLoss(nudgedOut(h, i), pts) - netLoss(nudgedOut(-h, i), pts)) / (2 * h), 1e-5)), `${bend}: every gradient matches a finite difference`);
+  }
+  const xor = sampleNet("xor", seededRng(1));
+  const ring = sampleNet("ring", seededRng(5));
+  /** Of ten starts, how many solve it. */
+  const wins = (data: typeof xor, units: number, bend: "tanh" | "relu" | "none", rounds: number) => Array.from({ length: 10 }, (_, s) => {
+    let t = begin(newNet(units, bend, seededRng(s * 13 + 13)));
+    while (t.epoch < rounds && !solved(t.net, data)) t = train(t, data, 1, 50);
+    return Number(solved(t.net, data));
+  }).reduce((a, b) => a + b, 0);
+  ok(wins(xor, 2, "tanh", 600) >= 5 && wins(xor, 4, "tanh", 600) >= 9, "two units can solve xor, and four nearly always do");
+  ok(wins(xor, 1, "tanh", 800) === 0 && wins(xor, 6, "none", 800) === 0, "one unit can't, nor can any number without a bend");
+  ok(wins(ring, 2, "tanh", 800) === 0 && wins(ring, 3, "tanh", 800) >= 7, "it takes three lines to fence a ring");
+  let one = begin(newNet(1, "tanh", seededRng(39)));
+  while (one.epoch < 4000 && !stuck(one, xor)) one = train(one, xor, 0.5, 4);
+  ok(one.epoch < 3000, `with one unit it gives up and says so (after ${one.epoch})`);
+  const page = train(begin(newNet(2, "tanh", seededRng(8 * 13))), xor, 0.5, 400);
+  ok(solved(page.net, xor), "the weights the page opens with do solve xor");
+  ok(train(page, xor, 3, 3000).losses.length <= 1200 && page.losses[0][0] === 0, "a long run keeps its beginning and stays short");
+  const wild = train(begin(newNet(8, "relu", seededRng(2))), ring, 3, 500);
+  ok(wild.net.w.flat().concat(wild.net.v).every(Number.isFinite), "too fast doesn't turn to NaN");
 }
 
 // ---------- bayes ----------
-// Textbook case: 1% prevalence, 99% sensitivity, 95% specificity.
-const post = posterior(0.01, 0.99, 0.95);
-ok(post > 0.16 && post < 0.17, "bayes matches the textbook 16.7% result");
-ok(posterior(0.5, 0.99, 0.99) > 0.98, "high prevalence gives high posterior");
-ok(posterior(0, 0.99, 0.95) === 0, "zero prevalence gives zero posterior");
-const counts = confusionCounts(10000, 0.01, 0.99, 0.95);
-ok(counts.tp + counts.fn === 100, "confusion counts respect prevalence");
-ok(counts.tp + counts.fp + counts.tn + counts.fn === 10000, "confusion counts sum to the population");
-ok(counts.fp > counts.tp, "false positives outnumber true positives when disease is rare");
+{
+  const t = { catches: 0.99, clears: 0.95 };
+  ok(near(afterPositives(0.01, t), 0.0099 / (0.0099 + 0.0495), 1e-12), "one positive matches the textbook sixth");
+  ok(near(afterPositives(0.01, t, 2), afterPositives(afterPositives(0.01, t), t), 1e-12), "testing twice is updating twice");
+  ok(afterPositives(0, t) === 0 && afterPositives(0, { catches: 1, clears: 1 }) === 0 && afterPositives(1, t) === 1, "certainty stays certain");
+  const [odds, then] = [0.01, afterPositives(0.01, t)].map((v) => v / (1 - v));
+  ok(near(then / odds, weight(t), 1e-9), "a positive multiplies the odds by its weight");
+  ok(near(0.01, afterPositives(0.01, t) * (0.0099 + 0.0495) + afterNegative(0.01, t) * (1 - 0.0099 - 0.0495), 1e-12), "positives and negatives average back to where you started");
+  for (const c of CASES) {
+    const one = crowd(10000, c.common, c, 1);
+    ok(near(one.sick / (one.sick + one.well), afterPositives(c.common, c), 0.02), `${c.name}: the crowd you can count agrees with the arithmetic`);
+  }
+  ok(crowd(10000, 0.001, CASES[0], 1).well === 100, "a rare disease and a good test still leave a hundred false alarms");
+  ok(afterPositives(0.001, CASES[0]) < 0.1 && afterPositives(0.001, CASES[0], 2) > 0.9, "on Rare, one positive isn't enough and two are");
+  ok(howCommon(0.001) === "1 in 1,000" && howCommon(0.4) === "40%" && percent(0.0902) === "9%", "numbers read the way people say them");
+}
 
 // ---------- q-learning ----------
-const grid = makeGrid(DEFAULT_GRID);
-ok(grid.goal >= 0, "grid has a goal");
-let q = initQ(grid);
-const qrng = seededRng(21);
-// runEpisodes counts *episodes*; qStep is a single environment step.
-q = runEpisodes(q, grid, { epsilon: 0.25, alpha: 0.5, gamma: 0.95 }, 1200, qrng);
-ok(q.episode >= 1200, "runEpisodes completes the requested episodes");
-ok(q.history.length > 0, "episode history is recorded");
-ok(successRate(q) > 0.5, "success rate climbs with training");
-// A single qStep advances exactly one step.
-const oneStep = qStep(q, grid, { epsilon: 0, alpha: 0.5, gamma: 0.95 }, qrng);
-ok(oneStep.q.stepsThisEpisode === 1 || oneStep.justFinished, "qStep advances one step");
-const policy = greedyPolicy(q, grid);
-ok(policy.length === grid.cells.length, "policy covers every cell");
-// From the start, following the greedy policy must reach the goal without
-// looping forever or stepping in a pit.
-let cur = grid.start;
-let steps = 0;
-let reached = false;
-const visited = new Set<number>();
-while (steps++ < 60) {
-  if (cur === grid.goal) { reached = true; break; }
-  if (visited.has(cur)) break;
-  visited.add(cur);
-  const a = bestAction(q, cur);
-  cur = grid.next(cur, a);
+{
+  const habits = { method: "q", explore: 0.15, rate: 0.5, patience: 0.95, slip: 0 } as const;
+  const trained = (name: RoomName, h: object, tries: number, seed: number) => learn(newRobot(ROOMS[name]), ROOMS[name], { ...habits, ...h }, seededRng(seed * 31), { tries });
+  const seeds = Array.from({ length: 10 }, (_, i) => i + 1);
+  for (const [name, r] of Object.entries(ROOMS)) ok(r.cells.length === COLS * ROWS && r.cells[r.start] === "." && shortest(r) !== null, `${name} is whole and has a way through`);
+  ok(plan(newRobot(ROOMS.rooms), ROOMS.rooms).end === null, "an untrained robot has no plan");
+  const bots = seeds.map((i) => trained("rooms", {}, 300, i));
+  ok(bots.every((b) => { const p = plan(b, ROOMS.rooms); return p.end === "G" && p.path.length - 1 === shortest(ROOMS.rooms); }), "it finds the shortest way through the rooms, every time");
+  ok(bots.every((b) => b.count === 300 && success(b, 50) > 0.6), "and mostly gets there while still wandering");
+  ok(bots.every((b) => plan(b, ROOMS.rooms).path.every((s) => ROOMS.rooms.cells[s] !== "#" && ROOMS.rooms.cells[s] !== "X")), "its way goes through nothing solid");
+  // One update, by hand: into a pit from beside it.
+  const cliff = ROOMS.cliff;
+  let one = newRobot(cliff);
+  while (one.count === 0) one = learn(one, cliff, { ...habits, explore: 1 }, seededRng(4), { tries: 1 });
+  ok(one.q.flat().every((v) => v <= 0 && v >= -1) && one.q.flat().includes(-0.5), "falling in once moves one number halfway to minus one");
+  // What the exercises say.
+  const len = (m: "q" | "sarsa") => seeds.map((i) => plan(trained("cliff", { method: m }, 600, i), cliff)).filter((p) => p.end === "G").map((p) => p.path.length - 1);
+  const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
+  const [bold, careful] = [len("q"), len("sarsa")];
+  ok(bold.length >= 9 && careful.length >= 6 && mean(bold) < mean(careful) - 1, `on the cliff Q-learning goes along the edge and SARSA stays back (${mean(bold)}, ${mean(careful).toFixed(1)})`);
+  ok(seeds.every((i) => plan(trained("flags", {}, 300, i), ROOMS.flags).end === "g"), "with a little wandering it settles for the little flag");
+  ok(seeds.filter((i) => plan(trained("flags", { explore: 0.9 }, 300, i), ROOMS.flags).end === "G").length >= 9, "with a lot it finds the big one");
+  const before = JSON.stringify(bots[0]);
+  learn(bots[0], ROOMS.rooms, habits, seededRng(1), { steps: 50 });
+  ok(JSON.stringify(bots[0]) === before, "learning leaves the robot it was given alone");
 }
-ok(reached, "q-learning finds a path to the goal");
-ok(!grid.cells[cur]?.pit, "learned path avoids pits");
-
-// evaluatePolicy agrees, and reports a sane path.
-const evaluated = evaluatePolicy(q, grid);
-ok(evaluated.reached, "evaluatePolicy reaches the goal after training");
-ok(evaluated.steps >= 12, "path is at least the manhattan-ish minimum");
-ok(evaluated.path[0] === grid.start, "path starts at the start");
-ok(evaluated.path[evaluated.path.length - 1] === grid.goal, "path ends at the goal");
-ok(evaluated.path.every((s) => !grid.cells[s].pit && !grid.cells[s].wall), "path avoids pits and walls");
-// An untrained agent must NOT be reported as solving it.
-ok(!evaluatePolicy(initQ(grid), grid).reached, "an untrained policy doesn't reach the goal");
 
 console.log(fail === 0 ? "\nALL LAB ENGINE TESTS PASSED" : `\n${fail} failed`);
 process.exit(fail ? 1 : 0);

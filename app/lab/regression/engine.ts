@@ -1,207 +1,140 @@
 // ---------------------------------------------------------------------------
-// Linear regression, logistic regression, and a linear SVM — pure logic, no
-// React. Shared by the /lab/regression and /lab/svm demos.
-//
-// Linear regression is closed-form (least squares); logistic and the SVM are
-// trained by gradient descent so the demos can show them converging.
+// Fitting a curve to numbers, and an S-curve to yeses and noes. No React.
 // ---------------------------------------------------------------------------
 
-export interface XY {
-  x: number;
-  y: number;
-}
+export interface XY { x: number; y: number }
+export interface Answer { x: number; yes: boolean }
 
-export interface LabeledPt {
-  x: number;
-  y: number;
-  /** 0 or 1 */
-  label: number;
-}
-
-// --- Linear regression --------------------------------------------------------
-
-export interface LinearFit {
-  slope: number;
-  intercept: number;
-  /** Coefficient of determination, clamped to [0, 1]. */
-  r2: number;
-  /** Mean squared error of the fit. */
-  mse: number;
-}
-
-/** Ordinary least squares for y = slope·x + intercept. */
-export function fitLinear(points: XY[]): LinearFit {
-  const n = points.length;
-  if (n === 0) return { slope: 0, intercept: 0, r2: 0, mse: 0 };
-
-  const meanX = points.reduce((s, p) => s + p.x, 0) / n;
-  const meanY = points.reduce((s, p) => s + p.y, 0) / n;
-  let sxy = 0;
-  let sxx = 0;
-  for (const p of points) {
-    sxy += (p.x - meanX) * (p.y - meanY);
-    sxx += (p.x - meanX) ** 2;
-  }
-  // Vertical data (no x-variance) has no least-squares line; fall back to a
-  // horizontal line through the mean rather than emitting NaN.
-  const slope = sxx === 0 ? 0 : sxy / sxx;
-  const intercept = meanY - slope * meanX;
-
-  let ssRes = 0;
-  let ssTot = 0;
-  for (const p of points) {
-    ssRes += (p.y - (slope * p.x + intercept)) ** 2;
-    ssTot += (p.y - meanY) ** 2;
-  }
-  const r2 = ssTot === 0 ? 1 : Math.max(0, Math.min(1, 1 - ssRes / ssTot));
-  return { slope, intercept, r2, mse: ssRes / n };
-}
-
-// --- Logistic regression ------------------------------------------------------
-
-export interface LogisticFit {
-  /** Weight on x. */
-  w: number;
-  b: number;
-  /** Mean cross-entropy loss at the end of training. */
-  loss: number;
-}
-
-export function sigmoid(z: number): number {
-  // Numerically stable on both tails.
-  if (z >= 0) return 1 / (1 + Math.exp(-z));
-  const e = Math.exp(z);
-  return e / (1 + e);
-}
-
-/** Batch gradient descent on the cross-entropy loss (1D input). */
-export function fitLogistic(points: LabeledPt[], iterations = 600, lr = 0.4): LogisticFit {
-  let w = 0;
-  let b = 0;
-  const n = points.length;
-  if (n === 0) return { w, b, loss: 0 };
-
-  for (let it = 0; it < iterations; it++) {
-    let gw = 0;
-    let gb = 0;
-    for (const p of points) {
-      const err = sigmoid(w * p.x + b) - p.label;
-      gw += err * p.x;
-      gb += err;
+/** Solve a small symmetric system by elimination with pivoting. */
+function solve(a: number[][], b: number[]): number[] {
+  const n = b.length;
+  const m = a.map((row, i) => [...row, b[i]]);
+  for (let c = 0; c < n; c++) {
+    let p = c;
+    for (let r = c + 1; r < n; r++) if (Math.abs(m[r][c]) > Math.abs(m[p][c])) p = r;
+    [m[c], m[p]] = [m[p], m[c]];
+    if (Math.abs(m[c][c]) < 1e-12) continue;
+    for (let r = 0; r < n; r++) {
+      if (r === c) continue;
+      const k = m[r][c] / m[c][c];
+      for (let j = c; j <= n; j++) m[r][j] -= k * m[c][j];
     }
-    w -= (lr * gw) / n;
-    b -= (lr * gb) / n;
   }
-
-  let loss = 0;
-  for (const p of points) {
-    const q = Math.min(1 - 1e-9, Math.max(1e-9, sigmoid(w * p.x + b)));
-    loss += -(p.label * Math.log(q) + (1 - p.label) * Math.log(1 - q));
-  }
-  return { w, b, loss: loss / n };
+  return m.map((row, i) => (Math.abs(row[i]) < 1e-12 ? 0 : row[n] / row[i]));
 }
 
-export function predictLogistic(fit: LogisticFit, x: number): number {
-  return sigmoid(fit.w * x + fit.b);
+// --- A number ------------------------------------------------------------------
+
+/** Which mistake to add up. Squares care most about the worst point. */
+export type Penalty = "squares" | "absolute";
+/** Data runs from -SPAN to SPAN, squeezed to ±1 so high powers stay tame. */
+export const SPAN = 5;
+
+export interface Curve { degree: number; c: number[] }
+
+/** Chebyshev polynomials: the same curves as 1, x, x², ... but they don't blur
+ *  into each other as the powers climb, so the arithmetic holds up. */
+function basis(x: number, degree: number): number[] {
+  const u = x / SPAN;
+  const t = [1, u];
+  for (let i = 2; i <= degree; i++) t.push(2 * u * t[i - 1] - t[i - 2]);
+  return t.slice(0, degree + 1);
 }
 
-// --- Linear SVM ---------------------------------------------------------------
+export const at = (f: Curve, x: number) => basis(x, f.degree).reduce((n, t, i) => n + t * f.c[i], 0);
 
-export interface SVMFit {
-  /** Weight vector [w1, w2]. */
-  w: [number, number];
-  b: number;
-  /** Regularization strength used for the fit. */
-  C: number;
-}
+/** The slope of a straight fit. */
+export const tilt = (f: Curve) => (f.c[1] ?? 0) / SPAN;
 
-/**
- * Soft-margin linear SVM by subgradient descent on
- *   ½‖w‖² + C · Σ max(0, 1 − yᵢ(w·xᵢ + b))
- * with labels mapped from {0,1} to {−1,+1}.
- */
-export function fitSVM(points: LabeledPt[], iterations = 1200, C = 1, lr0 = 0.05): SVMFit {
-  let w: [number, number] = [0, 0];
-  let b = 0;
-  const n = points.length;
-  if (n === 0) return { w, b, C };
-
-  for (let it = 1; it <= iterations; it++) {
-    // Decaying step size keeps the subgradient method stable.
-    const lr = lr0 / (1 + it * 0.002);
-    let gw0 = w[0];
-    let gw1 = w[1];
-    let gb = 0;
-    for (const p of points) {
-      const y = p.label === 1 ? 1 : -1;
-      const margin = y * (w[0] * p.x + w[1] * p.y + b);
-      if (margin < 1) {
-        gw0 -= C * y * p.x;
-        gw1 -= C * y * p.y;
-        gb -= C * y;
+/** The curve with the least total error. `ridge` charges it for being wiggly. */
+export function fitCurve(points: readonly XY[], degree: number, ridge = 0, penalty: Penalty = "squares"): Curve {
+  const n = degree + 1;
+  if (points.length === 0) return { degree, c: new Array(n).fill(0) };
+  const rows = points.map((p) => basis(p.x, degree));
+  let c: number[] = new Array(n).fill(0);
+  // Least absolute error is least squares over and over, each time trusting a
+  // point less the further out it is.
+  let weight = points.map(() => 1);
+  for (let round = 0; round < (penalty === "squares" ? 1 : 60); round++) {
+    const a = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => (i === j ? (i ? ridge : 0) + 1e-9 : 0)));
+    const b = new Array(n).fill(0);
+    rows.forEach((row, k) => {
+      for (let i = 0; i < n; i++) {
+        b[i] += weight[k] * row[i] * points[k].y;
+        for (let j = 0; j < n; j++) a[i][j] += weight[k] * row[i] * row[j];
       }
-    }
-    w = [w[0] - (lr * gw0) / n, w[1] - (lr * gw1) / n];
-    b -= (lr * gb) / n;
-  }
-  return { w, b, C };
-}
-
-/** Geometric margin width (2/‖w‖). Infinite when w collapses to zero. */
-export function svmMargin(fit: SVMFit): number {
-  const norm = Math.hypot(fit.w[0], fit.w[1]);
-  return norm === 0 ? Infinity : 2 / norm;
-}
-
-export function svmDecision(fit: SVMFit, x: number, y: number): number {
-  return fit.w[0] * x + fit.w[1] * y + fit.b;
-}
-
-/** Points within (or violating) the margin — the ones that define the boundary. */
-export function supportVectors(fit: SVMFit, points: LabeledPt[], tol = 0.15): number[] {
-  const out: number[] = [];
-  points.forEach((p, i) => {
-    const y = p.label === 1 ? 1 : -1;
-    if (y * svmDecision(fit, p.x, p.y) <= 1 + tol) out.push(i);
-  });
-  return out;
-}
-
-// --- The kernel trick ---------------------------------------------------------
-
-/**
- * The lift used by the kernel view: (x, y) → (r, θ-ish) where r = x² + y².
- * Concentric rings are inseparable in the plane but trivially separable once
- * radius becomes an axis — which is the entire intuition behind kernels.
- */
-export function liftRadial(p: { x: number; y: number }): { x: number; y: number } {
-  return { x: Math.hypot(p.x, p.y), y: p.x * p.x + p.y * p.y };
-}
-
-/** Two concentric rings — the classic non-separable dataset. */
-export function sampleRings(n: number, rng: () => number): LabeledPt[] {
-  const out: LabeledPt[] = [];
-  for (let i = 0; i < n; i++) {
-    const inner = i % 2 === 0;
-    const r = (inner ? 0.9 : 2.6) + (rng() - 0.5) * 0.5;
-    const t = rng() * Math.PI * 2;
-    out.push({ x: r * Math.cos(t), y: r * Math.sin(t), label: inner ? 0 : 1 });
-  }
-  return out;
-}
-
-/** Two linearly-separable gaussian blobs. */
-export function sampleTwoBlobs(n: number, rng: () => number, gap = 2.2): LabeledPt[] {
-  const out: LabeledPt[] = [];
-  for (let i = 0; i < n; i++) {
-    const cls = i % 2;
-    const cx = cls === 0 ? -gap : gap;
-    const cy = cls === 0 ? -gap * 0.55 : gap * 0.55;
-    out.push({
-      x: cx + (rng() - 0.5) * 2.1,
-      y: cy + (rng() - 0.5) * 2.1,
-      label: cls,
     });
+    c = solve(a, b);
+    weight = points.map((p) => 1 / Math.max(0.01, Math.abs(p.y - at({ degree, c }, p.x))));
   }
+  return { degree, c };
+}
+
+/** Typical miss, in the same units as the data. */
+export function miss(f: Curve, points: readonly XY[]): number {
+  return points.length ? Math.sqrt(points.reduce((n, p) => n + (p.y - at(f, p.x)) ** 2, 0) / points.length) : 0;
+}
+
+export type Shape = "line" | "curve" | "stray";
+/** What the points were made from, before the noise. */
+export const truth = (s: Shape, x: number) => (s === "curve" ? 2.1 * Math.sin(x * 0.85) - 0.2 * x : 0.55 * x - 0.3);
+
+export function samplePoints(shape: Shape, n: number, rng: () => number): XY[] {
+  const bell = () => Math.sqrt(-2 * Math.log(Math.max(1e-9, rng()))) * Math.cos(2 * Math.PI * rng());
+  const out = Array.from({ length: n }, (_, i) => {
+    const x = -4.6 + ((i + 0.15 + 0.7 * rng()) / n) * 9.2;
+    return { x, y: truth(shape, x) + bell() * (shape === "stray" ? 0.3 : 0.55) };
+  });
+  // One reading somebody wrote down wrong.
+  if (shape === "stray") out[n - 1] = { x: 4.3, y: -3.4 };
   return out;
+}
+
+// --- A yes or a no ---------------------------------------------------------------
+
+export const sigmoid = (z: number) => (z >= 0 ? 1 / (1 + Math.exp(-z)) : Math.exp(z) / (1 + Math.exp(z)));
+
+export interface SCurve { w: number; b: number }
+export const chance = (s: SCurve, x: number) => sigmoid(s.w * x + s.b);
+
+/** The S-curve that finds the answers least surprising, by Newton's method. The
+ *  small charge on w is for when nothing overlaps and it would run off forever. */
+export function fitS(points: readonly Answer[], charge = 0.02): SCurve {
+  let [w, b] = [0, 0];
+  if (points.length === 0) return { w, b };
+  for (let i = 0; i < 40; i++) {
+    let [gw, gb, ww, wb, bb] = [charge * w, 0, charge, 0, 1e-6];
+    for (const p of points) {
+      const q = sigmoid(w * p.x + b);
+      const d = q - (p.yes ? 1 : 0);
+      const v = q * (1 - q);
+      gw += d * p.x; gb += d; ww += v * p.x * p.x; wb += v * p.x; bb += v;
+    }
+    const det = ww * bb - wb * wb;
+    const [dw, db] = [(bb * gw - wb * gb) / det, (ww * gb - wb * gw) / det];
+    // A step cut short can't overshoot.
+    const k = Math.min(1, 4 / Math.max(Math.abs(dw), Math.abs(db) / 5, 1e-9));
+    w -= k * dw; b -= k * db;
+    if (Math.abs(dw) + Math.abs(db) < 1e-8) break;
+  }
+  return { w, b };
+}
+
+export interface Tally { hit: number; missed: number; alarm: number; clear: number }
+
+/** Say yes at or above `cut`, and count how that goes. */
+export function tally(s: SCurve, points: readonly Answer[], cut: number): Tally {
+  const t = { hit: 0, missed: 0, alarm: 0, clear: 0 };
+  for (const p of points) {
+    const said = chance(s, p.x) >= cut;
+    if (p.yes) { if (said) t.hit++; else t.missed++; } else if (said) t.alarm++; else t.clear++;
+  }
+  return t;
+}
+
+export function sampleAnswers(n: number, rng: () => number): Answer[] {
+  return Array.from({ length: n }, (_, i) => {
+    const x = 0.3 + ((i + rng()) / n) * 9.4;
+    return { x, yes: rng() < sigmoid(1.05 * (x - 5)) };
+  });
 }

@@ -1,362 +1,81 @@
-/* The experiments bench — shared styling for every demo at /lab.
-   Everything is token-driven so the secret themes (blueprint / tron) carry
-   through to the plots without any per-demo work. */
+/* The lab bench. A demo is laid out with the games' table (Play.tsx) and drawn
+   on graph paper (Plot.tsx); this is the page around it and the few pieces more
+   than one demo shares. */
 
 .page {
-  width: min(100%, 900px);
+  width: min(100%, 1120px);
   margin: 0 auto;
-  padding: clamp(2.25rem, 6vw, 3.75rem) clamp(1rem, 4vw, 1.75rem);
+  padding: 0.9rem clamp(1rem, 4vw, 1.5rem) 3.5rem;
 }
 
-.pageHeader {
-  position: relative;
-  margin-bottom: clamp(1.6rem, 4vw, 2.35rem);
-}
+/* Kept short: the demo should be on the first screen. */
+.header { margin-bottom: 1.1rem; }
+.back { display: inline-flex; min-height: 40px; align-items: center; font-size: 0.9rem; }
+.title { margin: 0; font-size: clamp(2rem, 6vw, 2.6rem); line-height: 1.05; text-wrap: balance; }
+.takeaway { max-width: 68ch; margin: 0.45rem 0 0; color: var(--ink-soft); font-size: 1rem; line-height: 1.45; }
+@media (max-width: 520px) { .page { padding: 0.4rem 0.85rem 2.5rem; } }
 
-.backLink {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  font-size: 0.9rem;
-  font-weight: 600;
-}
+/* On a phone the dock says what the caption would. */
+@media (max-width: 860px) { .page figure:has([data-dock]) figcaption { display: none; } }
 
-.eyebrow {
-  margin: 0.15rem 0 0.25rem;
-  color: var(--accent);
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.11em;
-  text-transform: uppercase;
-}
+.transport { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.cover { position: absolute; inset: 0; }
+.small { margin: 0; color: var(--ink-soft); font-size: 0.86rem; line-height: 1.5; }
 
-.pageTitle {
-  margin: 0 0 0.35rem;
-  font-family: var(--font-display);
-  font-size: var(--h1-size);
-  text-wrap: balance;
-}
-
-/* --- Demo page chrome ------------------------------------------------------ */
-.layout {
+/* Who's running. Pressing one leaves the others out. */
+.racers { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; }
+.racers button {
   display: flex;
-  flex-direction: column;
-  gap: 1.1rem;
-}
-
-.stage {
-  /* Widest coordinate space any demo draws into (see the per-demo W consts:
-     340–520). Plots stretch to fill their container, so on a desktop the page
-     used to blow a 520x400 plot up to ~810x623 — taller than the fold, which
-     pushed every control out of sight. Capping at the native width keeps the
-     canvas demos pixel-crisp and the whole demo on one screen; a demo that
-     genuinely wants a bigger stage can raise --plot-max locally. */
-  --plot-max: 520px;
-  background:
-    linear-gradient(145deg, color-mix(in srgb, var(--paper-deep) 92%, var(--paper)), var(--paper-deep));
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--paper) 55%, transparent);
-  padding: clamp(0.65rem, 2.5vw, 1rem);
-}
-.stageRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-  align-items: flex-start;
-}
-.stageRow > * { min-width: 0; }
-
-.plotWrap {
-  position: relative;
-  flex: 1 1 340px;
-  min-width: 0;
-  max-width: var(--plot-max, 520px);
-  margin-inline: auto;
-}
-.plotCanvas {
-  /* `width: auto` renders the bitmap at its own backing-store size, so a canvas
-     is never upscaled into a blurry, oversized block; it still shrinks to fit a
-     narrow column. */
-  display: block;
-  width: auto;
-  max-width: min(100%, var(--plot-max, 520px));
-  height: auto;
-  margin-inline: auto;
-  background: var(--paper);
-  border-radius: 4px;
-}
-.plotSvg {
-  display: block;
   width: 100%;
-  max-width: var(--plot-max, 520px);
-  height: auto;
-  margin-inline: auto;
-  border-radius: 4px;
-  overflow: visible;
-  touch-action: pan-y;
-}
-.plotOverlay {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-.clickable { cursor: crosshair; }
-.interactivePlot { touch-action: none; }
-.interactivePlot:focus-visible,
-.clickable:focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: 3px;
-}
-
-/* --- Controls -------------------------------------------------------------- */
-.controls {
-  display: flex;
-  flex-wrap: wrap;
+  min-height: 34px;
   gap: 0.5rem;
   align-items: center;
-}
-
-.button {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  justify-content: center;
-  min-height: 44px;
-  font-family: var(--font-body);
-  font-size: 0.85rem;
-  font-weight: 600;
-  line-height: 1.2;
-  padding: 0.58rem 0.9rem;
-  border: 1px solid var(--line);
+  padding: 0.2rem 0.45rem;
+  border: 1px solid transparent;
   border-radius: 4px;
-  background: var(--paper);
+  background: none;
   color: var(--ink);
   cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
+  font: 500 0.88rem/1.2 var(--font-body);
+  text-align: left;
 }
-.button:hover {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
-  background: var(--paper-deep);
-}
-.button:active:not(:disabled) { transform: translateY(1px); }
-.button:disabled { opacity: 0.45; cursor: default; }
-.buttonActive {
-  background: var(--accent);
-  color: var(--paper);
-  border-color: var(--accent);
-}
-.buttonActive:hover {
-  background: var(--accent-warm);
-  border-color: var(--accent-warm);
-}
+.racers button:hover { border-color: var(--line); background: var(--paper-deep); }
+.racers button[aria-pressed="true"] { border-color: var(--accent); }
+.racers button:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+.racers i { flex: none; width: 12px; height: 12px; border-radius: 50%; }
+.racers b { margin-left: auto; font: 600 0.98rem/1 var(--font-display); font-variant-numeric: lining-nums tabular-nums; }
+.racers [data-off] { opacity: 0.5; }
 
-.sliderGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
-  gap: 0.5rem 1.2rem;
-  align-items: center;
-}
-.slider {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 0.15rem 0.5rem;
-  min-width: 0;
-  font-size: 0.8rem;
-  color: var(--ink-soft);
-}
-.sliderLabel { font-weight: 500; }
-.sliderValue {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  color: var(--ink);
-}
-.slider input[type="range"] {
-  grid-column: 1 / -1;
+.check { display: flex; gap: 0.5rem; align-items: flex-start; color: var(--ink-soft); cursor: pointer; font-size: 0.86rem; line-height: 1.4; }
+.check input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.check:has(:disabled) { cursor: default; opacity: 0.5; }
+@media (pointer: coarse) { .racers button { min-height: 44px; } .check { min-height: 44px; align-items: center; } }
+
+.dab { display: inline-block; width: 12px; height: 12px; margin-right: 0.45rem; border-radius: 50%; vertical-align: -1px; box-shadow: 0 0 0 1.5px var(--paper); }
+
+/* A canvas that fills the mat but stays on the first screen. --shape is its
+   width over its height. */
+.sheet {
+  display: block;
   width: 100%;
-  min-height: 32px;
-  margin: 0;
-  accent-color: var(--accent);
-  cursor: pointer;
-}
-.slider input[type="range"]:disabled { cursor: default; }
-
-/* --- Readouts -------------------------------------------------------------- */
-.readouts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem 0.65rem;
-  font-size: 0.85rem;
-  color: var(--ink-soft);
-}
-.readoutItem {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0.35rem;
-  min-height: 32px;
-  padding: 0.35rem 0.55rem;
-  border: 1px solid color-mix(in srgb, var(--line) 72%, transparent);
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--paper) 72%, transparent);
-}
-.readoutValue {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  color: var(--ink);
-}
-
-.legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.3rem 1rem;
-  margin: 0;
-  padding: 0;
-  font-size: 0.8rem;
-  color: var(--ink-soft);
-  list-style: none;
-}
-.legendItem { display: inline-flex; align-items: center; gap: 0.35rem; }
-.swatch {
-  width: 11px;
-  height: 11px;
-  border-radius: 2px;
-  border: 1px solid rgba(0, 0, 0, 0.2);
-}
-
-.note {
-  font-size: 0.85rem;
-  color: var(--ink-soft);
-  margin: 0;
-  line-height: 1.55;
-}
-
-/* A handwritten aside — the "what am I looking at" margin note. */
-.aside {
-  font-family: var(--font-hand);
-  font-size: 1.15rem;
-  color: var(--accent);
-  line-height: 1.35;
-  margin: 0;
-}
-
-.panel {
-  border: 1px solid var(--line);
-  border-radius: 4px;
+  max-width: max(420px, (100svh - 330px) * var(--shape));
+  aspect-ratio: var(--shape);
+  margin: 0 auto;
+  border: 1px solid color-mix(in srgb, var(--ink) 30%, transparent);
   background: var(--paper);
-  padding: 0.7rem 0.85rem;
-  flex: 0 1 240px;
+  box-shadow: var(--shadow-rest);
 }
-.panelTitle {
-  font-size: 0.72rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--ink-soft);
-  margin: 0 0 0.4rem;
-}
+.sheet:focus { outline: none; }
+.sheet:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 
-.mono {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.85rem;
-}
+.turns { cursor: grab; touch-action: pan-y; }
+.turns:active { cursor: grabbing; }
 
-.output {
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--print);
-  padding: 0.9rem 1.05rem;
-  line-height: 1.7;
-  font-size: 0.98rem;
-  min-height: 6rem;
-  white-space: pre-wrap;
-}
-
-.sectionHeading {
-  margin: 1.5rem 0 0.3rem;
-  font-family: var(--font-display);
-  font-size: 1.4rem;
-}
-
-.plotTopMargin { margin-top: 0.75rem; }
-.flexWide { flex: 1 1 380px; }
-.fullPanel { flex: 1 1 auto; }
-.compactNote { font-size: 0.78rem; }
-
-.decisionColumn { flex: 0 1 220px; }
-.decisionSurface {
-  position: relative;
-  width: min(100%, 200px);
-  aspect-ratio: 1;
-  margin-inline: auto;
-}
-.decisionCanvas,
-.decisionOverlay {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  border-radius: 4px;
-}
-.decisionCanvas { border: 1px solid var(--line); }
-
-.truthTable {
-  width: 100%;
-  border-collapse: collapse;
-}
-.truthTable caption {
-  margin-bottom: 0.4rem;
-  text-align: left;
-}
-.truthTable th {
-  padding: 0.3rem 0.5rem;
-  color: var(--ink-soft);
-  font-size: 0.78rem;
-  text-align: left;
-}
-.truthTable th:first-child,
-.truthTable td:first-child { padding-left: 0; }
-.truthTable td {
-  padding: 0.25rem 0.5rem;
-  border-top: 1px solid color-mix(in srgb, var(--line) 65%, transparent);
-}
-
-.resultCard {
-  padding: 1.1rem 1.25rem;
-  text-align: center;
-}
-.resultLabel,
-.resultNote {
-  margin: 0;
-  color: var(--ink-soft);
-  font-size: 0.9rem;
-}
-.resultNote { font-size: 0.85rem; }
-.resultValue {
-  margin: 0.2rem 0 0.1rem;
-  font-family: var(--font-display);
-  font-size: clamp(2.2rem, 8vw, 2.8rem);
-  line-height: 1.1;
-}
-
-.srOnly {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
-
-@media (max-width: 620px) {
-  .stageRow { gap: 1.25rem; }
-  .plotWrap { flex-basis: 100%; }
-  .controls > .button { flex: 1 1 132px; }
-  .decisionColumn { flex-basis: 100%; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .button { transition: none; }
-  .button:active:not(:disabled) { transform: none; }
-}
+/* Two ways to be right and two to be wrong. */
+.tally { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+.tally th { padding: 0.25rem 0.4rem; color: var(--ink-soft); font-weight: 500; text-align: center; }
+.tally tbody th { width: 1%; padding-left: 0; text-align: left; white-space: nowrap; }
+.tally td { border: 1px solid var(--line); padding: 0.45rem 0.4rem; font: 600 1.25rem/1.1 var(--font-display); font-variant-numeric: lining-nums tabular-nums; text-align: center; }
+.tally thead td { border: 0; }
+.tally [data-wrong] { background: color-mix(in srgb, var(--data-rust) 14%, transparent); }
+.tally small { display: block; color: var(--ink-soft); font: 400 0.72rem/1.3 var(--font-body); }

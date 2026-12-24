@@ -1,201 +1,194 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import styles from "../lab.module.css";
+import { Bar, Button, Choice, Dock, Ledger, Mat, Panel, Play, Side } from "@/app/games/_components/Play";
 import { useDemoVisit } from "../_components/useDemoVisit";
-import PointCanvas from "../_components/PointCanvas";
-import { demoScale } from "../_components/Axes";
-import { Button, Readout, Slider, Transport } from "../_components/Controls";
-import { CLUSTER_COLORS, seededRng, stablePoint } from "../_components/plot";
-import {
-  assign, updateCentroids, inertia, converged, kmeansInit, kmeansBadInit,
-  kmeansPlusPlus, sampleBlobs, type Pt,
-} from "./engine";
-import Icon from "@/app/_components/Icon";
+import Exercises from "../_components/Exercises";
+import Field, { type Tint } from "../_components/Field";
+import Plot, { Line } from "../_components/Plot";
+import PointPlot, { type PlotPoint } from "../_components/PointPlot";
+import Transport from "../_components/Transport";
+import { CLUSTER_COLORS, SERIES, seededRng, stablePoint } from "../_components/plot";
+import type { DataInk } from "@/lib/useSheet";
+import { assign, bestCost, converged, inertia, kmeansPlusPlus, sample, settle, start, updateCentroids, type Dataset, type InitMode, type Pt } from "./engine";
 
-// k-means with the two half-steps exposed separately. The whole point is to
-// watch "assign" and "update" alternate — and to see a bad initialization
-// converge confidently to a bad answer.
+// k-means one half-step at a time. Watching it alternate is the lesson, and so
+// is watching it finish, sure of itself, somewhere wrong.
 
-const W = 520;
-const H = 400;
-const DOMAIN: [number, number] = [-6, 6];
-const RANGE: [number, number] = [-5, 5];
+const DOMAIN = [-6, 6] as const;
+const RANGE = [-4.2, 4.2] as const;
+const INKS: DataInk[] = ["blue", "rust", "green", "gold", "violet", "teal"];
+const KS = [1, 2, 3, 4, 5, 6];
+/** This much worse than the best start is a different, worse answer. */
+const STUCK = 1.1;
+const SETS: { value: Dataset | "blank"; label: string }[] = [
+  { value: "blobs", label: "Blobs" }, { value: "uneven", label: "Uneven" }, { value: "moons", label: "Moons" }, { value: "rings", label: "Rings" }, { value: "blank", label: "Blank" },
+];
+const INITS: { value: InitMode; label: string; title: string }[] = [
+  { value: "plusplus", label: "Spread", title: "k-means++: each center starts far from the others" },
+  { value: "random", label: "Random", title: "Each center starts on a point picked at random" },
+  { value: "bad", label: "Corner", title: "All of them start together in a corner" },
+];
 
-type Phase = "assign" | "update";
-type InitMode = "plusplus" | "random" | "bad";
+interface Fit { centers: Pt[]; labels: number[] | null; next: "assign" | "update"; rounds: number; settled: boolean; trail: Pt[][] }
 
-const INIT_LABELS: Record<InitMode, string> = {
-  plusplus: "k-means++",
-  random: "Random",
-  bad: "Bad corner",
+const begin = (points: Pt[], k: number, mode: InitMode, seed: number): Fit => {
+  const centers = points.length ? start(points, k, mode, seededRng(seed * 31 + 7)) : [];
+  return { centers, labels: null, next: "assign", rounds: 0, settled: false, trail: [centers] };
 };
+
+function step(fit: Fit, points: Pt[]): Fit {
+  if (fit.settled || fit.centers.length === 0) return fit;
+  if (fit.next === "assign") {
+    const labels = assign(points, fit.centers);
+    return { ...fit, labels, next: "update", settled: fit.labels !== null && converged(labels, fit.labels) };
+  }
+  const centers = updateCentroids(points, fit.labels!, fit.centers.length, fit.centers);
+  return { ...fit, centers, next: "assign", rounds: fit.rounds + 1, trail: [...fit.trail, centers] };
+}
+
+const first = (() => { const s = sample("blobs", seededRng(977)); return { ...s, points: s.points.map(stablePoint) }; })();
 
 export default function KMeans() {
   useDemoVisit("k-means");
-  const scale = useMemo(() => demoScale(DOMAIN, RANGE, W, H, 34), []);
-  const [points, setPoints] = useState<Pt[]>(() =>
-    sampleBlobs(90, 3, seededRng(7), DOMAIN, RANGE).map(stablePoint),
-  );
+  const [set, setSet] = useState<Dataset | "blank">("blobs");
+  const [data, setData] = useState(first);
+  const { points, groups } = data;
   const [k, setK] = useState(3);
-  const [centroids, setCentroids] = useState<Pt[]>([]);
-  const [labels, setLabels] = useState<number[]>([]);
-  const [phase, setPhase] = useState<Phase>("assign");
-  const [iteration, setIteration] = useState(0);
-  const [running, setRunning] = useState(false);
-  const [settled, setSettled] = useState(false);
-  const [initMode, setInitMode] = useState<InitMode>("plusplus");
+  const [mode, setMode] = useState<InitMode>("plusplus");
   const [seed, setSeed] = useState(1);
+  const [fit, setFit] = useState<Fit>(() => begin(first.points, 3, "plusplus", 1));
+  const [running, setRunning] = useState(false);
 
-  const seedCentroids = useCallback(
-    (pts: Pt[], kk: number, mode: InitMode, s: number) => {
-      const rng = seededRng(s);
-      const c =
-        mode === "plusplus" ? kmeansPlusPlus(pts, kk, rng)
-        : mode === "bad" ? kmeansBadInit(pts, kk, rng)
-        : kmeansInit(pts, kk, rng);
-      setCentroids(c);
-      setLabels([]);
-      setPhase("assign");
-      setIteration(0);
-      setSettled(false);
-      setRunning(false);
-    },
-    [],
-  );
-
-  // (Re)seed whenever the data, k, init strategy, or seed changes.
-  useEffect(() => {
-    if (points.length === 0) return;
-    seedCentroids(points, k, initMode, seed);
-  }, [points, k, initMode, seed, seedCentroids]);
-
-  const step = useCallback(() => {
-    if (points.length === 0 || centroids.length === 0) return;
-    if (phase === "assign") {
-      const next = assign(points, centroids);
-      if (labels.length > 0 && converged(next, labels)) {
-        setSettled(true);
-        setRunning(false);
-      }
-      setLabels(next);
-      setPhase("update");
-    } else {
-      setCentroids((c) => updateCentroids(points, labels, k, c));
-      setPhase("assign");
-      setIteration((i) => i + 1);
-    }
-  }, [phase, points, centroids, labels, k]);
+  const restart = (over: Partial<{ points: Pt[]; k: number; mode: InitMode; seed: number }> = {}) => {
+    setRunning(false);
+    setFit(begin(over.points ?? points, over.k ?? k, over.mode ?? mode, over.seed ?? seed));
+  };
+  const deal = (kind: Dataset | "blank", from = Math.floor(Math.random() * 1e6)) => {
+    const next = kind === "blank" ? { points: [], groups: 0 } : sample(kind, seededRng(from));
+    setSet(kind);
+    setData(next);
+    restart({ points: next.points });
+  };
 
   useEffect(() => {
     if (!running) return;
-    const id = setInterval(step, 600);
+    const id = setInterval(() => setFit((f) => step(f, points)), 550);
     return () => clearInterval(id);
-  }, [running, step]);
+  }, [running, points]);
+  useEffect(() => { if (fit.settled) setRunning(false); }, [fit.settled]);
 
-  const currentInertia = labels.length > 0 ? inertia(points, labels, centroids) : 0;
+  /** The data moved under it: keep the centers, and let it carry on. */
+  const edit = (next: Pt[]) => {
+    setData({ points: next, groups });
+    setFit((f) => (f.centers.length < k
+      ? begin(next, Math.min(k, next.length), mode, seed)
+      : { ...f, labels: f.labels && assign(next, f.centers), next: f.labels ? "update" : "assign", settled: false }));
+  };
 
-  // Points are colored by cluster only after the first assignment.
-  const shown = points.map((p, i) => ({ ...p, label: labels[i] ?? -1 }));
-  const colors = labels.length > 0 ? CLUSTER_COLORS : ["#9a948a"];
-  const pointsForCanvas = labels.length > 0 ? shown : points.map((p) => ({ ...p, label: 0 }));
+  // What the answer ought to cost, and how often this way of starting misses it.
+  const slow = useDeferredValue(points);
+  const costs = useMemo(() => (slow.length < 6 ? null : KS.map((n) => bestCost(slow, n, seededRng(5), 12))), [slow]);
+  const misses = useMemo(() => {
+    if (!costs) return 0;
+    let n = 0;
+    for (let i = 0; i < 60; i++) if (settle(slow, start(slow, k, mode, seededRng(i * 31 + 7))).cost > costs[k - 1] * STUCK) n++;
+    return n;
+  }, [slow, costs, k, mode]);
+
+  const cost = fit.labels ? inertia(points, fit.labels, fit.centers) : null;
+  const stuck = fit.settled && cost !== null && costs !== null && cost > costs[k - 1] * STUCK;
+  const run = () => { if (fit.settled) restart(); setRunning(!running); };
+  const many = () => {
+    setRunning(false);
+    let best = settle(points, kmeansPlusPlus(points, k, seededRng(1)));
+    for (let i = 2; i <= 20; i++) { const r = settle(points, kmeansPlusPlus(points, k, seededRng(i))); if (r.cost < best.cost) best = r; }
+    setFit({ centers: best.centers, labels: best.labels, next: "assign", rounds: best.rounds, settled: true, trail: [best.centers] });
+  };
+
+  const zones = useCallback((x: number, y: number): Tint => [INKS[assign([{ x, y }], fit.centers)[0]], 0.17], [fit.centers]);
+  const color = (i: number) => (fit.labels && fit.labels[i] !== undefined ? CLUSTER_COLORS[fit.labels[i]] : "color-mix(in srgb, var(--ink) 55%, var(--paper))");
+  const marks: PlotPoint[] = [
+    ...fit.centers.map((c, i) => ({ ...c, color: CLUSTER_COLORS[i], center: true })),
+    ...points.map((p, i) => ({ ...p, color: color(i) })),
+  ];
+  const n = fit.centers.length;
+
+  const say = points.length < k ? "Click to put some points down."
+    : stuck ? `Finished, ${Math.round((cost! / costs![k - 1] - 1) * 100)}% worse than it could be. No single step can improve it, so it stops.`
+    : fit.settled ? "Finished: nobody changed sides, so the centers have nowhere to go."
+    : fit.labels === null ? "Next, every point joins its nearest center."
+    : fit.next === "update" ? "Next, each center moves to the middle of the points that joined it."
+    : "Next, every point looks again for its nearest center.";
 
   return (
-    <div className={styles.layout}>
-      <div className={styles.stage}>
-        <PointCanvas
-          ariaLabel="k-means scatter plot — click to add points"
-          points={pointsForCanvas}
-          scale={scale}
-          colors={colors}
-          onAdd={(p) => setPoints((pts) => [...pts, p])}
-          onMove={(i, p) => setPoints((pts) => pts.map((point, j) => (i === j ? p : point)))}
-          onRemove={(i) => setPoints((pts) => pts.filter((_, j) => j !== i))}
-          xLabel="x₁"
-          yLabel="x₂"
-          underlay={
-            labels.length > 0 ? (
-              <g opacity={0.35}>
-                {points.map((p, i) => {
-                  const c = centroids[labels[i]];
-                  if (!c) return null;
-                  return (
-                    <line
-                      key={i}
-                      x1={scale.x(p.x)} y1={scale.y(p.y)}
-                      x2={scale.x(c.x)} y2={scale.y(c.y)}
-                      stroke={CLUSTER_COLORS[labels[i] % CLUSTER_COLORS.length]}
-                      strokeWidth={0.8}
-                    />
-                  );
-                })}
-              </g>
-            ) : null
-          }
+    <Play>
+      <Bar>
+        <Choice label="Points" options={SETS} value={set} onChange={(s) => deal(s)} />
+        <Transport running={running} ready={points.length >= k} onRun={run} step={fit.next === "assign" ? "Assign" : "Move"}
+          onStep={fit.settled ? undefined : () => setFit((f) => step(f, points))} onReset={() => restart()} />
+      </Bar>
+      <Mat wide caption={say}>
+        <PointPlot domain={DOMAIN} range={RANGE} equal leave={330} label="Points on graph paper, and the centers k-means has given them" points={marks}
+          back={() => fit.labels && n > 0 && <Field at={zones} domain={DOMAIN} range={RANGE} across={240} down={168} hard />}
+          onAdd={(p) => edit([...points, p])}
+          onMove={(i, p) => {
+            if (i >= n) edit(points.map((q, j) => (j === i - n ? p : q)));
+            else setFit((f) => {
+              const centers = f.centers.map((c, j) => (j === i ? p : c));
+              return { ...f, centers, labels: f.labels && assign(points, centers), next: f.labels ? "update" : "assign", settled: false, trail: [centers] };
+            });
+          }}
+          onRemove={(i) => { if (i >= n) edit(points.filter((_, j) => j !== i - n)); }}
         >
-          {centroids.map((c, i) => (
-            <g key={i}>
-              <path
-                d={`M ${scale.x(c.x)} ${scale.y(c.y) - 9} L ${scale.x(c.x) + 9} ${scale.y(c.y)} L ${scale.x(c.x)} ${scale.y(c.y) + 9} L ${scale.x(c.x) - 9} ${scale.y(c.y)} Z`}
-                fill={CLUSTER_COLORS[i % CLUSTER_COLORS.length]}
-                stroke="var(--paper)"
-                strokeWidth={2}
-              />
-            </g>
-          ))}
-        </PointCanvas>
-      </div>
-
-      <Transport
-        running={running}
-        onToggle={() => setRunning((r) => !r)}
-        onStep={step}
-        onReset={() => seedCentroids(points, k, initMode, seed)}
-        stepLabel={phase === "assign" ? "Assign" : "Update"}
-        disabled={points.length === 0}
-      />
-
-      <div className={styles.sliderGrid}>
-        <Slider label="Clusters (k)" value={k} onChange={(v) => setK(Math.round(v))} min={2} max={6} step={1} format={(v) => String(v)} />
-        <div className={styles.readouts}>
-          <Readout label="iteration" value={iteration} />
-          <Readout label="inertia" value={currentInertia.toFixed(2)} />
-          <Readout label="points" value={points.length} />
-        </div>
-      </div>
-
-      <div className={styles.controls} role="group" aria-label="Initialization">
-        {(["plusplus", "random", "bad"] as InitMode[]).map((m) => (
-          <Button key={m} active={initMode === m} onClick={() => setInitMode(m)}>
-            {INIT_LABELS[m]}
-          </Button>
-        ))}
-        <Button onClick={() => setSeed((s) => s + 1)}><Icon name="die" /> Re-seed</Button>
-        <Button onClick={() => setPoints(sampleBlobs(90, 3, seededRng(Date.now() % 9999), DOMAIN, RANGE))}>
-          Scatter blobs
-        </Button>
-        <Button onClick={() => setPoints([])} disabled={points.length === 0}>
-          Clear
-        </Button>
-      </div>
-
-      <p className={styles.aside} role={settled ? "status" : undefined}>
-        {settled
-          ? initMode === "bad"
-            ? "Converged — and look where. Nothing changed on the last pass, so the algorithm is finished, confidently, on a bad answer."
-            : "Converged: no point changed cluster, so the centroids can't move again."
-          : phase === "assign"
-            ? "Next: assign each point to its nearest centroid."
-            : "Next: move each centroid to the mean of the points that chose it."}
-      </p>
-
-      <p className={styles.note}>
-        The faint lines show which
-        centroid currently owns each point, and <em>inertia</em> is the total squared distance along
-        those lines — the quantity k-means is minimizing. It never increases, which is exactly why
-        the algorithm can get stuck: from a bad start, every step is an improvement right up until
-        it stops at the wrong answer.
-      </p>
-    </div>
+          {(s) => (
+            <>
+              {fit.labels && points.map((p, i) => {
+                const c = fit.centers[fit.labels![i]];
+                return c && <line key={i} x1={s.x(p.x)} y1={s.y(p.y)} x2={s.x(c.x)} y2={s.y(c.y)} stroke={color(i)} strokeWidth={1} opacity={0.35} />;
+              })}
+              {fit.centers.map((_, i) => <Line key={i} scale={s} points={fit.trail.map((c) => [c[i]?.x ?? 0, c[i]?.y ?? 0] as const)} color={CLUSTER_COLORS[i]} dash="3 4" />)}
+            </>
+          )}
+        </PointPlot>
+        <Dock>
+          <p>{say}</p>
+          <Button kind="primary" icon={running ? "pause" : "play"} disabled={points.length < k} onClick={run}>{running ? "Pause" : "Run"}</Button>
+        </Dock>
+      </Mat>
+      <Side>
+        <Panel title="How many clusters">
+          <Choice label="Clusters" options={KS.map((v) => ({ value: v, label: v }))} value={k} onChange={(v) => { setK(v); restart({ k: v }); }} />
+          <Plot domain={[0.6, 6.4]} range={[0, (costs?.[0] ?? 1) * 1.08]} ratio={0.6} xTicks={6} yTicks={3} yLabel="Cost, by number of clusters" label="The best cost found for each number of clusters"
+            over={(s) => (
+              <>
+                {costs?.map((c, i) => <circle key={i} cx={s.x(i + 1)} cy={s.y(c)} r={i + 1 === k ? 5.5 : 3.5} style={{ fill: i + 1 === k ? SERIES.rust : SERIES.ink }} />)}
+                {cost !== null && costs && <circle cx={s.x(k)} cy={s.y(Math.min(cost, costs[0] * 1.05))} r={5.5} fill="none" stroke={SERIES.rust} strokeWidth={2} />}
+              </>
+            )}>
+            {(s) => costs && <Line scale={s} points={costs.map((c, i) => [i + 1, c] as const)} color={SERIES.ink} width={1.6} />}
+          </Plot>
+          <Ledger rows={[["Rounds", fit.rounds], ["Cost now", cost === null ? "" : cost.toFixed(0)], ["Best known", costs ? costs[k - 1].toFixed(0) : ""]]} />
+        </Panel>
+        <Panel title="Where the centers start">
+          <Choice label="Start" options={INITS} value={mode} onChange={(m) => { setMode(m); restart({ mode: m }); }} />
+          <p className={styles.small}>{costs ? `Started this way 60 times, it got stuck ${misses === 0 ? "in none of them" : misses === 1 ? "once" : `${misses} times`}.` : "It needs a few more points."}</p>
+          <div className={styles.transport}>
+            <Button icon="die" disabled={points.length < k} onClick={() => { setSeed(seed + 1); restart({ seed: seed + 1 }); }}>New start</Button>
+            <Button disabled={points.length < k} onClick={many} title="Start 20 times and keep the cheapest answer">Best of 20</Button>
+            {set !== "blank" && <Button kind="quiet" onClick={() => deal(set)}>New points</Button>}
+          </div>
+        </Panel>
+        <Exercises slug="k-means" items={[
+          { id: "elbow", ask: "Pick the number of clusters the curve bends at, and get a good answer there.", done: set === "blobs" && fit.settled && !stuck && k === groups && costs !== null,
+            shows: "More clusters always cost less, so the cost alone can't choose for you. The bend is where one more stops being worth it." },
+          { id: "stuck", ask: "Now get it to finish on a bad answer there.", done: stuck,
+            shows: "Every step it took was an improvement, right up until none was left. Finished isn't the same as right, which is why people run it several times." },
+          { id: "shapes", ask: "Let it finish on Moons or Rings.", done: (set === "moons" || set === "rings") && fit.settled,
+            shows: "It can only cut the paper with straight lines, halfway between centers. You see two shapes. It sees two middles." },
+        ]} />
+      </Side>
+    </Play>
   );
 }

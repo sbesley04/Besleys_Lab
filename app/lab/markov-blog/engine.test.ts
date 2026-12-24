@@ -35,6 +35,27 @@ const clean = cleanMarkdown(md);
 same(clean.split("\n\n"), ["First real line, with a link and npm test. Still the first. It's fine & good.", "An item", "Another item", "Quoted words."], "keeps the prose and nothing else");
 same(cleanMarkdown("```\nonly code\n```"), "", "a post that's all code has nothing to read");
 same(cleanMarkdown(""), "", "neither does an empty one");
+const cited = cleanMarkdown(`# Farms
+
+Barns are red [1]. Nobody agrees why [2, 3] (Miller & Oates, 2019). I asked (twice).
+
+Smith, J., & Doe, A. (2020). *The red barn*. Barn Press.
+
+## Works Cited
+
+- Oates, B. "Paint." 2011.
+- [2] Miller, C. Why red? doi:10.1000/182
+
+### Online
+
+More of the same.
+
+## What I think
+
+Rust is cheap, and red hides it.`);
+same(cited.split("\n\n"), ["Barns are red. Nobody agrees why. I asked (twice).", "Rust is cheap, and red hides it."], "leaves out references and the marks that point at them");
+same(cleanMarkdown("I like it.\n\n**References:**\n\n1. Somebody, A. Something."), "I like it.", "even when the heading is only bold");
+same(cleanMarkdown("In 2020 I read Sources of the Self, by Taylor (it's long)."), "In 2020 I read Sources of the Self, by Taylor (it's long).", "a sentence about a book is still a sentence");
 
 same(sentences("Version 3.5 is out, e.g. today. Nice! Is it good? I think so"),
   [["Version", "3.5", "is", "out", ",", "e.g.", "today", "."], ["Is", "it", "good", "?"], ["I", "think", "so", "."]],
@@ -116,6 +137,32 @@ for (const read of [[FALLBACK], [posts[0], FALLBACK], posts]) for (const memory 
 }
 ok(stats(train(posts, 1)).certain < stats(train(posts, 4)).certain, "more memory, fewer choices");
 ok(join([{ text: "Well", context: "" }, { text: ",", context: "" }, { text: "yes", context: "" }, { text: ".", context: "" }]) === "Well, yes.", "punctuation sits against its word");
+
+// ---------- to taste ----------
+{
+  const m = train(posts, 1);
+  const fair = choices(m, "the"), safe = choices(m, "the", "safe"), wild = choices(m, "the", "wild");
+  ok(safe[0].share > fair[0].share && wild.every((c) => Math.abs(c.share - 1 / wild.length) < 1e-9), "safe backs the favorite, and wild has none");
+  ok([fair, safe, wild].every((o) => Math.abs(o.reduce((n, c) => n + c.share, 0) - 1) < 1e-9), "and the shares still add up");
+  // The exercise says that playing safe goes round in circles.
+  const kinds = (taste: "safe" | "fair") => { let n = 0; for (let s = 0; s < 20; s++) { const w = writePost(train([FALLBACK], 1), { length: 120, taste }, seededRng(s)).paragraphs.flat(); n += new Set(w.map((x) => x.text)).size / w.length; } return n / 20; };
+  ok(kinds("safe") < kinds("fair") * 0.85, `playing safe repeats itself (${kinds("safe").toFixed(2)} new words in one, ${kinds("fair").toFixed(2)} by the dice)`);
+}
+
+// ---------- carrying on from a different word ----------
+for (let seed = 0; seed < 60; seed++) {
+  const post = writePost(two, { length: 70 }, seededRng(seed));
+  const p = seed % post.paragraphs.length;
+  const i = Math.floor(seededRng(seed + 99)() * post.paragraphs[p].length);
+  const word = post.paragraphs[p][i];
+  for (const other of choices(two, word.context).filter((c) => c.word !== word.text).slice(0, 2)) {
+    const opening = { title: post.title, paragraphs: [...post.paragraphs.slice(0, p), [...post.paragraphs[p].slice(0, i), { text: other.word, context: word.context }]] };
+    const next = writePost(two, { length: 70, opening }, seededRng(seed + 1));
+    const [was, now] = [opening.paragraphs.flat(), next.paragraphs.flat()];
+    same(now.slice(0, was.length), was, "keeps every word up to the one you changed");
+    ok(next.title === post.title && now.length >= 70 && now.length < 150 && /^[.!?]$/.test(now[now.length - 1].text), `and finishes the post (${now.length})`);
+  }
+}
 
 // ---------- a long blog stays quick ----------
 const big = Array.from({ length: 150 }, (_, i) => ({ slug: `p${i}`, title: `Post ${i} about things`, text: posts.map((p) => p.text).join(" ").replace(/dog|bug|map/g, (w) => `${w}${i % 17}`) }));

@@ -139,3 +139,54 @@ export function sampleBlobs(
     return { x: c.x + r * Math.cos(2 * Math.PI * v), y: c.y + r * Math.sin(2 * Math.PI * v) };
   });
 }
+
+// --- The demo's experiments ---------------------------------------------------
+
+export type InitMode = "plusplus" | "random" | "bad";
+
+export function start(points: Pt[], k: number, mode: InitMode, rng: () => number): Pt[] {
+  return mode === "plusplus" ? kmeansPlusPlus(points, k, rng) : mode === "bad" ? kmeansBadInit(points, k, rng) : kmeansInit(points, k, rng);
+}
+
+/** Run from these centers until nothing changes. */
+export function settle(points: Pt[], from: Pt[], limit = 100): { centers: Pt[]; labels: number[]; cost: number; rounds: number } {
+  let centers = from;
+  let labels = assign(points, centers);
+  let rounds = 0;
+  while (rounds < limit) {
+    centers = updateCentroids(points, labels, centers.length, centers);
+    rounds++;
+    const next = assign(points, centers);
+    if (converged(labels, next)) break;
+    labels = next;
+  }
+  return { centers, labels, cost: inertia(points, labels, centers), rounds };
+}
+
+/** The best of many careful starts: near enough the right answer to judge by. */
+export function bestCost(points: Pt[], k: number, rng: () => number, starts = 24): number {
+  let best = Infinity;
+  for (let i = 0; i < starts; i++) best = Math.min(best, settle(points, kmeansPlusPlus(points, k, rng)).cost);
+  return best;
+}
+
+export type Dataset = "blobs" | "uneven" | "moons" | "rings";
+
+/** Something to cluster. The last two are what it can't do. */
+export function sample(kind: Dataset, rng: () => number): { points: Pt[]; groups: number } {
+  const bell = () => Math.sqrt(-2 * Math.log(Math.max(1e-9, rng()))) * Math.cos(2 * Math.PI * rng());
+  const cloud = (x: number, y: number, n: number, sx: number, sy = sx) => Array.from({ length: n }, () => ({ x: x + bell() * sx, y: y + bell() * sy }));
+  if (kind === "blobs") {
+    // Four to a page, one per corner-ish spot, so that they never merge.
+    const spots = [[-3.6, 2], [3.4, 2.2], [-3, -2.1], [3.2, -2], [0, 0.1]].map(([x, y]) => [x + (rng() - 0.5) * 1.2, y + (rng() - 0.5) * 0.8]);
+    const groups = 4 + Math.floor(rng() * 2);
+    return { groups, points: spots.slice(0, groups).flatMap(([x, y]) => cloud(x, y, 26, 0.62)) };
+  }
+  if (kind === "uneven") return { groups: 3, points: [...cloud(-2.6, 0, 110, 1.15), ...cloud(2.7, 1.7, 16, 0.3), ...cloud(2.8, -1.6, 16, 0.3)] };
+  if (kind === "rings") {
+    const ring = (r: number, n: number) => Array.from({ length: n }, (_, i) => { const a = (i / n) * 2 * Math.PI; return { x: r * Math.cos(a) + bell() * 0.13, y: r * Math.sin(a) + bell() * 0.13 }; });
+    return { groups: 2, points: [...ring(1, 36), ...ring(3.1, 84)] };
+  }
+  const arc = (cx: number, cy: number, flip: number) => Array.from({ length: 55 }, (_, i) => { const a = (i / 54) * Math.PI; return { x: cx + 2.4 * Math.cos(a) + bell() * 0.16, y: cy + flip * 2.4 * Math.sin(a) + bell() * 0.16 }; });
+  return { groups: 2, points: [...arc(-1.2, -0.6, 1), ...arc(1.2, 0.6, -1)] };
+}

@@ -61,7 +61,9 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { key: "lab-visitor", game: "lab", icon: "microscope", title: "Lab Notebook", desc: "Try every experiment on the bench." },
   { key: "lab-diverged", game: "lab", icon: "rising", title: "Diverged", desc: "Blow up a training run with too high a learning rate." },
   { key: "lab-xor", game: "lab", icon: "net", title: "Hidden Layer", desc: "Train the little network until it actually solves XOR." },
-  { key: "lab-policy", game: "lab", icon: "map", title: "Optimal Policy", desc: "Train a Q-learning agent to an 80% success rate." },
+  { key: "lab-policy", game: "lab", icon: "map", title: "Optimal Policy", desc: "Train the robot until it knows the way to the flag." },
+  { key: "lab-worked", game: "lab", icon: "check", title: "Show Your Work", desc: "Finish all three exercises for one experiment." },
+  { key: "lab-full-marks", game: "lab", icon: "trophy", title: "Full Marks", desc: "Finish the exercises for every experiment on the bench." },
 
   // --- Tetris ---
   { key: "tet-tetris", game: "tetris", icon: "block", title: "Tetris!", desc: "Clear four lines at once." },

@@ -1,252 +1,175 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import styles from "../lab.module.css";
+import { Bar, Button, Dock, Mat, Panel, Play, Side, Slider } from "@/app/games/_components/Play";
 import { useDemoVisit } from "../_components/useDemoVisit";
-import { Axes, DataLine, demoScale } from "../_components/Axes";
-import { Legend, Readout, Slider, Transport } from "../_components/Controls";
-import { SERIES } from "../_components/plot";
-import {
-  SURFACES_BY_KEY, initOpt, stepOpt, scheduleLr,
-  SCHEDULE_LABELS, SCHEDULE_NOTES, type ScheduleKey, type OptState,
-} from "../gradient-descent/engine";
+import Exercises from "../_components/Exercises";
+import Plot, { EndLabels, Line } from "../_components/Plot";
+import Terrain from "../_components/Terrain";
+import Transport from "../_components/Transport";
+import { SERIES, clamp, pointerToData, power, type Scale } from "../_components/plot";
+import plot from "../_components/plot.module.css";
+import { SCHEDULE_LABELS, type Surface } from "../gradient-descent/engine";
+import { SCHEDULES, START, TOTAL, averageFinal, descend, draw, rates, slope, valley, type RunKey } from "./engine";
 
-// Learning-rate schedules, three ways: the rate over time, the loss each
-// schedule achieves, and the actual descent paths they trace on a shared
-// surface. Same optimizer, same budget, same start — only the schedule differs.
+// Four schedules and one of your own, down the same noisy valley. Everything is
+// worked out at once, so the sliders answer straight away; Run only replays it.
 
-const SCHEDULES: ScheduleKey[] = ["constant", "step", "cosine", "warmup"];
-const DASHES: Record<ScheduleKey, string | undefined> = {
-  constant: undefined,
-  step: "7 3",
-  cosine: "2 3",
-  warmup: "9 3 2 3",
+const NAMES: Record<RunKey, string> = { ...SCHEDULE_LABELS, warmup: "Warmup, then cosine", yours: "Yours" };
+const COLORS: Record<RunKey, string> = { constant: SERIES.ink, step: SERIES.blue, cosine: SERIES.rust, warmup: SERIES.green, yours: SERIES.violet };
+const DASHES: Record<RunKey, string | undefined> = { constant: undefined, step: "10 4", cosine: "2 5", warmup: "12 4 2 4", yours: undefined };
+const TOP = 0.8;
+const NOTES: Record<RunKey, string> = {
+  constant: "One rate from start to finish. Quick enough to get there is too quick to settle, so the noise keeps knocking it about.",
+  step: "Cut the rate every so often. Each cut lets it settle a little further down.",
+  cosine: "Ease from the full rate to nothing. Big steps while there's ground to cover, small ones at the end.",
+  warmup: "Start at nothing, climb to the peak, then ease off. The careful start gets it down off the steep wall first.",
+  yours: "Yours. Draw on the chart to change it.",
 };
 
-const TOTAL = 160;
-const SURFACE = SURFACES_BY_KEY.get("ravine")!;
+const SURFACE: Surface = { key: "valley", name: "Valley", note: "", f: valley, grad: slope, domain: [-5, 2], range: [-2.4, 2.4], start: [...START], divergesAbove: 0.33 };
+const log = (v: number) => Math.log10(clamp(v, 1e-4, 1e2));
 
-interface Run {
-  opt: OptState;
-  losses: number[];
-}
-
-function freshRuns(): Record<ScheduleKey, Run> {
-  const mk = (): Run => ({ opt: initOpt(...SURFACE.start), losses: [SURFACE.f(...SURFACE.start)] });
-  return { constant: mk(), step: mk(), cosine: mk(), warmup: mk() };
+/** The average of a few steps either side, in log space, to see past the noise. */
+function smooth(loss: number[]): [number, number][] {
+  return loss.map((_, i) => {
+    const near = loss.slice(Math.max(0, i - 4), i + 5);
+    return [i, near.reduce((n, v) => n + log(v), 0) / near.length];
+  });
 }
 
 export default function LrSchedules() {
-  const themeVersion = useDemoVisit("lr-schedules");
-  const [base, setBase] = useState(0.26);
+  useDemoVisit("lr-schedules");
+  const [peak, setPeak] = useState(0.3);
+  const [noise, setNoise] = useState(0.6);
+  const [seed, setSeed] = useState(4);
+  const [mine, setMine] = useState<number[] | null>(null);
+  const [focus, setFocus] = useState<RunKey>("cosine");
+  const [t, setT] = useState(TOTAL);
   const [running, setRunning] = useState(false);
-  const [sim, setSim] = useState<{ t: number; runs: Record<ScheduleKey, Run> }>(() => ({
-    t: 0,
-    runs: freshRuns(),
-  }));
-  const [focus, setFocus] = useState<ScheduleKey>("cosine");
-  const { t, runs } = sim;
-  const colors = useMemo<Record<ScheduleKey, string>>(
-    () => {
-      // The event mutates SERIES in place; the version intentionally refreshes captured strings.
-      void themeVersion;
-      return { constant: SERIES.ink, step: SERIES.blue, cosine: SERIES.rust, warmup: SERIES.green };
-    },
-    [themeVersion],
-  );
+  const pencil = useRef<{ t: number; rate: number } | null>(null);
 
-  const lrScale = useMemo(() => demoScale([0, TOTAL], [0, base * 1.08], 420, 190, 34), [base]);
-  const lossScale = useMemo(() => demoScale([0, TOTAL], [0, 3.2], 420, 190, 38), []);
-  const pathScale = useMemo(
-    () => demoScale(SURFACE.domain, SURFACE.range, 420, 240, 30),
-    [],
-  );
-
-  const reset = useCallback(() => {
-    setSim({ t: 0, runs: freshRuns() });
-    setRunning(false);
-  }, []);
-
-  // Changing the peak rate invalidates every run in progress.
-  useEffect(() => {
-    reset();
-  }, [base, reset]);
-
-  // The step counter and the four runs advance as one unit — updating them in
-  // a single pure updater (rather than nesting setState calls) keeps them in
-  // lockstep and stops StrictMode's double-invoke from stepping twice per tick.
-  const step = useCallback(() => {
-    setSim((s) => {
-      if (s.t >= TOTAL) return s;
-      const runs = { ...s.runs };
-      for (const key of SCHEDULES) {
-        const lr = scheduleLr(key, base, s.t, TOTAL);
-        const opt = stepOpt(s.runs[key].opt, SURFACE, "sgd", lr, 0);
-        runs[key] = {
-          opt,
-          losses: [...s.runs[key].losses, opt.diverged ? NaN : SURFACE.f(opt.x, opt.y)],
-        };
-      }
-      return { t: s.t + 1, runs };
-    });
-  }, [base]);
+  const keys: RunKey[] = useMemo(() => (mine ? [...SCHEDULES, "yours"] : SCHEDULES), [mine]);
+  const lr = useMemo(() => {
+    const all = Object.fromEntries(SCHEDULES.map((k) => [k, rates(k, peak)])) as Record<RunKey, number[]>;
+    if (mine) all.yours = mine;
+    return all;
+  }, [peak, mine]);
+  const runs = useMemo(() => Object.fromEntries(keys.map((k) => [k, descend(lr[k], noise, seed)])) as Record<RunKey, ReturnType<typeof descend>>, [keys, lr, noise, seed]);
+  const finals = useMemo(() => Object.fromEntries(keys.map((k) => [k, averageFinal(lr[k], noise)])) as Record<RunKey, ReturnType<typeof averageFinal>>, [keys, lr, noise]);
+  const lost = (k: RunKey) => finals[k].survived < 0.5;
+  const ranked = [...keys].sort((a, b) => Number(lost(a)) - Number(lost(b)) || finals[a].loss - finals[b].loss);
+  const best = ranked[0];
 
   useEffect(() => {
     if (!running) return;
-    const id = setInterval(step, 40);
+    const id = setInterval(() => setT((n) => Math.min(TOTAL, n + 1)), 35);
     return () => clearInterval(id);
-  }, [running, step]);
+  }, [running]);
+  useEffect(() => { if (t >= TOTAL) setRunning(false); }, [t]);
+  const run = () => { if (!running && t >= TOTAL) setT(0); setRunning(!running); };
 
-  // Stop at the end of the budget (outside the updater, where effects belong).
-  useEffect(() => {
-    if (t >= TOTAL) setRunning(false);
-  }, [t]);
+  const sketch = (s: Scale) => ({
+    className: `${plot.svg} ${plot.workable}`,
+    onPointerDown(e: PointerEvent<SVGSVGElement>) {
+      const p = pointerToData(e, e.currentTarget, s);
+      if (p.x < -3 || p.x > TOTAL + 3) return;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      const at = { t: clamp(p.x, 0, TOTAL - 1), rate: clamp(p.y, 0, TOP) };
+      pencil.current = at;
+      setMine(draw(mine ?? lr[focus], at, at));
+      setFocus("yours");
+      setT(TOTAL);
+      setRunning(false);
+    },
+    onPointerMove(e: PointerEvent<SVGSVGElement>) {
+      const from = pencil.current;
+      if (!from) return;
+      const p = pointerToData(e, e.currentTarget, s);
+      const at = { t: clamp(p.x, 0, TOTAL - 1), rate: clamp(p.y, 0, TOP) };
+      pencil.current = at;
+      setMine((m) => m && draw(m, from, at));
+    },
+    onPointerUp() { pencil.current = null; },
+    onPointerCancel() { pencil.current = null; },
+  });
 
-  // Schedule curves (recomputed cheaply; TOTAL is small).
-  const lrCurves = useMemo(() => {
-    const out: Record<ScheduleKey, [number, number][]> = {
-      constant: [], step: [], cosine: [], warmup: [],
-    };
-    for (const s of SCHEDULES) {
-      for (let i = 0; i <= TOTAL; i++) out[s].push([i, scheduleLr(s, base, i, TOTAL)]);
-    }
-    return out;
-  }, [base]);
-
-  const finalLosses = SCHEDULES.map((s) => ({
-    key: s,
-    loss: runs[s].opt.diverged ? Infinity : SURFACE.f(runs[s].opt.x, runs[s].opt.y),
-  })).sort((a, b) => a.loss - b.loss);
+  const survivors = SCHEDULES.filter((k) => !lost(k));
+  const say = survivors.length === 0 ? "Nothing gets down from here at this rate."
+    : lost(focus) ? `${NAMES[focus]} blew up. Its first steps threw it out of the valley.`
+    : NOTES[focus];
 
   return (
-    <div className={styles.layout}>
-      <div className={styles.stage}>
-        <div className={styles.stageRow}>
-          <div className={styles.plotWrap}>
-            <p className={styles.panelTitle}>Learning rate over training</p>
-            <svg className={styles.plotSvg} viewBox={`0 0 ${lrScale.width} ${lrScale.height}`} role="img" aria-label="Learning rate schedules over time">
-              <Axes scale={lrScale} xLabel="step" yLabel="lr" format={(v) => (v < 1 ? v.toFixed(2) : String(v))} />
-              {SCHEDULES.map((s) => (
-                <DataLine
-                  key={s}
-                  points={lrCurves[s]}
-                  scale={lrScale}
-                  color={colors[s]}
-                  width={focus === s ? 2.6 : 1.5}
-                  opacity={focus === s ? 1 : 0.45}
-                  dash={DASHES[s]}
-                />
-              ))}
-              {t > 0 && (
-                <line
-                  x1={lrScale.x(t)} x2={lrScale.x(t)}
-                  y1={lrScale.pad} y2={lrScale.height - lrScale.pad}
-                  stroke="var(--ink)" strokeWidth={1} strokeDasharray="3 3" opacity={0.6}
-                />
-              )}
-            </svg>
-          </div>
-
-          <div className={styles.plotWrap}>
-            <p className={styles.panelTitle}>Loss reached</p>
-            <svg className={styles.plotSvg} viewBox={`0 0 ${lossScale.width} ${lossScale.height}`} role="img" aria-label="Loss curves per schedule">
-              <Axes scale={lossScale} xLabel="step" yLabel="loss" />
-              {SCHEDULES.map((s) => (
-                <DataLine
-                  key={s}
-                  points={runs[s].losses
-                    .map((l, i) => [i, Math.min(l, 3.2)] as [number, number])
-                    .filter(([, l]) => Number.isFinite(l))}
-                  scale={lossScale}
-                  color={colors[s]}
-                  width={focus === s ? 2.6 : 1.5}
-                  opacity={focus === s ? 1 : 0.45}
-                  dash={DASHES[s]}
-                />
-              ))}
-            </svg>
-          </div>
-        </div>
-
-        <div className={`${styles.plotWrap} ${styles.plotTopMargin}`}>
-          <p className={styles.panelTitle}>Descent paths (same surface, same start)</p>
-          <svg className={styles.plotSvg} viewBox={`0 0 ${pathScale.width} ${pathScale.height}`} role="img" aria-label="Descent paths per schedule">
-            <Axes scale={pathScale} grid xLabel="x" yLabel="y" />
-            {SCHEDULES.map((s) => (
-              <DataLine
-                key={s}
-                points={runs[s].opt.path}
-                scale={pathScale}
-                color={colors[s]}
-                width={focus === s ? 2.4 : 1.3}
-                opacity={focus === s ? 1 : 0.4}
-                dash={DASHES[s]}
-              />
+    <Play>
+      <Bar>
+        <p className={styles.small}>{TOTAL} steps each, from the same start, with the same noise. Only the learning rate differs.</p>
+        <Transport running={running} onRun={run} />
+      </Bar>
+      <Mat wide caption={say}>
+        <Plot domain={[0, TOTAL]} range={[0, TOP]} ratio={0.3} gutter={140} yTicks={4} yLabel="Learning rate" svg={sketch}
+          label="The learning rate at each step for every schedule. Draw on it to make your own."
+          over={(s) => !mine && <text x={s.x(TOTAL) - 12} y={s.y(TOP) + 22} textAnchor="end">Draw your own on here</text>}>
+          {(s) => (
+            <>
+              {keys.map((k) => <Line key={k} scale={s} points={lr[k].map((r, i) => [i, r] as const)} color={COLORS[k]} dash={DASHES[k]} width={k === focus ? 3 : 1.8} opacity={k === focus ? 1 : 0.55} />)}
+              {t < TOTAL && <line x1={s.x(t)} x2={s.x(t)} y1={0} y2={s.height} stroke="var(--ink)" strokeDasharray="3 3" />}
+            </>
+          )}
+        </Plot>
+        <Plot domain={[0, TOTAL]} range={[-3, 1]} ratio={0.38} gutter={140} yTicks={4} yFormat={power} yLabel="Loss" xLabel="Step" label="Loss at each step for every schedule, on a log scale"
+          over={(s) => t >= TOTAL && s.width - s.box.w > 100 && (
+            <EndLabels scale={s} items={keys.filter((k) => !runs[k].blewUp).map((k) => ({ key: k, y: smooth(runs[k].loss).at(-1)![1], text: NAMES[k], color: COLORS[k], strong: k === focus }))} />
+          )}>
+          {(s) => keys.map((k) => <Line key={k} scale={s} points={smooth(runs[k].loss).slice(0, t + 1)} color={COLORS[k]} dash={DASHES[k]} width={k === focus ? 3 : 1.8} opacity={k === focus ? 1 : 0.55} />)}
+        </Plot>
+        <Dock>
+          <p>{say}</p>
+          <Button kind="primary" icon={running ? "pause" : "play"} onClick={run}>{running ? "Pause" : "Run"}</Button>
+        </Dock>
+      </Mat>
+      <Side>
+        <Panel>
+          <Slider label="Peak learning rate" value={peak} show={peak.toFixed(2)} min={0.02} max={TOP} step={0.01} onChange={setPeak} />
+          <Slider label="Noise in each gradient" value={noise} show={noise === 0 ? "none" : noise.toFixed(1)} min={0} max={1} step={0.1} onChange={setNoise} />
+        </Panel>
+        <Panel title="Where they end up">
+          <ul className={styles.racers}>
+            {ranked.map((k) => (
+              <li key={k}>
+                <button type="button" aria-pressed={focus === k} onClick={() => setFocus(k)}>
+                  <i style={{ background: COLORS[k] }} />{NAMES[k]}<b>{lost(k) ? "blew up" : finals[k].loss.toFixed(3)}</b>
+                </button>
+              </li>
             ))}
-            {SCHEDULES.map((s) => (
-              <circle
-                key={`d-${s}`}
-                cx={pathScale.x(runs[s].opt.x)}
-                cy={pathScale.y(runs[s].opt.y)}
-                r={focus === s ? 5 : 3.5}
-                fill={colors[s]}
-                stroke="var(--paper)"
-                strokeWidth={1.2}
-                opacity={runs[s].opt.diverged ? 0.2 : 1}
-              />
-            ))}
-            <circle cx={pathScale.x(0)} cy={pathScale.y(0)} r={4} fill="none" stroke="var(--ink)" strokeWidth={1.4} strokeDasharray="2 2" />
-          </svg>
-        </div>
-      </div>
-
-      <Transport running={running} onToggle={() => setRunning((r) => !r)} onStep={step} onReset={reset} />
-
-      <div className={styles.sliderGrid}>
-        <Slider
-          label="Peak learning rate"
-          value={base}
-          onChange={setBase}
-          min={0.02}
-          max={0.6}
-          step={0.005}
-          format={(v) => v.toFixed(3)}
-        />
-        <div className={styles.readouts}>
-          <Readout label="step" value={`${t} / ${TOTAL}`} />
-        </div>
-      </div>
-
-      <div className={styles.controls} role="group" aria-label="Highlight a schedule">
-        {SCHEDULES.map((s) => (
-          <button
-            key={s}
-            type="button"
-            className={`${styles.button} ${focus === s ? styles.buttonActive : ""}`}
-            onClick={() => setFocus(s)}
-            aria-pressed={focus === s}
-          >
-            {SCHEDULE_LABELS[s]}
-          </button>
-        ))}
-      </div>
-
-      <p className={styles.note}>{SCHEDULE_NOTES[focus]}</p>
-
-      <Legend items={SCHEDULES.map((s) => ({ color: colors[s], label: SCHEDULE_LABELS[s] }))} />
-
-      {t >= TOTAL && (
-        <p className={styles.aside} role="status">
-          Finished. Best final loss: {SCHEDULE_LABELS[finalLosses[0].key]} at{" "}
-          {finalLosses[0].loss.toFixed(4)} — worst: {SCHEDULE_LABELS[finalLosses[finalLosses.length - 1].key]}.
-        </p>
-      )}
-
-      <p className={styles.note}>
-        All four runs use plain SGD on the same ravine from the same starting point, with the same
-        number of steps. The only difference is how the learning rate changes along the way.
-        Surviving a high peak rate is the real argument for warmup.
-      </p>
-    </div>
+          </ul>
+          <p className={styles.small}>Final loss, averaged over 40 runs. The chart shows one of them.</p>
+          <div className={styles.transport}>
+            <Button icon="die" onClick={() => setSeed(seed + 1)}>Another run</Button>
+            {mine && <Button kind="quiet" onClick={() => { setMine(null); if (focus === "yours") setFocus("cosine"); }}>Clear yours</Button>}
+          </div>
+        </Panel>
+        <Panel title="The way down">
+          <Plot domain={SURFACE.domain} range={SURFACE.range} ratio={0.62} bare label={`The path ${NAMES[focus]} took down the valley`}
+            back={(s) => <Terrain surface={SURFACE} width={Math.round(s.box.w)} height={Math.round(s.box.h)} />}
+            over={(s) => { const [x, y] = runs[focus].path[Math.min(t, runs[focus].path.length - 1)]; return <circle cx={s.x(x)} cy={s.y(y)} r={5} style={{ fill: COLORS[focus] }} stroke="var(--paper)" strokeWidth={1.5} />; }}>
+            {(s) => (
+              <>
+                <Line scale={s} points={runs[focus].path.slice(0, t + 1)} color="var(--paper)" width={4} opacity={0.6} />
+                <Line scale={s} points={runs[focus].path.slice(0, t + 1)} color={COLORS[focus]} width={1.6} />
+              </>
+            )}
+          </Plot>
+        </Panel>
+        <Exercises slug="lr-schedules" items={[
+          { id: "warmup", ask: "Raise the peak until only one of the four survives.", done: survivors.length === 1,
+            shows: "Warmup. The valley is steepest where they start, so a rate that's fine at the bottom is too much for the first step." },
+          { id: "quiet", ask: "Turn the noise off and see who wins.", done: noise === 0,
+            shows: "The constant one, at any rate it survives. With exact gradients there's nothing to settle, and slowing down only wastes steps. It's the noise that makes schedules worth having." },
+          { id: "beat", ask: "Draw a schedule that beats all four.", done: best === "yours" && !lost("yours"),
+            shows: "Get up to speed as soon as it's off the wall, come down early, and finish on a long tail of small steps. People spend weeks searching for shapes like that one." },
+        ]} />
+      </Side>
+    </Play>
   );
 }

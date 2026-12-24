@@ -1,190 +1,108 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import styles from "../lab.module.css";
+import { Bar, Button, Choice, Dock, Ledger, Mat, Panel, Play, Side, Slider } from "@/app/games/_components/Play";
 import { useDemoVisit } from "../_components/useDemoVisit";
-import { Button, Legend, Readout, Slider } from "../_components/Controls";
-import { SERIES } from "../_components/plot";
-import {
-  posterior, negativePosterior, confusionCounts, likelihoodRatio,
-  SCENARIOS, formatPercent,
-} from "./engine";
+import Exercises from "../_components/Exercises";
+import Plot, { Line } from "../_components/Plot";
+import { SERIES, power } from "../_components/plot";
+import Crowd, { PEOPLE } from "./Crowd";
+import { CASES, afterNegative, afterPositives, crowd, howCommon, percent, weight, type Test } from "./engine";
 
-// Bayes' theorem as proportional area. A grid of 10,000 people, colored by
-// what the test said and whether they actually have the disease — the
-// false-positive block is the whole lesson.
+// Guess, then count. The formula never appears: it's only people.
 
-const POP = 10_000;
-const COLS = 100;
-const CELL = 4.6;
+const MOST = 4;
+const number = (n: number) => n.toLocaleString("en-US");
+const people = (n: number) => `${number(n)} ${n === 1 ? "person" : "people"}`;
 
 export default function Bayes() {
-  const themeVersion = useDemoVisit("bayes");
-  const [prevalence, setPrevalence] = useState(0.01);
-  const [sensitivity, setSensitivity] = useState(0.99);
-  const [specificity, setSpecificity] = useState(0.95);
-  const [scenario, setScenario] = useState("textbook");
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  useDemoVisit("bayes");
+  const [which, setWhich] = useState(CASES[0].key);
+  const [common, setCommon] = useState(CASES[0].common);
+  const [test, setTest] = useState<Test>({ catches: CASES[0].catches, clears: CASES[0].clears });
+  /** Rounds of testing so far. */
+  const [times, setTimes] = useState(0);
+  const [guess, setGuess] = useState(50);
+  /** What they said before they saw. */
+  const [said, setSaid] = useState<number | null>(null);
 
-  const counts = useMemo(
-    () => confusionCounts(POP, prevalence, sensitivity, specificity),
-    [prevalence, sensitivity, specificity],
-  );
-  const post = posterior(prevalence, sensitivity, specificity);
-  const negPost = negativePosterior(prevalence, sensitivity, specificity);
-  const lr = likelihoodRatio(sensitivity, specificity);
-  const positives = counts.tp + counts.fp;
+  const setup = CASES.find((c) => c.key === which)!;
+  const sick = Math.round(PEOPLE * common);
+  const left = useMemo(() => (times === 0 ? null : crowd(PEOPLE, common, test, times)), [common, test, times]);
+  const chance = afterPositives(common, test, times);
+  const curve = (n: number) => Array.from({ length: 81 }, (_, i) => { const e = -3 + (i / 80) * 3; return [e, afterPositives(Math.min(0.999, 10 ** e), test, n)] as const; });
+  const sameTest = test.catches === setup.catches && test.clears === setup.clears;
 
-  function applyScenario(key: string) {
-    const s = SCENARIOS.find((x) => x.key === key);
-    if (!s) return;
-    setScenario(key);
-    setPrevalence(s.prevalence);
-    setSensitivity(s.sensitivity);
-    setSpecificity(s.specificity);
-  }
+  const pick = (key: string) => {
+    const c = CASES.find((x) => x.key === key)!;
+    setWhich(key); setCommon(c.common); setTest({ catches: c.catches, clears: c.clears }); setTimes(0); setSaid(null);
+  };
+  const go = () => { if (times === 0) setSaid(guess); setTimes(times + 1); };
 
-  const colors = useMemo<Record<string, string>>(
-    () => {
-      // The event mutates SERIES in place; the version intentionally refreshes captured strings.
-      void themeVersion;
-      return {
-        tp: SERIES.rust,
-        fn: SERIES.gold,
-        fp: SERIES.blue,
-        tn: "rgba(120,116,108,0.30)",
-      };
-    },
-    [themeVersion],
-  );
-  const rows = Math.ceil(POP / COLS);
-
-  // 10,000 people is 10,000 marks — far too many DOM nodes, so the population
-  // grid is painted to a canvas. Drawn in a fixed order (true positives, missed
-  // cases, false positives, then healthy negatives) so each group stays a
-  // contiguous block you can compare by area.
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    const groups: [string, number][] = [
-      ["tp", counts.tp],
-      ["fn", counts.fn],
-      ["fp", counts.fp],
-      ["tn", counts.tn],
-    ];
-    let i = 0;
-    for (const [kind, n] of groups) {
-      ctx.fillStyle = colors[kind];
-      for (let k = 0; k < n; k++, i++) {
-        const x = (i % COLS) * CELL;
-        const y = Math.floor(i / COLS) * CELL;
-        ctx.fillRect(x, y, CELL - 0.6, CELL - 0.6);
-      }
-    }
-  }, [counts, colors]);
+  const total = left ? left.sick + left.well : PEOPLE;
+  const say = left === null ? `${number(PEOPLE)} people, and ${sick === 1 ? "one is" : `${number(sick)} are`} sick. You're one of the crowd, and you test positive. How worried should you be?`
+    : total === 0 ? "Nobody in ten thousand tests positive that many times."
+    : times === 1 ? `${people(total)} tested positive, and ${left.sick === 0 ? "none" : number(left.sick)} of them ${left.sick === 1 ? "is" : "are"} sick. ${said === null ? "" : `You said ${said}%. It's ${percent(chance)}.`}`
+    : `${people(total)} positive ${times === 2 ? "twice" : `${times} times`} running. Now it's ${percent(chance)}.`;
+  const next = times === 0 ? "Test everyone" : "Test these again";
 
   return (
-    <div className={styles.layout}>
-      <div className={styles.controls} role="group" aria-label="Scenario">
-        {SCENARIOS.map((s) => (
-          <Button key={s.key} active={scenario === s.key} onClick={() => applyScenario(s.key)}>
-            {s.name}
-          </Button>
-        ))}
-      </div>
-      <p className={styles.note}>{SCENARIOS.find((s) => s.key === scenario)?.note}</p>
-
-      <div className={styles.stage}>
-        <canvas
-          ref={canvasRef}
-          width={COLS * CELL}
-          height={rows * CELL}
-          className={styles.plotCanvas}
-          role="img"
-          aria-label={`Ten thousand people: ${counts.tp} correctly identified as sick, ${counts.fp} healthy people wrongly flagged, ${counts.fn} sick people missed, ${counts.tn} healthy people correctly cleared`}
-        >
-          A proportional population grid showing true and false test results.
-        </canvas>
-      </div>
-
-      <Legend
-        items={[
-          { color: colors.tp, label: `Sick, tested positive (${counts.tp})` },
-          { color: colors.fp, label: `Healthy, tested positive (${counts.fp})` },
-          { color: colors.fn, label: `Sick, tested negative (${counts.fn})` },
-          { color: "rgba(120,116,108,0.35)", label: `Healthy, tested negative (${counts.tn})` },
-        ]}
-      />
-
-      <div className={styles.sliderGrid}>
-        <Slider
-          label="Prevalence — how common the disease is"
-          value={prevalence}
-          onChange={(v) => { setPrevalence(v); setScenario("custom"); }}
-          min={0.0005}
-          max={0.5}
-          step={0.0005}
-          format={(v) => formatPercent(v, 2)}
-        />
-        <Slider
-          label="Sensitivity — catches the sick"
-          value={sensitivity}
-          onChange={(v) => { setSensitivity(v); setScenario("custom"); }}
-          min={0.5}
-          max={1}
-          step={0.005}
-          format={(v) => formatPercent(v)}
-        />
-        <Slider
-          label="Specificity — clears the healthy"
-          value={specificity}
-          onChange={(v) => { setSpecificity(v); setScenario("custom"); }}
-          min={0.5}
-          max={1}
-          step={0.005}
-          format={(v) => formatPercent(v)}
-        />
-      </div>
-
-      <div className={`paper-card ${styles.resultCard}`}>
-        <p className={styles.resultLabel}>
-          You tested positive. The chance you actually have it:
-        </p>
-        <p
-          className={styles.resultValue}
-          style={{ color: post < 0.5 ? colors.fp : colors.tp }}
-        >
-          {formatPercent(post)}
-        </p>
-        <p className={styles.resultNote}>
-          {counts.tp} of the {positives.toLocaleString()} people who tested positive are actually sick.
-        </p>
-      </div>
-
-      <div className={styles.readouts}>
-        <Readout label="P(healthy | negative)" value={formatPercent(negPost, 2)} />
-        <Readout label="likelihood ratio" value={Number.isFinite(lr) ? `${lr.toFixed(1)}×` : "∞"} />
-        <Readout label="false positives" value={counts.fp.toLocaleString()} />
-        <Readout label="missed cases" value={counts.fn.toLocaleString()} />
-      </div>
-
-      <p className={styles.aside}>
-        {post < 0.3
-          ? "Most of the positives are blue — healthy people the test got wrong. There are simply far more healthy people to be wrong about."
-          : post < 0.7
-            ? "Roughly a coin flip. This is the region where a second, independent test earns its keep."
-            : "Now a positive result means something — because you started with real reason to suspect."}
-      </p>
-
-      <p className={styles.note}>
-        The trap is that &ldquo;99% accurate&rdquo; describes the test, not your situation.
-        What matters is how many <em>healthy</em> people get tested, because even a small error rate
-        applied to a large healthy population can swamp the true positives entirely.
-      </p>
-    </div>
+    <Play>
+      <Bar>
+        <Choice label="Case" options={CASES.map((c) => ({ value: c.key, label: c.name }))} value={which} onChange={pick} />
+        <div className={styles.transport}>
+          <Button kind="primary" icon={times === 0 ? "play" : "step"} disabled={times >= MOST || total === 0} onClick={go}>{next}</Button>
+          <Button kind="quiet" icon="again" disabled={times === 0} onClick={() => { setTimes(0); setSaid(null); }}>Start over</Button>
+        </div>
+      </Bar>
+      <Mat wide caption={say}>
+        <Crowd sick={sick} left={left} label={say} />
+        <Dock>
+          <p>{say}</p>
+          <Button kind="primary" disabled={times >= MOST || total === 0} onClick={go}>{next}</Button>
+        </Dock>
+      </Mat>
+      <Side>
+        <Panel title={times === 0 ? "Before you look" : "If you test positive"}>
+          {times === 0
+            ? <Slider label="Your guess: the chance you're sick" value={guess} show={`${guess}%`} min={0} max={100} step={1} onChange={setGuess} />
+            : <Ledger rows={[
+              said !== null && ["You guessed", `${said}%`],
+              [times === 1 ? "The chance you're sick" : `After ${times} positives`, percent(chance)],
+              ["After one negative instead", percent(afterNegative(common, test))],
+            ]} />}
+          <p className={styles.small}><i className={styles.dab} style={{ background: SERIES.rust }} />Sick&ensp;<i className={styles.dab} style={{ background: SERIES.blue }} />Healthy</p>
+        </Panel>
+        <Panel title="The disease and the test">
+          <Slider label="How common it is" value={Math.log10(common)} show={howCommon(common)} min={-3} max={-0.18} step={0.02} onChange={(e) => setCommon(Math.max(0.001, Number((10 ** e).toPrecision(2))))} />
+          <Slider label="Of the sick, it catches" value={test.catches * 100} show={percent(test.catches)} min={50} max={99.9} step={0.1} onChange={(v) => setTest({ ...test, catches: v / 100 })} />
+          <Slider label="Of the healthy, it clears" value={test.clears * 100} show={percent(test.clears)} min={50} max={99.9} step={0.1} onChange={(v) => setTest({ ...test, clears: v / 100 })} />
+        </Panel>
+        {times > 0 && (
+          <Panel title="The same test, on everyone else">
+            <Plot domain={[-3, 0]} range={[0, 1]} ratio={0.62} xTicks={3} yTicks={3} xFormat={(e) => (e === 0 ? "all" : `1 in ${power(-e)}`)} yFormat={(v) => `${Math.round(v * 100)}%`}
+              yLabel="Chance you're sick" xLabel="How common it is" label="The chance a positive is right, by how common the disease is"
+              over={(s) => <circle cx={s.x(Math.log10(common))} cy={s.y(chance)} r={6} style={{ fill: SERIES.rust }} />}>
+              {(s) => (
+                <>
+                  {times > 1 && <Line scale={s} points={curve(1)} color={SERIES.rust} width={1.4} opacity={0.45} />}
+                  <Line scale={s} points={curve(times)} color={SERIES.rust} width={2.6} />
+                </>
+              )}
+            </Plot>
+            <p className={styles.small}>Every positive multiplies the odds by {weight(test) >= 100 ? Math.round(weight(test)) : weight(test).toFixed(1)}, whatever they were.</p>
+          </Panel>
+        )}
+        <Exercises slug="bayes" items={[
+          { id: "guess", ask: "Set a guess, then test everyone.", done: said !== null,
+            shows: "Most people guess high. The test is hardly ever wrong about one person, but nearly everybody is healthy, and a few mistakes in a crowd that size outnumber the sick." },
+          { id: "again", ask: "On Rare, get past 90% sure.", done: which === "rare" && sameTest && common === setup.common && times > 1 && chance > 0.9,
+            shows: "The answer to the first test became the starting point for the second. That's all updating is. It does count on the two tests going wrong for different reasons." },
+          { id: "prior", ask: "On any case but Has symptoms, make one positive mean better than even odds. Leave the test alone.", done: which !== "symptoms" && sameTest && times === 1 && common !== setup.common && chance > 0.5,
+            shows: "Same test, different crowd. It's why a doctor asks about symptoms first: whoever has them comes from a crowd where it's common." },
+        ]} />
+      </Side>
+    </Play>
   );
 }

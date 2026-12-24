@@ -1,10 +1,8 @@
 import GameFrame from "../_components/GameFrame";
+import { gamePage } from "../registry";
 import Minesweeper from "./Minesweeper";
 
-export const metadata = {
-  title: "Minesweeper",
-  description: "Graph-paper Minesweeper with three difficulties, chording, and best times.",
-};
+export const metadata = gamePage("minesweeper");
 
 export default function MinesweeperPage() {
   return (

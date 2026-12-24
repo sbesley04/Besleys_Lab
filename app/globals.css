@@ -26,6 +26,15 @@
   --dossier-moss:  #647a55;
   --dossier-bark:  #786251;
 
+  /* Data series on the lab's plots. Each differs in lightness as well as hue,
+     so they stay apart for anyone who can't see the hue. */
+  --data-blue:   #2b5f8b;
+  --data-rust:   #a03c2e;
+  --data-green:  #3f7d4f;
+  --data-gold:   #a87f1f;
+  --data-violet: #6b4d92;
+  --data-teal:   #2f7d78;
+
   /* Typography */
   --font-display: 'Playfair Display', 'Lora', Georgia, serif;
   --font-body:    'Inter', system-ui, -apple-system, sans-serif;
@@ -176,6 +185,12 @@
 :root[data-theme='forest'],
 :root[data-theme='plum'],
 :root[data-theme='noir'] {
+  --data-blue:   #86b6e2;
+  --data-rust:   #e58f78;
+  --data-green:  #8fcb95;
+  --data-gold:   #dcb95e;
+  --data-violet: #bea3e4;
+  --data-teal:   #72c4bc;
   color-scheme: dark;
 }
 
@@ -208,6 +223,12 @@
   --font-body:    var(--font-grid-body), 'IBM Plex Mono', ui-monospace, monospace;
   --font-hand:    var(--font-grid-body), ui-monospace, monospace; /* no handwriting on the Grid */
 
+  --data-blue:   #7df9ff;
+  --data-rust:   #ff3ca0;
+  --data-green:  #a6ff4d;
+  --data-gold:   #ffb020;
+  --data-violet: #c07dff;
+  --data-teal:   #31e5c0;
   color-scheme: dark;
 }
 

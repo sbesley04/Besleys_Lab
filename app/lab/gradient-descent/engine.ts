@@ -183,6 +183,47 @@ export function stepOpt(
   return { x, y, vx, vy, sx, sy, t, diverged: escaped, path };
 }
 
+/** Being this close to the lowest loss there is counts as the bottom. */
+export const BOTTOM = 0.02;
+
+/** The saddle falls away forever, so there's no bottom to reach. */
+export const hasBottom = (surface: Surface) => surface.key !== "saddle";
+
+/**
+ * How many steps it takes from a start to the bottom, or null if it never gets
+ * there. The same arithmetic as stepOpt, without keeping the path, because the
+ * map of good starts asks for thousands of these at once.
+ */
+export function stepsToBottom(surface: Surface, optimizer: OptimizerKey, lr: number, momentum: number, start: readonly [number, number], limit = 400): number | null {
+  let [x, y] = start;
+  let vx = 0, vy = 0, sx = 0, sy = 0;
+  const [mx, my] = [Math.abs(surface.domain[1]) * 3, Math.abs(surface.range[1]) * 3];
+  for (let t = 0; t <= limit; t++) {
+    if (surface.f(x, y) < BOTTOM) return t;
+    const [gx, gy] = surface.grad(x, y);
+    if (optimizer === "sgd") {
+      x -= lr * gx;
+      y -= lr * gy;
+    } else if (optimizer === "momentum") {
+      vx = momentum * vx - lr * gx;
+      vy = momentum * vy - lr * gy;
+      x += vx;
+      y += vy;
+    } else {
+      vx = ADAM_B1 * vx + (1 - ADAM_B1) * gx;
+      vy = ADAM_B1 * vy + (1 - ADAM_B1) * gy;
+      sx = ADAM_B2 * sx + (1 - ADAM_B2) * gx * gx;
+      sy = ADAM_B2 * sy + (1 - ADAM_B2) * gy * gy;
+      const m = lr / (1 - ADAM_B1 ** (t + 1));
+      const s = 1 - ADAM_B2 ** (t + 1);
+      x -= (m * vx) / (Math.sqrt(sx / s) + ADAM_EPS);
+      y -= (m * vy) / (Math.sqrt(sy / s) + ADAM_EPS);
+    }
+    if (!(Math.abs(x) <= mx && Math.abs(y) <= my)) return null;
+  }
+  return null;
+}
+
 /** Gradient magnitude — used for the "has it converged?" readout. */
 export function gradNorm(surface: Surface, x: number, y: number): number {
   const [gx, gy] = surface.grad(x, y);

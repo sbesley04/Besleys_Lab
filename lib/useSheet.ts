@@ -5,14 +5,22 @@ import { useCallback, useEffect, useRef, type RefObject } from "react";
 // Drawing on a canvas with the site's own inks. The canvas keeps its shape,
 // stays sharp at any size, and is drawn again when the paper changes color.
 
-export interface Inks { ink: string; soft: string; paper: string; deep: string; line: string; accent: string; warm: string; danger: string; grid: boolean }
+export interface Inks {
+  ink: string; soft: string; paper: string; deep: string; line: string; accent: string; warm: string; danger: string;
+  /** The lab's data series, which are always six-digit hex. */
+  data: Record<DataInk, string>;
+  grid: boolean;
+}
+export const DATA_INKS = ["blue", "rust", "green", "gold", "violet", "teal"] as const;
+export type DataInk = (typeof DATA_INKS)[number];
 
 function inksOf(el: Element): Inks {
   const css = getComputedStyle(el);
   const get = (name: string) => css.getPropertyValue(name).trim();
   return {
     ink: get("--ink"), soft: get("--ink-soft"), paper: get("--paper"), deep: get("--paper-deep"), line: get("--line"),
-    accent: get("--accent"), warm: get("--accent-warm"), danger: get("--danger"), grid: document.documentElement.dataset.egg === "tron",
+    accent: get("--accent"), warm: get("--accent-warm"), danger: get("--danger"),
+    data: Object.fromEntries(DATA_INKS.map((name) => [name, get(`--data-${name}`)])) as Record<DataInk, string>, grid: document.documentElement.dataset.egg === "tron",
   };
 }
 

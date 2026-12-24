@@ -1,229 +1,216 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import styles from "../lab.module.css";
+import { Bar, Button, Choice, Dock, Ledger, Mat, Panel, Play, Side, Slider } from "@/app/games/_components/Play";
 import { useDemoVisit } from "../_components/useDemoVisit";
-import PointCanvas from "../_components/PointCanvas";
-import { demoScale } from "../_components/Axes";
-import { Button, Legend, Readout } from "../_components/Controls";
-import { CLASS_COLORS, SERIES, gauss, seededRng, stablePoint } from "../_components/plot";
-import { fitLinear, fitLogistic, predictLogistic, type LabeledPt } from "./engine";
+import Exercises from "../_components/Exercises";
+import Plot, { Line } from "../_components/Plot";
+import PointPlot from "../_components/PointPlot";
+import { SERIES, seededRng, stablePoint, type Scale } from "../_components/plot";
+import { SPAN, at, chance, fitCurve, fitS, miss, sampleAnswers, samplePoints, tally, tilt, type Answer, type Penalty, type Shape, type XY } from "./engine";
 
-// Linear vs. logistic regression on the same canvas. Linear predicts a number
-// (y from x); logistic predicts a probability (class from x). Switching between
-// them keeps the points so the contrast is immediate.
+// Two sheets, one idea: choose the curve that makes the data least surprising.
+// On the first the answer is a number, on the second it's a yes or a no.
 
-const W = 520;
-const H = 380;
-const DOMAIN: [number, number] = [-6, 6];
-const RANGE: [number, number] = [-4, 4];
-
-type Mode = "linear" | "logistic";
-
-function initialLinearPoints(): { x: number; y: number }[] {
-  const rng = seededRng(5);
-  return Array.from({ length: 16 }, () => {
-    const x = -5 + rng() * 10;
-    return { x, y: 0.55 * x + 0.4 + gauss(rng) * 0.9 };
-  }).map(stablePoint);
-}
-
-function initialLogisticPoints(): LabeledPt[] {
-  const rng = seededRng(12);
-  return Array.from({ length: 22 }, (_, i) => {
-    const label = i % 2;
-    const x = label === 0 ? -3.6 + gauss(rng) * 1.25 : 3.1 + gauss(rng) * 1.25;
-    return { x, y: label === 0 ? -2.4 : 2.4, label };
-  }).map(stablePoint);
-}
+type Kind = "number" | "yesno";
+const COUNT = 24;
+const POWERS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+const steps = (a: number, b: number, n = 160) => Array.from({ length: n + 1 }, (_, i) => a + (i / n) * (b - a));
+const percent = (v: number) => `${Math.round(v * 100)}%`;
 
 export default function Regression() {
   useDemoVisit("regression");
-  const scale = useMemo(() => demoScale(DOMAIN, RANGE, W, H, 34), []);
-  const [mode, setMode] = useState<Mode>("linear");
-  const [linPts, setLinPts] = useState(initialLinearPoints);
-  const [logPts, setLogPts] = useState(initialLogisticPoints);
-  const [brush, setBrush] = useState(0);
+  const [kind, setKind] = useState<Kind>("number");
+  const tabs = <Choice label="Predict" options={[{ value: "number", label: "A number" }, { value: "yesno", label: "Yes or no" }]} value={kind} onChange={setKind} />;
+  return kind === "number" ? <NumberSheet tabs={tabs} /> : <YesNoSheet tabs={tabs} />;
+}
 
-  const linFit = useMemo(() => fitLinear(linPts), [linPts]);
-  const logFit = useMemo(() => fitLogistic(logPts, 900, 0.6), [logPts]);
+/** One list for both sheets. Each only knows about its own part of it. */
+function Tasks({ stray = false, overfit = false, cut = false }: { stray?: boolean; overfit?: boolean; cut?: boolean }) {
+  return (
+    <Exercises slug="regression" items={[
+      { id: "stray", ask: "On Stray point, count plain misses instead of squares.", done: stray,
+        shows: "Squaring makes one big mistake worth more than many small ones, so a single bad reading drags the whole line. Counted plainly, it's just one vote." },
+      { id: "overfit", ask: "On Curve, get the solid points nearly right and the hollow ones badly wrong.", done: overfit,
+        shows: "It threaded the points it could see and went wild in between. It never saw the hollow ones, which is why you can trust what they say." },
+      { id: "cut", ask: "On Yes or no, move the cutoff until nobody is missed.", done: cut,
+        shows: "Now count the false alarms that cost. The curve only gives you a chance. Where to cut is up to you, and it depends on which mistake is worse." },
+    ]} />
+  );
+}
 
-  // Logistic curve mapped into the plot: probability 0..1 → y range.
-  const probToY = (p: number) => RANGE[0] + p * (RANGE[1] - RANGE[0]);
-  const logCurve = useMemo(() => {
-    const pts: [number, number][] = [];
-    for (let i = 0; i <= 120; i++) {
-      const x = DOMAIN[0] + (i / 120) * (DOMAIN[1] - DOMAIN[0]);
-      pts.push([x, probToY(predictLogistic(logFit, x))]);
-    }
-    return pts;
-  }, [logFit]);
-  const decisionX = logFit.w === 0 ? null : -logFit.b / logFit.w;
+/** Every third point is kept back: drawn hollow, and never shown to the fit. */
+type Held = XY & { held: boolean };
+const deal = (shape: Shape, seed: number): Held[] => samplePoints(shape, COUNT, seededRng(seed)).map((p, i) => ({ ...stablePoint(p), held: i % 3 === 1 }));
 
-  const linePts: [number, number][] = [
-    [DOMAIN[0], linFit.slope * DOMAIN[0] + linFit.intercept],
-    [DOMAIN[1], linFit.slope * DOMAIN[1] + linFit.intercept],
-  ];
-  const toPath = (pts: [number, number][]) =>
-    pts.map(([x, y]) => `${scale.x(x)},${scale.y(y)}`).join(" ");
+function NumberSheet({ tabs }: { tabs: ReactNode }) {
+  const [shape, setShape] = useState<Shape | "blank">("line");
+  const [points, setPoints] = useState<Held[]>(() => deal("line", 3));
+  const [degree, setDegree] = useState(1);
+  const [calm, setCalm] = useState(0);
+  const [penalty, setPenalty] = useState<Penalty>("squares");
+  const [boxes, setBoxes] = useState(true);
 
-  const isLinear = mode === "linear";
+  // The slider is a power of ten, with "none" at the bottom.
+  const ridge = calm === 0 ? 0 : 10 ** (calm - 4);
+  const seen = useMemo(() => points.filter((p) => !p.held), [points]);
+  const kept = useMemo(() => points.filter((p) => p.held), [points]);
+  const fit = useMemo(() => fitCurve(seen, degree, ridge, penalty), [seen, degree, ridge, penalty]);
+  const byPower = useMemo(() => POWERS.map((d) => { const f = fitCurve(seen, d, ridge, penalty); return { seen: miss(f, seen), kept: miss(f, kept) }; }), [seen, kept, ridge, penalty]);
+  const [near, far] = [miss(fit, seen), miss(fit, kept)];
+  const bestPower = kept.length ? POWERS[byPower.reduce((b, e, i) => (e.kept < byPower[b].kept ? i : b), 0)] : 0;
+
+  const start = (s: Shape | "blank", seed = 3) => {
+    setShape(s);
+    setPoints(s === "blank" ? [] : deal(s, seed));
+    if (s === "stray") setDegree(1);
+  };
+  const say = seen.length < 2 ? "Click to put some points down."
+    : degree === 1 && penalty === "squares" ? "Every miss is a square. This is the line that makes their total area smallest."
+    : degree === 1 ? "Every miss counts by its length alone, so a wild point can't shout."
+    : kept.length && far > near * 2 ? `Off by ${near.toFixed(2)} on the points it saw, and ${far.toFixed(2)} on the ones it didn't.`
+    : degree === bestPower ? "This is about as bendy as it should be: the hollow points agree."
+    : `Powers of x up to ${degree}, fitted to the solid points only.`;
+
+  const area = (s: Scale) => seen.map((p, i) => {
+    const y = at(fit, p.x);
+    const side = Math.abs(s.y(p.y) - s.y(y));
+    // On whichever side of the point has the room.
+    const x = s.x(p.x) + (p.x > 0 ? -side : 0);
+    return penalty === "squares" && boxes
+      ? <rect key={i} x={x} y={Math.min(s.y(p.y), s.y(y))} width={side} height={side} style={{ fill: SERIES.rust, stroke: SERIES.rust }} fillOpacity={0.13} strokeOpacity={0.55} />
+      : <line key={i} x1={s.x(p.x)} x2={s.x(p.x)} y1={s.y(p.y)} y2={s.y(y)} style={{ stroke: SERIES.rust }} strokeWidth={2} opacity={0.6} />;
+  });
 
   return (
-    <div className={styles.layout}>
-      <div className={styles.controls} role="group" aria-label="Model">
-        <Button active={isLinear} onClick={() => setMode("linear")}>Linear regression</Button>
-        <Button active={!isLinear} onClick={() => setMode("logistic")}>Logistic regression</Button>
-      </div>
+    <Play>
+      <Bar>
+        {tabs}
+        <Choice label="Points" options={[{ value: "line", label: "Line" }, { value: "curve", label: "Curve" }, { value: "stray", label: "Stray point" }, { value: "blank", label: "Blank" }]} value={shape} onChange={(s) => start(s)} />
+      </Bar>
+      <Mat wide caption={say}>
+        <PointPlot domain={[-SPAN, SPAN]} range={[-4, 4]} equal leave={330} label="Points, and the curve fitted to them"
+          points={points.map((p) => ({ ...p, color: SERIES.blue, hollow: p.held }))}
+          onAdd={(p) => setPoints((all) => [...all, { ...p, held: all.length % 3 === 1 }])}
+          onMove={(i, p) => setPoints((all) => all.map((q, j) => (j === i ? { ...q, ...p } : q)))}
+          onRemove={(i) => setPoints((all) => all.filter((_, j) => j !== i))}>
+          {(s) => seen.length > 0 && (
+            <>
+              {area(s)}
+              <Line scale={s} points={steps(-SPAN, SPAN).map((x) => [x, Math.max(-60, Math.min(60, at(fit, x)))] as const)} color={SERIES.ink} width={2.8} />
+            </>
+          )}
+        </PointPlot>
+        <Dock>
+          <p>{say}</p>
+          <Button disabled={degree >= 11} onClick={() => setDegree(degree + 1)}>More bend</Button>
+        </Dock>
+      </Mat>
+      <Side>
+        <Panel>
+          <Choice label="Add up" show options={[{ value: "squares", label: "Squares" }, { value: "absolute", label: "Plain misses" }]} value={penalty} onChange={setPenalty} />
+          <Slider label="Highest power of x" value={degree} show={String(degree)} min={1} max={11} step={1} onChange={setDegree} />
+          <Slider label="Charge for wiggling" value={calm} show={ridge === 0 ? "none" : ridge < 0.01 ? ridge.toFixed(3) : ridge.toFixed(ridge < 1 ? 2 : 0)} min={0} max={6} step={0.25} onChange={setCalm} />
+          <label className={styles.check}><input type="checkbox" checked={boxes} disabled={penalty !== "squares"} onChange={(e) => setBoxes(e.target.checked)} />Draw the squares</label>
+        </Panel>
+        <Panel title="Typical miss, by power">
+          <Plot domain={[0.5, 11.5]} range={[0, 2.5]} ratio={0.62} yTicks={3} xTicks={6} label="The typical miss on seen and unseen points for each power"
+            over={(s) => <>{(["seen", "kept"] as const).map((k) => byPower[degree - 1][k] <= 2.5 && (
+              <circle key={k} cx={s.x(degree)} cy={s.y(byPower[degree - 1][k])} r={5} style={k === "kept" ? { fill: "var(--paper)", stroke: SERIES.rust, strokeWidth: 2.2 } : { fill: SERIES.blue }} />
+            ))}</>}>
+            {(s) => (
+              <>
+                <Line scale={s} points={byPower.map((e, i) => [i + 1, Math.min(4, e.seen)] as const)} color={SERIES.blue} />
+                {kept.length > 0 && <Line scale={s} points={byPower.map((e, i) => [i + 1, Math.min(4, e.kept)] as const)} color={SERIES.rust} dash="6 4" />}
+              </>
+            )}
+          </Plot>
+          <Ledger rows={[
+            [<><i className={styles.dab} style={{ background: SERIES.blue }} />Solid, which it saw</>, seen.length ? near.toFixed(2) : ""],
+            [<><i className={styles.dab} style={{ background: "transparent", boxShadow: `inset 0 0 0 2px ${SERIES.rust}` }} />Hollow, held back</>, kept.length ? far.toFixed(2) : ""],
+            degree === 1 && ["Slope", tilt(fit).toFixed(2)],
+          ]} />
+          {shape !== "blank" && <div className={styles.transport}><Button icon="die" onClick={() => start(shape, Math.floor(Math.random() * 1e6))}>New points</Button></div>}
+        </Panel>
+        <Tasks stray={shape === "stray" && penalty === "absolute" && degree === 1}
+          overfit={shape === "curve" && seen.length >= 8 && kept.length >= 4 && near < 0.6 && far > near * 2} />
+      </Side>
+    </Play>
+  );
+}
 
-      <div className={styles.stage}>
-        {isLinear ? (
-          <PointCanvas
-            ariaLabel="Linear regression scatter plot — click to add points, drag to move them"
-            points={linPts.map((p) => ({ ...p, label: 0 }))}
-            scale={scale}
-            colors={[SERIES.blue]}
-            onAdd={(p) => setLinPts((pts) => [...pts, p])}
-            onMove={(i, p) => setLinPts((pts) => pts.map((q, j) => (j === i ? p : q)))}
-            onRemove={(i) => setLinPts((pts) => pts.filter((_, j) => j !== i))}
-            xLabel="x"
-            yLabel="y"
-            underlay={
-              <g>
-                {/* Residuals — the vertical errors least squares is minimizing. */}
-                {linPts.map((p, i) => (
-                  <line
-                    key={i}
-                    x1={scale.x(p.x)} y1={scale.y(p.y)}
-                    x2={scale.x(p.x)} y2={scale.y(linFit.slope * p.x + linFit.intercept)}
-                    stroke={SERIES.rust}
-                    strokeWidth={1}
-                    strokeDasharray="2 2"
-                    opacity={0.75}
-                  />
-                ))}
-                <polyline points={toPath(linePts)} fill="none" stroke={SERIES.ink} strokeWidth={2.4} />
-              </g>
-            }
-          />
-        ) : (
-          <PointCanvas
-            ariaLabel="Logistic regression plot — click to add points, drag to move them"
-            points={logPts}
-            scale={scale}
-            colors={CLASS_COLORS}
-            onAdd={(p) => setLogPts((pts) => [...pts, { ...p, label: brush }])}
-            onMove={(i, p) => setLogPts((pts) => pts.map((q, j) => (j === i ? { ...q, ...p } : q)))}
-            onRemove={(i) => setLogPts((pts) => pts.filter((_, j) => j !== i))}
-            xLabel="x"
-            yLabel="P(class B)"
-            underlay={
-              <g>
-                {/* p = 0.5 line and the decision threshold */}
-                <line
-                  x1={scale.x(DOMAIN[0])} y1={scale.y(probToY(0.5))}
-                  x2={scale.x(DOMAIN[1])} y2={scale.y(probToY(0.5))}
-                  stroke="var(--ink-soft)" strokeWidth={1} strokeDasharray="4 4" opacity={0.6}
-                />
-                {decisionX !== null && decisionX > DOMAIN[0] && decisionX < DOMAIN[1] && (
-                  <line
-                    x1={scale.x(decisionX)} y1={scale.y(RANGE[0])}
-                    x2={scale.x(decisionX)} y2={scale.y(RANGE[1])}
-                    stroke={SERIES.ink} strokeWidth={1.6} strokeDasharray="6 3"
-                  />
-                )}
-                <polyline points={toPath(logCurve)} fill="none" stroke={SERIES.violet} strokeWidth={2.6} />
-              </g>
-            }
-          />
-        )}
-      </div>
+const lot = (seed: number) => sampleAnswers(40, seededRng(seed)).map((p) => ({ ...p, x: Math.round(p.x * 100) / 100 }));
+/** A little up or down, so that points in a row don't hide each other. */
+const jog = (i: number) => (((i * 7) % 5) - 2) * 0.022;
 
-      {!isLinear && (
-        <div className={styles.controls} role="group" aria-label="Class for new points">
-          <span className={styles.note}>Add points as:</span>
-          <Button active={brush === 0} onClick={() => setBrush(0)}>● Class A</Button>
-          <Button active={brush === 1} onClick={() => setBrush(1)}>● Class B</Button>
-        </div>
-      )}
+function YesNoSheet({ tabs }: { tabs: ReactNode }) {
+  const [points, setPoints] = useState<Answer[]>(() => lot(4));
+  const [cut, setCut] = useState(0.5);
+  const [straight, setStraight] = useState(false);
+  const fit = useMemo(() => fitS(points), [points]);
+  const line = useMemo(() => fitCurve(points.map((p) => ({ x: p.x - 5, y: p.yes ? 1 : 0 })), 1), [points]);
+  const t = tally(fit, points, cut);
+  const yeses = t.hit + t.missed;
+  /** Where the curve crosses the cutoff. */
+  const edge = (Math.log(cut / (1 - cut)) - fit.b) / fit.w;
+  const both = yeses > 0 && yeses < points.length;
 
-      <div className={styles.controls}>
-        <Button
-          onClick={() => (isLinear ? setLinPts([]) : setLogPts([]))}
-          disabled={isLinear ? linPts.length === 0 : logPts.length === 0}
-        >
-          Clear
-        </Button>
-        {isLinear && (
-          <Button
-            onClick={() => {
-              // Drop one wild point to show how least squares chases outliers.
-              setLinPts((pts) => [...pts, { x: 4.6, y: -3.4 }]);
-            }}
-          >
-            Add an outlier
-          </Button>
-        )}
-      </div>
+  const say = !both ? "It needs some of each: put a few at the top and a few at the bottom."
+    : straight ? "A straight line runs past certain at one end and below impossible at the other. The S can't."
+    : `Say yes past ${edge.toFixed(1)} hours: ${t.missed} missed, ${t.alarm} false ${t.alarm === 1 ? "alarm" : "alarms"}.`;
 
-      <div className={styles.readouts}>
-        {isLinear ? (
-          <>
-            <Readout label="fit" value={`y = ${linFit.slope.toFixed(3)}x + ${linFit.intercept.toFixed(3)}`} />
-            <Readout label="r²" value={linFit.r2.toFixed(3)} />
-            <Readout label="MSE" value={linFit.mse.toFixed(3)} />
-            <Readout label="points" value={linPts.length} />
-          </>
-        ) : (
-          <>
-            <Readout label="fit" value={`P = σ(${logFit.w.toFixed(2)}x + ${logFit.b.toFixed(2)})`} />
-            <Readout label="cross-entropy" value={logFit.loss.toFixed(3)} />
-            <Readout label="threshold at x" value={decisionX === null ? "—" : decisionX.toFixed(2)} />
-            <Readout label="points" value={logPts.length} />
-          </>
-        )}
-      </div>
-
-      <Legend
-        items={
-          isLinear
-            ? [
-                { color: SERIES.ink, label: "Least-squares fit" },
-                { color: SERIES.rust, label: "Residuals" },
-              ]
-            : [
-                { color: CLASS_COLORS[0], label: "Class A" },
-                { color: CLASS_COLORS[1], label: "Class B" },
-                { color: SERIES.violet, label: "P(class B)" },
-              ]
-        }
-      />
-
-      <p className={styles.aside}>
-        {isLinear
-          ? "Drop an outlier far from the line and watch the whole fit tilt toward it — squared error punishes big misses disproportionately."
-          : "Drag a point across the threshold and watch the curve slide. The output can never leave 0–1, no matter how far you drag."}
-      </p>
-
-      <p className={styles.note}>
-        {isLinear ? (
-          <>
-            Linear regression minimizes
-            the sum of the <em>squared</em> dashed residuals. Squaring is
-            what makes it solvable in closed form — and also what makes it fragile: one point twice
-            as far away contributes four times the error, so outliers get a vote far larger than
-            their share.
-          </>
-        ) : (
-          <>
-            Logistic regression runs the same linear expression through a sigmoid, turning an
-            unbounded number into a probability. The fit is found by gradient descent on
-            cross-entropy rather than in closed form — and unlike a straight line, the prediction
-            saturates instead of running off to ±∞, which is exactly what you want when the answer
-            is &ldquo;which class.&rdquo;
-          </>
-        )}
-      </p>
-    </div>
+  return (
+    <Play>
+      <Bar>
+        {tabs}
+        <p className={styles.small}>Forty people, how long each one practiced, and whether they passed.</p>
+      </Bar>
+      <Mat wide caption={say}>
+        <PointPlot domain={[0, 10]} range={[-0.25, 1.25]} ratio={0.62} leave={330} label="Who passed, by hours of practice, and the S-curve fitted to them"
+          yTicks={5} yFormat={percent} yLabel="Chance of passing" xLabel="Hours of practice"
+          points={points.map((p, i) => ({ x: p.x, y: (p.yes ? 1 : 0) + jog(i), color: p.yes ? SERIES.rust : SERIES.blue, ring: both && chance(fit, p.x) >= cut !== p.yes }))}
+          onAdd={(p) => setPoints((all) => [...all, { x: p.x, yes: p.y > 0.5 }])}
+          onMove={(i, p) => setPoints((all) => all.map((q, j) => (j === i ? { x: p.x, yes: p.y > 0.5 } : q)))}
+          onRemove={(i) => setPoints((all) => all.filter((_, j) => j !== i))}>
+          {(s) => both && (
+            <>
+              <rect x={s.x(edge)} y={0} width={Math.max(0, s.width - s.x(edge))} height={s.height} style={{ fill: SERIES.rust }} opacity={0.09} />
+              <line x1={s.x(edge)} x2={s.x(edge)} y1={s.y(cut)} y2={s.height} stroke="var(--ink)" strokeDasharray="5 5" />
+              <line x1={0} x2={s.x(edge)} y1={s.y(cut)} y2={s.y(cut)} stroke="var(--ink)" strokeDasharray="5 5" />
+              {straight && <Line scale={s} points={[[0, at(line, -5)], [10, at(line, 5)]]} color={SERIES.green} dash="10 5" />}
+              <Line scale={s} points={steps(0, 10).map((x) => [x, chance(fit, x)] as const)} color={SERIES.ink} width={2.8} />
+              <circle cx={s.x(edge)} cy={s.y(cut)} r={5} fill="var(--ink)" />
+            </>
+          )}
+        </PointPlot>
+        <Dock>
+          <p>{say}</p>
+          <Button icon="die" onClick={() => setPoints(lot(Math.floor(Math.random() * 1e6)))}>New people</Button>
+        </Dock>
+      </Mat>
+      <Side>
+        <Panel>
+          <Slider label="Say yes at" value={cut} show={percent(cut)} min={0.02} max={0.98} step={0.01} onChange={setCut} />
+          <label className={styles.check}><input type="checkbox" checked={straight} onChange={(e) => setStraight(e.target.checked)} />Compare a straight line</label>
+        </Panel>
+        <Panel title="How the cutoff does">
+          <table className={styles.tally}>
+            <thead><tr><td /><th scope="col">Passed</th><th scope="col">Failed</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Said yes</th><td>{t.hit}</td><td data-wrong>{t.alarm}<small>false alarms</small></td></tr>
+              <tr><th scope="row">Said no</th><td data-wrong>{t.missed}<small>missed</small></td><td>{t.clear}</td></tr>
+            </tbody>
+          </table>
+          <Ledger rows={[
+            ["Right", points.length ? percent((t.hit + t.clear) / points.length) : ""],
+            both && ["Even odds at", `${(-fit.b / fit.w).toFixed(1)} hours`],
+            both && ["Each hour multiplies the odds by", Math.exp(fit.w).toFixed(1)],
+          ]} />
+          <div className={styles.transport}><Button icon="die" onClick={() => setPoints(lot(Math.floor(Math.random() * 1e6)))}>New people</Button></div>
+        </Panel>
+        <Tasks cut={both && yeses >= 8 && t.missed === 0 && t.alarm > 0 && cut !== 0.5} />
+      </Side>
+    </Play>
   );
 }

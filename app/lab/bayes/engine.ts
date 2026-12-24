@@ -1,111 +1,55 @@
 // ---------------------------------------------------------------------------
-// Bayes' theorem for the medical-test framing — pure logic, no React.
+// What a positive test means. No React.
 //
-// P(disease | positive) = P(pos|dis)·P(dis) / [ P(pos|dis)·P(dis) + P(pos|¬dis)·P(¬dis) ]
-// with sensitivity = P(pos|dis) and specificity = P(neg|¬dis).
+// Of everyone who tests positive, some are sick and were caught, and some are
+// healthy and unlucky. The chance you're sick is just how many of the first
+// kind there are among them all.
 // ---------------------------------------------------------------------------
 
-export interface Counts {
-  /** Has the disease, tests positive. */
-  tp: number;
-  /** Healthy, tests positive — the ones people forget about. */
-  fp: number;
-  /** Healthy, tests negative. */
-  tn: number;
-  /** Has the disease, tests negative. */
-  fn: number;
+export interface Test {
+  /** Of the sick, how many it catches. */
+  catches: number;
+  /** Of the healthy, how many it clears. */
+  clears: number;
 }
 
-/** P(disease | positive test). */
-export function posterior(prevalence: number, sensitivity: number, specificity: number): number {
-  const pos = sensitivity * prevalence + (1 - specificity) * (1 - prevalence);
-  if (pos <= 0) return 0;
-  return (sensitivity * prevalence) / pos;
+/** The chance of being sick after this many positives in a row. */
+export function afterPositives(common: number, t: Test, times = 1): number {
+  const sick = common * t.catches ** times;
+  const well = (1 - common) * (1 - t.clears) ** times;
+  return sick + well === 0 ? 0 : sick / (sick + well);
 }
 
-/** P(no disease | negative test) — the reassurance number. */
-export function negativePosterior(
-  prevalence: number,
-  sensitivity: number,
-  specificity: number,
-): number {
-  const neg = (1 - sensitivity) * prevalence + specificity * (1 - prevalence);
-  if (neg <= 0) return 0;
-  return (specificity * (1 - prevalence)) / neg;
+/** The chance of being sick after a negative. */
+export function afterNegative(common: number, t: Test): number {
+  const sick = common * (1 - t.catches);
+  const well = (1 - common) * t.clears;
+  return sick + well === 0 ? 0 : sick / (sick + well);
 }
 
-/**
- * Expected confusion-matrix counts for a population. Rounded so the visual
- * blocks are whole people, with the diseased group rounded first so
- * prevalence stays exact (tp + fn is always round(N·prevalence)).
- */
-export function confusionCounts(
-  population: number,
-  prevalence: number,
-  sensitivity: number,
-  specificity: number,
-): Counts {
-  const diseased = Math.round(population * prevalence);
-  const healthy = population - diseased;
-  const tp = Math.round(diseased * sensitivity);
-  const fn = diseased - tp;
-  const tn = Math.round(healthy * specificity);
-  const fp = healthy - tn;
-  return { tp, fp, tn, fn };
+/** How many times over a positive multiplies the odds. */
+export const weight = (t: Test) => (t.clears >= 1 ? Infinity : t.catches / (1 - t.clears));
+
+/** Who would be left out of a crowd after testing this many times and sending
+ *  the negatives home each time. Whole people, so each count is rounded. */
+export function crowd(size: number, common: number, t: Test, times: number): { sick: number; well: number } {
+  const sick = Math.round(size * common);
+  return { sick: Math.round(sick * t.catches ** times), well: Math.round((size - sick) * (1 - t.clears) ** times) };
 }
 
-/** Bayes factor for a positive result: how much the odds shift. */
-export function likelihoodRatio(sensitivity: number, specificity: number): number {
-  const fpr = 1 - specificity;
-  return fpr <= 0 ? Infinity : sensitivity / fpr;
-}
-
-/** Preset scenarios that make the sliders concrete. */
-export interface Scenario {
-  key: string;
-  name: string;
-  prevalence: number;
-  sensitivity: number;
-  specificity: number;
-  note: string;
-}
-
-export const SCENARIOS: Scenario[] = [
-  {
-    key: "rare",
-    name: "Rare disease",
-    prevalence: 0.001,
-    sensitivity: 0.99,
-    specificity: 0.99,
-    note: "A 99%-accurate test for a 1-in-1000 disease. A positive result is still wrong ~91% of the time.",
-  },
-  {
-    key: "textbook",
-    name: "Textbook case",
-    prevalence: 0.01,
-    sensitivity: 0.99,
-    specificity: 0.95,
-    note: "The classic exam question: the answer is about 17%, and almost nobody guesses that low.",
-  },
-  {
-    key: "screening",
-    name: "Population screening",
-    prevalence: 0.004,
-    sensitivity: 0.87,
-    specificity: 0.89,
-    note: "Roughly mammography-shaped numbers — why screening programs generate so many callbacks.",
-  },
-  {
-    key: "symptomatic",
-    name: "Symptomatic patient",
-    prevalence: 0.4,
-    sensitivity: 0.9,
-    specificity: 0.9,
-    note: "Same test, but you already had reason to suspect. Now a positive means something.",
-  },
+export interface Case extends Test { key: string; name: string; common: number }
+export const CASES: Case[] = [
+  { key: "rare", name: "Rare", common: 0.001, catches: 0.99, clears: 0.99 },
+  { key: "screening", name: "Screening", common: 0.008, catches: 0.9, clears: 0.93 },
+  { key: "textbook", name: "Textbook", common: 0.01, catches: 0.99, clears: 0.95 },
+  { key: "symptoms", name: "Has symptoms", common: 0.4, catches: 0.9, clears: 0.9 },
 ];
 
-export function formatPercent(v: number, digits = 1): string {
-  if (v > 0 && v < 0.001) return "<0.1%";
-  return `${(v * 100).toFixed(digits)}%`;
+export function percent(v: number): string {
+  if (v > 0 && v < 0.001) return "under 0.1%";
+  if (v > 0.999 && v < 1) return "over 99.9%";
+  return `${v < 0.1 || v > 0.99 ? Number((v * 100).toFixed(1)) : Math.round(v * 100)}%`;
 }
+
+/** "1 in 1,000" for the rare, a percentage once that reads better. */
+export const howCommon = (v: number) => (v < 0.095 ? `1 in ${Math.round(1 / v).toLocaleString("en-US")}` : percent(v));

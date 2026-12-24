@@ -1,10 +1,8 @@
 import GameFrame from "../_components/GameFrame";
+import { gamePage } from "../registry";
 import Solitaire from "./Solitaire";
 
-export const metadata = {
-  title: "Solitaire",
-  description: "Klondike, Spider, and FreeCell on graph paper. Undo, timers, and personal bests.",
-};
+export const metadata = gamePage("solitaire");
 
 export default function SolitairePage() {
   return (

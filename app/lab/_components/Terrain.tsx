@@ -2,7 +2,7 @@
 
 import { useEffect, useReducer, useRef } from "react";
 import type { Surface } from "../gradient-descent/engine";
-import { heatRamp, syncPalette } from "./plot";
+import { heatRamp } from "./plot";
 
 // A loss surface drawn the way an atlas draws hills: tinted by height, shaded
 // as if the light came from the top left, with a contour line at each level.
@@ -15,10 +15,9 @@ export default function Terrain({ surface, width = 480, height = 360, className 
   surface: Surface; width?: number; height?: number; className?: string;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const [palette, repaint] = useReducer((n: number) => n + 1, 0);
+  const [skin, repaint] = useReducer((n: number) => n + 1, 0);
 
   useEffect(() => {
-    if (syncPalette()) repaint();
     window.addEventListener("bl:egg-change", repaint);
     return () => window.removeEventListener("bl:egg-change", repaint);
   }, []);
@@ -29,6 +28,7 @@ export default function Terrain({ surface, width = 480, height = 360, className 
     if (!canvas || !ctx) return;
     const w = (canvas.width = width * DPR);
     const h = (canvas.height = height * DPR);
+    const grid = document.documentElement.dataset.egg === "tron";
     const [x0, x1] = surface.domain;
     const [y0, y1] = surface.range;
     const at = (px: number, py: number): [number, number] => [x0 + ((px + 0.5) / w) * (x1 - x0), y1 - ((py + 0.5) / h) * (y1 - y0)];
@@ -47,7 +47,7 @@ export default function Terrain({ surface, width = 480, height = 360, className 
 
     const img = ctx.createImageData(w, h);
     for (let py = 0, i = 0; py < h; py++) for (let px = 0; px < w; px++, i++) {
-      const [r, g, b] = heatRamp(f[i]);
+      const [r, g, b] = heatRamp(f[i], grid);
       const [gx, gy] = surface.grad(...at(px, py));
       const steep = Math.hypot(gx, gy);
       // Lit from the top left: slopes that face it are lighter.
@@ -61,7 +61,7 @@ export default function Terrain({ surface, width = 480, height = 360, className 
       img.data[i * 4 + 3] = 255;
     }
     ctx.putImageData(img, 0, 0);
-  }, [surface, width, height, palette]);
+  }, [surface, width, height, skin]);
 
   return <canvas ref={ref} className={className} style={{ display: "block", width: "100%", height: "100%" }} aria-hidden="true" />;
 }

@@ -1,0 +1,9 @@
+.list { display: grid; gap: 0.7rem; margin: 0; padding: 0; list-style: none; }
+.list li { display: grid; grid-template-columns: 20px 1fr; gap: 0.6rem; }
+.list p { margin: 0; font-size: 0.9rem; line-height: 1.45; }
+.box { display: grid; width: 20px; height: 20px; place-items: center; border: 1.5px solid color-mix(in srgb, var(--ink) 55%, transparent); border-radius: 3px; background: var(--paper); }
+.list [data-done] .box { border-color: var(--accent); background: var(--accent); color: var(--paper); }
+.list .shows { margin-top: 0.2rem; color: var(--ink-soft); font-size: 0.86rem; }
+.list [data-fresh] .shows { animation: say 420ms ease-out; }
+@keyframes say { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .list [data-fresh] .shows { animation: none; } }
