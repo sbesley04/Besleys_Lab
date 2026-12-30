@@ -8,7 +8,7 @@ import Exercises from "../_components/Exercises";
 import Plot, { Line } from "../_components/Plot";
 import { SERIES, power } from "../_components/plot";
 import Crowd, { PEOPLE } from "./Crowd";
-import { CASES, afterNegative, afterPositives, crowd, howCommon, percent, weight, type Test } from "./engine";
+import { CASES, afterNegative, afterPositives, crowd, howCommon, percent, tenths, weight, type Test } from "./engine";
 
 // Guess, then count. The formula never appears: it's only people.
 
@@ -76,8 +76,8 @@ export default function Bayes() {
         </Panel>
         <Panel title="The disease and the test">
           <Slider label="How common it is" value={Math.log10(common)} show={howCommon(common)} min={-3} max={-0.18} step={0.02} onChange={(e) => setCommon(Math.max(0.001, Number((10 ** e).toPrecision(2))))} />
-          <Slider label="Of the sick, it catches" value={test.catches * 100} show={percent(test.catches)} min={50} max={99.9} step={0.1} onChange={(v) => setTest({ ...test, catches: v / 100 })} />
-          <Slider label="Of the healthy, it clears" value={test.clears * 100} show={percent(test.clears)} min={50} max={99.9} step={0.1} onChange={(v) => setTest({ ...test, clears: v / 100 })} />
+          <Slider label="Of the sick, it catches" value={test.catches * 100} show={tenths(test.catches)} min={50} max={99.9} step={0.1} onChange={(v) => setTest({ ...test, catches: v / 100 })} />
+          <Slider label="Of the healthy, it clears" value={test.clears * 100} show={tenths(test.clears)} min={50} max={99.9} step={0.1} onChange={(v) => setTest({ ...test, clears: v / 100 })} />
         </Panel>
         {times > 0 && (
           <Panel title="The same test, on everyone else">

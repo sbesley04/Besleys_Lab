@@ -213,7 +213,7 @@ export default function MarkovBlog({ sources: latest, firstSeed }: { sources: So
               );
             })}
           </ul>
-          <p className={lab.small}>Never more than eight words in a row from one place. When it&rsquo;s about to quote, it forgets a word and picks again.</p>
+          <p className={lab.small}>Left to itself, never more than eight words in a row from one place. When it&rsquo;s about to quote, it forgets a word and picks again.</p>
         </Panel>
         <Panel title="What it has read">
           <Ledger rows={[
@@ -258,7 +258,8 @@ function Choices({ word, options, live, onPick }: { word?: Word; options: { word
   const top = options.slice(0, 6);
   const took = options.find((o) => o.word === word.text);
   if (took && !top.includes(took)) top.splice(5, 1, took);
-  const rest = options.length - top.length;
+  // A phone has room for three and the one it took, so it leaves out more.
+  const rest = { wide: options.length - top.length, narrow: options.length - Math.min(top.length, 3 + Number(!!took && top.indexOf(took) >= 3)) };
   return (
     <section aria-live={live ? "polite" : "off"} className={styles.choices}>
       <h2>{context.length ? <>After “{context.join(" ")}”</> : "To start a sentence"}</h2>
@@ -278,7 +279,7 @@ function Choices({ word, options, live, onPick }: { word?: Word; options: { word
             ))}
           </ol>
         )}
-      {rest > 0 && <p className={styles.rest}>and {rest} other {rest === 1 ? "word" : "words"}</p>}
+      {(["wide", "narrow"] as const).map((w) => rest[w] > 0 && <p key={w} className={`${styles.rest} ${styles[w]}`}>and {rest[w]} other {rest[w] === 1 ? "word" : "words"}</p>)}
     </section>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useDeferredValue, useEffect, useMemo, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import styles from "../lab.module.css";
 import { Bar, Button, Choice, Dock, Mat, Panel, Play, Side, Slider } from "@/app/games/_components/Play";
 import { useDemoVisit } from "../_components/useDemoVisit";
@@ -13,7 +13,7 @@ import { SERIES, onPaper, pointerToData, power, type Scale } from "../_component
 import plot from "../_components/plot.module.css";
 import { unlock } from "@/lib/arcade";
 import {
-  BOTTOM, OPTIMIZER_LABELS, SURFACES, SURFACES_BY_KEY, gradNorm, hasBottom, initOpt, stepOpt, stepsToBottom,
+  BOTTOM, OPTIMIZER_LABELS, SURFACES, SURFACES_BY_KEY, blewUp, hasBottom, initOpt, stalled, stepOpt, stepsToBottom,
   type OptState, type OptimizerKey, type Surface,
 } from "./engine";
 
@@ -56,14 +56,14 @@ function advance(race: Race, surface: Surface, lr: number, beta: number, times =
 
 /** Nothing more will happen to this one. */
 function finished({ opt }: Runner, surface: Surface): boolean {
-  return opt.diverged || opt.t >= LONGEST || (opt.t > 8 && gradNorm(surface, opt.x, opt.y) < 1e-3 && Math.hypot(opt.vx, opt.vy) < 1e-3);
+  return opt.diverged || opt.t >= LONGEST || stalled(surface, opt);
 }
 
 function verdict(r: Runner, surface: Surface): string {
-  if (r.opt.diverged) return "blew up";
+  if (r.opt.diverged) return blewUp(surface, r.opt) ? "blew up" : "rolled off";
   if (r.there !== null) return `${r.there} steps`;
   if (r.opt.t === 0) return "";
-  return finished(r, surface) ? "stuck" : "rolling";
+  return stalled(surface, r.opt) ? "stuck" : r.opt.t >= LONGEST ? "out of time" : "rolling";
 }
 
 export default function GradientDescent() {
@@ -95,7 +95,7 @@ export default function GradientDescent() {
   }, [running, over, surface, lr, beta]);
   useEffect(() => { if (over) setRunning(false); }, [over]);
 
-  const blown = active.some((k) => race[k].opt.diverged);
+  const blown = active.some((k) => blewUp(surface, race[k].opt));
   useEffect(() => { if (blown) unlock("lab-diverged"); }, [blown]);
 
   const run = () => {
@@ -107,37 +107,52 @@ export default function GradientDescent() {
   // little so that they never do.
   const mapFor = who === "all" ? "sgd" : who;
   const slow = useDeferredValue(useMemo(() => ({ surface, mapFor, lr, beta }), [surface, mapFor, lr, beta]));
-  const good = useCallback((x: number, y: number): Tint => ["blue", stepsToBottom(slow.surface, slow.mapFor, slow.lr, slow.beta, [x, y], 250) === null ? 0.52 : 0], [slow]);
+  const good = useCallback((x: number, y: number): Tint => ["blue", stepsToBottom(slow.surface, slow.mapFor, slow.lr, slow.beta, [x, y], LONGEST) === null ? 0.52 : 0], [slow]);
   const mapOn = showMap && hasBottom(surface);
 
   const say = (() => {
     const [r] = active.map((k) => race[k]);
     if (step === 0) return surface.note;
-    const lost = active.filter((k) => race[k].opt.diverged);
+    const lost = active.filter((k) => blewUp(surface, race[k].opt));
     if (lost.length === active.length) return "Blew up: each step landed further up the far side than the last.";
-    if (active.length === 1) return r.there !== null ? `${OPTIMIZER_LABELS[active[0]]} reached the bottom in ${r.there} steps.` : finished(r, surface) ? "Stopped where the ground is flat, which isn't the bottom." : `Loss ${r.loss.at(-1)!.toFixed(3)}, and falling.`;
+    if (active.every((k) => race[k].opt.diverged && !lost.includes(k))) return "Rolled off the map. A saddle falls away forever, so there's no bottom to stop at.";
+    if (active.length === 1) {
+      const [was, is] = [r.loss.at(-2)!, r.loss.at(-1)!];
+      return r.there !== null ? `${OPTIMIZER_LABELS[active[0]]} reached the bottom in ${r.there} steps.`
+        : stalled(surface, r.opt) ? "Stopped where the ground is flat, which isn't the bottom."
+        : over ? `Out of time after ${LONGEST} steps, with the loss at ${is.toFixed(3)}.`
+        : `Loss ${is.toFixed(3)}, and ${is > was ? "rising" : "falling"}.`;
+    }
     const first = active.filter((k) => race[k].there !== null).sort((a, b) => race[a].there! - race[b].there!)[0];
     const also = lost.length ? ` ${lost.map((k) => OPTIMIZER_LABELS[k]).join(" and ")} blew up.` : "";
     if (first) return `${OPTIMIZER_LABELS[first]} got to the bottom first, in ${race[first].there} steps.${also}`;
     if (also) return also.trim();
-    return over && hasBottom(surface) ? "All of them stopped somewhere flat that isn't the bottom." : surface.note;
+    if (!over || !hasBottom(surface)) return surface.note;
+    return active.every((k) => stalled(surface, race[k].opt)) ? "All of them stopped somewhere flat that isn't the bottom." : `None of them got to the bottom in ${LONGEST} steps.`;
   })();
 
+  const thumb = useRef(false);
   const svg = (s: Scale) => ({
     role: "application",
     tabIndex: 0,
-    className: `${plot.svg} ${plot.workable}`,
+    className: `${plot.svg} ${plot.workable} ${plot.passable}`,
     onPointerDown(e: PointerEvent<SVGSVGElement>) {
       e.currentTarget.setPointerCapture(e.pointerId);
+      // A thumb might only be scrolling past, so wait and see.
+      thumb.current = e.pointerType === "touch";
+      if (thumb.current) return;
       const p = onPaper(pointerToData(e, e.currentTarget, s), s);
       begin([p.x, p.y]);
     },
     onPointerMove(e: PointerEvent<SVGSVGElement>) {
-      if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+      if (thumb.current || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
       const p = onPaper(pointerToData(e, e.currentTarget, s), s);
       begin([p.x, p.y]);
     },
-    onPointerUp() { setRunning(true); },
+    onPointerUp(e: PointerEvent<SVGSVGElement>) {
+      if (thumb.current) { const p = onPaper(pointerToData(e, e.currentTarget, s), s); begin([p.x, p.y]); }
+      setRunning(true);
+    },
     onKeyDown(e: KeyboardEvent<SVGSVGElement>) {
       const part = e.shiftKey ? 10 : 40;
       const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowDown: [0, -1], ArrowUp: [0, 1] }[e.key];
@@ -217,8 +232,8 @@ export default function GradientDescent() {
         <Exercises slug="gradient-descent" items={[
           { id: "blow", ask: "Turn the learning rate up until a run blows up.", done: blown,
             shows: "Each step is the slope times the rate. Past a point it clears the valley and lands somewhere steeper, so the next one is bigger still." },
-          { id: "ravine", ask: "Reach the bottom of the Ravine in under 40 steps.", done: key === "ravine" && active.some((k) => race[k].there !== null && race[k].there! < 40),
-            shows: "Plain SGD can't. A rate that's quick along the valley bounces off its walls. Momentum lets the bounces cancel, and Adam scales each direction separately." },
+          { id: "ravine", ask: "From where it starts you off, reach the bottom of the Ravine in under 40 steps.", done: key === "ravine" && start[0] === surface.start[0] && start[1] === surface.start[1] && active.some((k) => race[k].there !== null && race[k].there! < 40),
+            shows: "Plain SGD can't, from there. A rate that's quick along the valley bounces off its walls. Momentum lets the bounces cancel, and Adam scales each direction separately." },
           { id: "bumpy", ask: "Find a start on Bumpy that rolls to the very bottom.", done: key === "bumpy" && active.some((k) => race[k].there !== null),
             shows: "Going downhill only ever finds the nearest dip. Where you start decides which one that is, so people start several times." },
         ]} />

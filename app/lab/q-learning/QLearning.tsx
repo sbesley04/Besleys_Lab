@@ -63,7 +63,9 @@ export default function QLearning() {
   const restart = (r = room) => { setRobot(newRobot(r)); };
   const move = (p: RoomName | "own") => {
     const r = p === "own" ? blank() : ROOMS[p];
-    setPlace(p); setRoom(r); setRival(null); setRunning(false); restart(r);
+    // A new room gets a new robot, and a new robot starts out on Q-learning. SARSA
+    // left on from the cliff makes the big flag mostly a matter of luck.
+    setPlace(p); setRoom(r); setRival(null); setRunning(false); setHabits({ ...habits, method: "q" }); restart(r);
   };
   const swap = (method: Method) => {
     if (method === habits.method) return;
@@ -120,7 +122,7 @@ export default function QLearning() {
           <Slider label="Slippery floor" value={habits.slip} show={habits.slip === 0 ? "dry" : `${Math.round(habits.slip * 100)}%`} min={0} max={0.4} step={0.05} onChange={(slip) => set({ slip })} />
         </Panel>
         <Panel title="How it's going">
-          <Plot domain={[0, Math.max(40, robot.count)]} range={[-1.6, 1.1]} ratio={0.5} xTicks={4} yTicks={3} label="Reward for each try, averaged over the ones around it">
+          <Plot domain={[0, Math.max(40, robot.count)]} range={[Math.min(-1.6, ...averaged.map(([, v]) => v * 1.05)), 1.1]} ratio={0.5} xTicks={4} yTicks={3} label="Reward for each try, averaged over the ones around it">
             {(s) => <Line scale={s} points={averaged} color={SERIES.blue} />}
           </Plot>
           <Ledger rows={[["Tries", robot.count], ["Reached the flag lately", robot.count ? `${Math.round(rate * 100)}%` : ""]]} />

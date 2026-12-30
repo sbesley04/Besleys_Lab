@@ -132,7 +132,11 @@ export default function KMeans() {
       <Mat wide caption={say}>
         <PointPlot domain={DOMAIN} range={RANGE} equal leave={330} label="Points on graph paper, and the centers k-means has given them" points={marks}
           back={() => fit.labels && n > 0 && <Field at={zones} domain={DOMAIN} range={RANGE} across={240} down={168} hard />}
-          onAdd={(p) => edit([...points, p])}
+          onAdd={(p) => {
+            edit([...points, p]);
+            // Until there are enough points, each one brings a center with it, and those are listed first.
+            return (n < k ? Math.min(k, points.length + 1) : n) + points.length;
+          }}
           onMove={(i, p) => {
             if (i >= n) edit(points.map((q, j) => (j === i - n ? p : q)));
             else setFit((f) => {
@@ -185,8 +189,8 @@ export default function KMeans() {
             shows: "More clusters always cost less, so the cost alone can't choose for you. The bend is where one more stops being worth it." },
           { id: "stuck", ask: "Now get it to finish on a bad answer there.", done: stuck,
             shows: "Every step it took was an improvement, right up until none was left. Finished isn't the same as right, which is why people run it several times." },
-          { id: "shapes", ask: "Let it finish on Moons or Rings.", done: (set === "moons" || set === "rings") && fit.settled,
-            shows: "It can only cut the paper with straight lines, halfway between centers. You see two shapes. It sees two middles." },
+          { id: "shapes", ask: "Let it finish on Moons or Rings.", done: (set === "moons" || set === "rings") && fit.settled && n > 1,
+            shows: "It can only cut the paper with straight lines, halfway between centers. You see two shapes. All it ever looks for is middles." },
         ]} />
       </Side>
     </Play>

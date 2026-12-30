@@ -67,6 +67,7 @@ function NumberSheet({ tabs }: { tabs: ReactNode }) {
     if (s === "stray") setDegree(1);
   };
   const say = seen.length < 2 ? "Click to put some points down."
+    : degree === 1 && penalty === "squares" && ridge > 0 ? "Every miss is a square, but now a slope costs something too, so it settles for a flatter line and more area."
     : degree === 1 && penalty === "squares" ? "Every miss is a square. This is the line that makes their total area smallest."
     : degree === 1 ? "Every miss counts by its length alone, so a wild point can't shout."
     : kept.length && far > near * 2 ? `Off by ${near.toFixed(2)} on the points it saw, and ${far.toFixed(2)} on the ones it didn't.`

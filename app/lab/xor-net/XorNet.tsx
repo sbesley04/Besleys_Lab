@@ -75,6 +75,9 @@ export default function XorNet() {
   const seen = look !== null && look < net.w.length ? look : null;
   const big = useCallback((x: number, y: number): Tint => wash(seen !== null && seen < shown.w.length ? unit(shown, seen, x, y) : 2 * output(shown, x, y) - 1), [shown, seen]);
 
+  /** Once it's over, running it again starts from the same weights. */
+  const run = () => { if (done || lost) restart(); setRunning(!running); };
+
   const lines = net.w.length;
   const say = !ready ? "It needs at least one point of each color."
     : seen !== null ? `What unit ${seen + 1} sees: one straight line, and which side of it you're on.`
@@ -89,7 +92,7 @@ export default function XorNet() {
     <Play>
       <Bar>
         <Choice label="Points" options={SETS} value={set} onChange={(s) => pick(s)} />
-        <Transport running={running} ready={ready} onRun={() => setRunning(!running)} onStep={() => setT(train(t, data, lr))} onReset={() => restart()} />
+        <Transport running={running} ready={ready} onRun={run} onStep={done || lost ? undefined : () => setT(train(t, data, lr))} onReset={() => restart()} />
       </Bar>
       <Mat wide caption={say}>
         <div className={own.bench}>
@@ -112,7 +115,7 @@ export default function XorNet() {
         </div>
         <Dock>
           <p>{say}</p>
-          <Button kind="primary" icon={running ? "pause" : "play"} disabled={!ready} onClick={() => setRunning(!running)}>{running ? "Pause" : "Run"}</Button>
+          <Button kind="primary" icon={running ? "pause" : "play"} disabled={!ready} onClick={run}>{running ? "Pause" : "Run"}</Button>
         </Dock>
       </Mat>
       <Side>
@@ -136,7 +139,7 @@ export default function XorNet() {
           <Ledger rows={[["Loss", ready ? loss(net, data).toFixed(3) : ""], ["Right", ready ? `${right} of ${data.length}` : ""]]} />
           <p className={styles.small}>The dashed line is what a coin toss scores.</p>
         </Panel>
-        {net.w.length === 2 && ready && <Folded net={shown} data={data} />}
+        {shown.w.length === 2 && ready && <Folded net={shown} data={data} />}
         <Panel title="Your own points">
           <Choice label="New points are" value={brush} onChange={setBrush} options={[0, 1].map((v) => ({ value: v, label: <><i className={styles.dab} style={{ background: CLASS_COLORS[v] }} />{v ? "Red" : "Blue"}</> }))} />
         </Panel>
@@ -144,7 +147,7 @@ export default function XorNet() {
           { id: "one", ask: "Try XOR with one hidden unit, until it gives up.", done: set === "xor" && net.w.length === 1 && lost,
             shows: "One unit draws one straight line, and no straight line puts red on one side and blue on the other. It took the field years to get over this." },
           { id: "two", ask: "Now solve it with two.", done: set === "xor" && net.w.length === 2 && done,
-            shows: "Look at the folded paper. The units moved the two reds together, and there one line is enough. Nobody told it to: that's what training found." },
+            shows: "Look at the folded paper. The units moved two of the same color together, and there one line is enough. Nobody told it to: that's what training found." },
           { id: "ring", ask: "Solve Ring with as few units as you can.", done: set === "ring" && done && net.w.length === 3,
             shows: "Three, and it makes a triangle. Two straight lines can't fence anything in." },
         ]} />

@@ -69,10 +69,13 @@
 .lenders li { display: grid; grid-template-columns: 1fr auto; gap: 0.6rem; padding-left: 0.7rem; border-left: 3px solid var(--c); line-height: 1.35; }
 .lenders a { color: inherit; }
 
+.narrow { display: none; }
+
 /* On a phone they ride along the bottom of the screen instead, since the word
    you tapped can be a long way above them. */
 @media (max-width: 860px) {
-  .beside { display: none; }
+  .beside, .wide { display: none; }
+  .narrow { display: block; }
   .sheet { min-height: 0; }
   .choices { min-height: 9.6rem; }
   .bars button { min-height: 36px; }

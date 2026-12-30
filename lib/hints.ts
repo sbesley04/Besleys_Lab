@@ -134,7 +134,7 @@ export const HINTS: Record<string, HintDef> = {
   },
   "lab/lr-schedules": {
     aim: "Four copies of the same run, and only the learning rate's schedule differs. Draw on the chart to enter one of your own.",
-    keys: [["Space", "run or pause"], ["S", "one step"]],
+    keys: [["Space", "run or pause"], ["Arrows", "move a pencil, once you've clicked the chart. Enter puts it down and picks it up."]],
     tip: "One run is mostly luck. The ranking averages forty of them.",
   },
   "lab/k-means": {

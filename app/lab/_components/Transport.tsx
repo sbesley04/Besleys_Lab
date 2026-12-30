@@ -2,10 +2,17 @@
 
 import { useEffect, useRef } from "react";
 import { Button } from "@/app/games/_components/Play";
-import { forThePage } from "@/lib/useHeldKeys";
 import styles from "../lab.module.css";
 
 // Run, one step, and back to the start. Space runs and pauses, S steps.
+
+/** A slider has no use for either key, and a button or a checkbox only for Space. */
+function taken(e: KeyboardEvent): boolean {
+  if (e.metaKey || e.ctrlKey || e.altKey) return true;
+  const on = e.target as HTMLElement | null;
+  if (on?.closest?.("textarea, select, [contenteditable='true'], [role='dialog'], input:not([type='range'], [type='checkbox'])")) return true;
+  return e.code === "Space" && !!on?.closest?.("button, a, summary, input[type='checkbox']");
+}
 
 export default function Transport({ running, onRun, onStep, onReset, step = "Step", ready = true }: {
   running: boolean;
@@ -20,7 +27,7 @@ export default function Transport({ running, onRun, onStep, onReset, step = "Ste
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const now = latest.current;
-      if (forThePage(e) || (e.target as HTMLElement)?.tagName === "BUTTON" || !now.ready) return;
+      if (taken(e) || !now.ready) return;
       if (e.code === "Space" && !e.repeat) { e.preventDefault(); now.onRun(); }
       else if (e.key.toLowerCase() === "s" && !now.running) now.onStep?.();
     };

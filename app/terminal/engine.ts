@@ -160,7 +160,7 @@ export function run(tree: Tree, cwd: Cwd, raw: string): Result {
   if (cmd === "ls" || cmd === "dir") {
     // Flags are accepted and ignored: `ls -la` is muscle memory.
     const path = rest.filter((r) => !r.startsWith("-")).join(" ");
-    const target = resolve(tree, cwd, path);
+    const target = resolveLoosely(tree, cwd, path);
     if (!target) return stay(error(`ls: nothing called "${path}" here`));
     if ("entry" in target) {
       const { name, desc, href } = target.entry;

@@ -112,6 +112,8 @@ export default function Terminal({ tree }: { tree: Tree }) {
     if (event.key === "ArrowUp" || event.key === "ArrowDown") {
       if (!past.length) return;
       event.preventDefault();
+      // Nothing is newer than what's being typed.
+      if (event.key === "ArrowDown" && recall === null) return;
       const at = recall ?? past.length;
       const next = event.key === "ArrowUp" ? Math.max(0, at - 1) : at + 1;
       if (next >= past.length) {
