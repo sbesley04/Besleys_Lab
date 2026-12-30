@@ -99,6 +99,7 @@ export default async function HomePage() {
                 >
                   <span className={styles.workMark}>{p.mark}</span>
                   <h3 className={styles.workTitle}>{p.title}</h3>
+                  <p className={styles.workSummary}>{p.summary}</p>
                   <p className={styles.workPeriod}>{p.period}</p>
                   <ul className={styles.tags} aria-label={`Technologies used for ${p.title}`}>
                     {p.tech.slice(0, 4).map((t) => (

@@ -655,6 +655,15 @@ a {
   transition: color 0.18s ease;
 }
 a:hover { color: var(--accent-warm); }
+/* A link inside a sentence is underlined: the accent alone is too close to the
+   ink to find it by. Links with a class of their own are laid out as controls. */
+p > a:not([class]) {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+p > a:not([class]):hover { text-decoration-color: currentColor; }
 
 /* --- Reusable "object on a desk" card ------------------------------------
    EXTEND HERE: any new feature card can reuse .paper-card for a consistent
@@ -680,6 +689,7 @@ a:hover { color: var(--accent-warm); }
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 0.35em; /* a flex box drops the space before an arrow */
   min-height: 44px;
   padding: 0.58rem 0.95rem;
   border-radius: 4px;
@@ -724,6 +734,7 @@ a:hover { color: var(--accent-warm); }
 .standalone-link {
   display: inline-flex;
   align-items: center;
+  gap: 0.35em;
   min-height: 44px;
 }
 .system-link-row a {
@@ -745,6 +756,7 @@ a:hover { color: var(--accent-warm); }
 .resume-download {
   display: inline-flex;
   align-items: center;
+  gap: 0.35em;
   min-height: 44px;
 }
 .contact-resume-actions a {
@@ -813,6 +825,7 @@ a:hover { color: var(--accent-warm); }
 .project-action {
   display: inline-flex;
   align-items: center;
+  gap: 0.35em;
   min-height: 34px;
   padding: 0.3rem 0.65rem;
   border: 1px solid var(--accent);
@@ -1093,7 +1106,7 @@ a:hover { color: var(--accent-warm); }
   line-height: 1.2;
   text-transform: uppercase;
 }
-.site-footer a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink-soft); }
+.site-footer a { display: inline-flex; align-items: center; gap: 0.3em; min-height: 44px; color: var(--ink-soft); }
 .site-footer a:hover { color: var(--accent); }
 .theme-atmosphere {
   display: inline-block;
@@ -1155,6 +1168,7 @@ a:hover { color: var(--accent-warm); }
 .prose pre code { background: transparent; padding: 0; color: inherit; font-size: 0.85rem; }
 .prose hr { border: none; border-top: 1px solid var(--line); margin: 2em 0; }
 .prose table { border-collapse: collapse; width: 100%; }
+.prose-table { margin: 1.25em 0; overflow-x: auto; overscroll-behavior-inline: contain; }
 .prose th, .prose td { border: 1px solid var(--line); padding: 0.45em 0.7em; text-align: left; }
 .prose a { text-decoration: underline; text-underline-offset: 2px; }
 
@@ -1247,3 +1261,36 @@ textarea:focus-visible,
 }
 :root[data-egg='tron'] .grid-exit:hover { color: var(--accent); }
 :root[data-egg='tron'] .grid-exit:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* --- On real paper -----------------------------------------------------------
+   Somebody will print the résumé. Black ink on white whatever theme is on, and
+   none of the site around it. .no-print is for a control that's only a control. */
+@media print {
+  @page { margin: 0.6in; }
+  html:root:root {
+    --paper: #fff;
+    --paper-deep: #fff;
+    --ink: #000;
+    --ink-soft: #333;
+    --accent: #333;
+    --accent-warm: #333;
+    --line: rgba(0, 0, 0, 0.35);
+    --shadow-rest: none;
+    --shadow-lift: none;
+  }
+  html { font-size: 12px; }
+  html:root:root body { background: none; }
+  body::before,
+  body::after,
+  #bl-stage::before,
+  #bl-stage::after,
+  body > :not(#bl-stage),
+  #bl-stage > header,
+  .skip-link,
+  .site-footer,
+  .no-print { display: none !important; }
+  [data-reveal] { opacity: 1 !important; transform: none !important; }
+  h2, h3 { break-after: avoid; }
+  .resume { max-width: none !important; padding: 0 !important; }
+  .resume-entry { break-inside: avoid; }
+}

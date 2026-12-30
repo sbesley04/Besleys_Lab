@@ -153,14 +153,18 @@ export default function SiteHeader() {
         className={styles.navToggle}
         aria-expanded={navOpen}
         aria-controls="primary-navigation"
-        aria-label={`${navOpen ? "Close" : "Open"} primary navigation${currentSection ? `; current section: ${currentSection.label}` : ""}`}
         onClick={() => {
           setNavOpen((shown) => !shown);
           setOpen(false);
         }}
       >
         <span>{navOpen ? "Close" : "Menu"}</span>
-        {currentSection && <span className={styles.toggleSection}>{currentSection.label}</span>}
+        {currentSection && (
+          <span className={styles.toggleSection}>
+            <span className="sr-only">, current section: </span>
+            {currentSection.label}
+          </span>
+        )}
         <span className={`${styles.toggleChevron} ${navOpen ? styles.toggleChevronOpen : ""}`} aria-hidden="true">
           ⌄
         </span>

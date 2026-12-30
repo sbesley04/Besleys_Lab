@@ -166,7 +166,8 @@ export default function HomeHero({ portrait, stats }: Props) {
               </li>
             </ul>
             <p className={styles.note}>
-              Data &amp; quantitative science, Emory University &rsquo;26 · Atlanta, GA
+              Now a Data Engineer with the Gavegnano Drug Discovery Program and a Software
+              Engineering Intern at Cavalo. B.S. in Data Science, Emory University &rsquo;26.
             </p>
           </Beat>
 

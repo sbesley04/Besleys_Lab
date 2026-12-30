@@ -3,8 +3,8 @@
 // so anything unrecognised falls back to "other".
 
 export const projectCategories = [
-  { id: "full-stack", label: "Full stack" },
   { id: "data-science", label: "Data science" },
+  { id: "full-stack", label: "Full stack" },
   { id: "other", label: "Other" },
 ] as const;
 
