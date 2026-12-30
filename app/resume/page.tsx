@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 
-// Web version of the resume — same content as /resume.pdf, lightly edited for
-// the web and kept in sync by hand. EXTEND HERE: update both this page and
-// public/resume.pdf when the resume changes.
+// The resume. public/resume.pdf is this page printed to letter paper, so the two
+// say the same thing. EXTEND HERE: when this page changes, print it again and
+// replace the PDF.
 export const metadata = {
   title: "Resume",
   description:
