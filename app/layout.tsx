@@ -66,8 +66,14 @@ const plexMono = IBM_Plex_Mono({
 const vercelHost = process.env.VERCEL_PROJECT_PRODUCTION_URL;
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || (vercelHost ? `https://${vercelHost}` : "http://localhost:3000");
 
+// The site answers at its own domain and at a vercel.app one, so each page names
+// its real address for search engines. Not while the setting itself is the
+// vercel.app one, which would name the copy.
+const canonical = siteUrl.endsWith(".vercel.app") ? undefined : { canonical: "./" };
+
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
+  alternates: canonical,
   title: {
     default: "Besley's Lab — data science, full-stack, and fun experiments",
     template: "%s — Besley's Lab",
