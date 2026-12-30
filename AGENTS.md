@@ -71,6 +71,7 @@ app/
     casino/ prizes/ collection/   slot machine, prize counter, everything unlocked
   blog/ backroom/  the two blogs (the second is drawn only on the Grid)
   library/         the bookshelf
+  card/            draws the picture a shared link shows, one per page
   api/             route handlers; every query is scoped to the session user
   _components/     site-wide pieces; eggs/ holds the Grid and the cameos
 lib/
@@ -79,6 +80,9 @@ lib/
   decks.ts boards.ts themes.ts                 artCredits.ts where the art is from
   corpus.ts        what the blog machine reads  posts.ts    the two blogs' filters
   arcade.ts        unlock(), recordWin(), postResult()
+  share.ts         what a link looks like when pasted     dates.ts   dates, in Eastern
+  featuredProjects.ts                          the work on home and /projects
+assets/fonts/      the two faces share cards are drawn in
 public/
   decks/ boards/ papers/ engravings/ plants/   the antique art, all WebP
 ```
@@ -116,6 +120,10 @@ numbers beside it. Look there before writing CSS.
 | `Dock` | on a phone the column is below the board, so what you need while looking at the board rides along the bottom. Its first child is a line of text |
 | `Pad`, `TouchKeys` | thumbs. `useSwipe` reads swipes on the board |
 
+**Every public page has a share card.** `gamePage()`, `demoPage()`, posts, and books
+pass `shareCard(section, slug, title)` as their `openGraph`. The picture's words come
+from the registry or the database, never from the address.
+
 **Shared hooks**, all in `lib/`: `useSheet` draws on a canvas in the theme's inks
 and redraws when the theme changes; `useRecord` keeps a personal best; `useResults`
 reads past games; `useKept` picks up an unfinished game; `useHeldKeys` repeats a
@@ -141,8 +149,8 @@ Scoundrel, Detective, and Hunger Games have one.
 
 ### Adding a lab demo
 
-The same shape as a game, with `LabFrame`, `useDemoVisit(slug)`, `LAB_DEMO_SLUGS`,
-and tests in `app/lab/_engines.test.ts`. Then:
+The same shape as a game, with `LabFrame`, `demoPage(slug)` for its metadata,
+`useDemoVisit(slug)`, `LAB_DEMO_SLUGS`, and tests in `app/lab/_engines.test.ts`. Then:
 
 - Draw with `Plot` (axes that fit the space), `PointPlot` (points you can add, drag,
   and throw away, by mouse, thumb, or keyboard), and `Field` (color behind them).
@@ -185,6 +193,10 @@ zinc can't buy them, and nothing earned is ever taken back.
 - Progress lives in the `Wallet.data` JSON column. New progress needs no migration.
 - Achievement zinc for signed-in people is credited by `/api/achievements` from
   rows it really inserted. `parseClientAction` drops any request to claim it.
+- Open the wallet before adding an `Achievement` row (`withWallet(id, null)`). A new
+  wallet pays for every row it finds, so the other order can pay twice.
+- What a guest unlocks goes to whoever signs in next. What an account unlocks is
+  kept under its own key and cleared at sign-out, so it can't.
 - Wallet writes check a version and retry, so parallel spins conserve zinc.
 - The slot machine's return is pinned between 90% and 98%, and printed on the
   machine. It announces a win after the reels stop, not before.
@@ -291,6 +303,18 @@ Don't remove these by accident.
 - **Freeze the clock when a game ends,** or the win banner reads 0:00.
 - **More than about 1,000 marks go on a canvas**, through `useSheet`. One demo
   shipped 1 MB of `<rect>`s.
+- **A page's `openGraph` replaces the layout's whole block,** picture included. Build
+  it with `shareCard()`.
+- **The server's clock is UTC.** Print dates with `lib/dates.ts`, or an evening post is
+  dated tomorrow.
+- **A link inside a sentence is underlined,** by `p > a:not([class])`. A flex button
+  swallows the space before its arrow, so those have a `gap`.
+- **`/resume` prints.** Anything new that sits around the page needs `no-print`.
+- **Uploads only work in development.** Production serves the files it was built with,
+  so the forms ask for a path there (`CAN_UPLOAD` in `lib/images.ts`).
+- **Sessions carry a stamp of the password.** Changing one signs out the rest, so sign
+  back in after changing it. Return `{}` from the session callback to mean signed out;
+  a session without a user still counts as signed in in the browser.
 - **Never call a parent's `setState` while a child renders.** Work the value out
   where it's needed, or do it in an effect.
 - **Overriding a positioned layer?** Check which `inset` the base rule set. An

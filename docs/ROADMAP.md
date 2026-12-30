@@ -30,6 +30,16 @@ The design is in `docs/superpowers/specs/2026-12-24-antique-overhaul-design.md`.
 - Every demo has three exercises that tick themselves off, and only then say what
   you saw.
 
+### Then the whole site was gone over
+
+- Home, projects, and the résumé say what each piece of work was and how it turned
+  out. The résumé prints on two pages.
+- Every post, book, game, and demo has its own picture when a link to it is shared.
+- Pages load less: two typefaces wait until something uses them, and photos inside
+  posts come at the size of the screen.
+- Problems with accounts, posts, and the library were found by trying them, and
+  fixed.
+
 ## Next
 
 1. **Publish a few posts.** The Markov machine gets better with each one. Until it
@@ -42,6 +52,9 @@ The design is in `docs/superpowers/specs/2026-12-24-antique-overhaul-design.md`.
 
 ## Loose ends
 
+- **Photos can't be uploaded from the live site.** The forms ask for a path or an
+  address instead. Vercel Blob would fix it; `app/api/upload/route.ts` says where.
+- **The two newest jobs on the résumé have no detail yet.**
 - **Two cameos are still drawn in code:** the Junimo and the bladderfish. The
   others are engravings now.
 - **The Calvin and Hobbes bookend is a product photo** with its background still in

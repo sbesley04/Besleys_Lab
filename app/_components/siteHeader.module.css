@@ -334,8 +334,11 @@
   color: var(--ink-soft);
 }
 
-/* The Grid's wordmark is wider than the paper one. */
+/* The Grid's wordmark is wider than the paper one, and pushed the last thing in
+   the bar onto a row of its own. */
 @media (max-width: 430px) {
+  :global(:root[data-egg="tron"]) .bar { column-gap: 0.55rem; }
+  :global(:root[data-egg="tron"]) .brand { font-size: 0.95rem; }
   :global(:root[data-egg="tron"]) .navToggle { gap: 0.3rem; padding-inline: 0.45rem; }
   :global(:root[data-egg="tron"]) .toggleSection { padding-left: 0.3rem; }
 }
