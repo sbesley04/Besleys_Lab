@@ -119,7 +119,7 @@ export default function ProjectForm({ project }: { project?: ProjectInput }) {
       </label>
 
       <label style={field}>
-        Slug <span style={{ fontWeight: 400 }}>(optional)</span>
+        <span>Slug <span style={{ fontWeight: 400 }}>(optional)</span></span>
         <input style={input} value={form.slug} onChange={(e) => set("slug", e.target.value)} placeholder="my-project" />
       </label>
 
@@ -134,7 +134,7 @@ export default function ProjectForm({ project }: { project?: ProjectInput }) {
       </label>
 
       <label style={field}>
-        Tech stack <span style={{ fontWeight: 400 }}>(comma-separated)</span>
+        <span>Tech stack <span style={{ fontWeight: 400 }}>(comma-separated)</span></span>
         <input
           style={input}
           value={form.techStack}

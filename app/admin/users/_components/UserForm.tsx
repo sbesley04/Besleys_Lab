@@ -72,12 +72,12 @@ export default function UserForm() {
       </label>
 
       <label style={field}>
-        Name <span style={{ fontWeight: 400 }}>(optional)</span>
+        <span>Name <span style={{ fontWeight: 400 }}>(optional)</span></span>
         <input style={input} value={name} onChange={(e) => setName(e.target.value)} />
       </label>
 
       <label style={field}>
-        Password <span style={{ fontWeight: 400 }}>(at least 8 characters)</span>
+        <span>Password <span style={{ fontWeight: 400 }}>(at least 8 characters)</span></span>
         <input
           style={input}
           type="password"

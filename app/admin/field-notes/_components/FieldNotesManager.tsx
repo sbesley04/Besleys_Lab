@@ -254,12 +254,12 @@ export default function FieldNotesManager() {
         </div>
 
         <label style={field}>
-          Alt text * <span style={{ fontWeight: 400 }}>(describe the photo for screen readers)</span>
+          <span>Alt text * <span style={{ fontWeight: 400 }}>(describe the photo for screen readers)</span></span>
           <input style={input} value={draft.alt} onChange={(e) => setDraft((f) => ({ ...f, alt: e.target.value }))} required />
         </label>
 
         <label style={field}>
-          Caption * <span style={{ fontWeight: 400 }}>(the handwritten line under the print)</span>
+          <span>Caption * <span style={{ fontWeight: 400 }}>(the handwritten line under the print)</span></span>
           <input style={input} value={draft.caption} onChange={(e) => setDraft((f) => ({ ...f, caption: e.target.value }))} maxLength={60} required />
         </label>
 

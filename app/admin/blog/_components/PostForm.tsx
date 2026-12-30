@@ -161,7 +161,7 @@ export default function PostForm({ post }: { post?: PostInput }) {
       </label>
 
       <label style={field}>
-        Slug <span style={{ fontWeight: 400 }}>(optional — generated from the title)</span>
+        <span>Slug <span style={{ fontWeight: 400 }}>(optional — generated from the title)</span></span>
         <input
           style={input}
           value={form.slug}
@@ -182,7 +182,7 @@ export default function PostForm({ post }: { post?: PostInput }) {
       </label>
 
       <label style={field}>
-        Excerpt <span style={{ fontWeight: 400 }}>(one line shown in the blog index — {form.excerpt.length}/160)</span>
+        <span>Excerpt <span style={{ fontWeight: 400 }}>(one line shown in the blog index — {form.excerpt.length}/160)</span></span>
         <input
           style={input}
           value={form.excerpt}
@@ -193,7 +193,7 @@ export default function PostForm({ post }: { post?: PostInput }) {
       </label>
 
       <label style={field}>
-        Cover image URL <span style={{ fontWeight: 400 }}>(optional)</span>
+        <span>Cover image URL <span style={{ fontWeight: 400 }}>(optional)</span></span>
         <input
           style={input}
           value={form.coverImage}

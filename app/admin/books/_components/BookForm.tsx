@@ -147,7 +147,7 @@ export default function BookForm({ book }: { book?: BookInputForm }) {
         </label>
 
         <label style={field}>
-          Slug <span style={{ fontWeight: 400 }}>(optional — generated from title + author)</span>
+          <span>Slug <span style={{ fontWeight: 400 }}>(optional — generated from title + author)</span></span>
           <input style={input} value={form.slug} onChange={(e) => set("slug", e.target.value)} placeholder="the-book-title" />
         </label>
 
@@ -279,7 +279,7 @@ export default function BookForm({ book }: { book?: BookInputForm }) {
         </label>
 
         <label style={field}>
-          Review <span style={{ fontWeight: 400 }}>(Markdown — shown on the book&rsquo;s page)</span>
+          <span>Review <span style={{ fontWeight: 400 }}>(Markdown — shown on the book&rsquo;s page)</span></span>
           <textarea
             style={textarea}
             value={form.review}

@@ -104,12 +104,12 @@ export default function SignupForm({ callback }: { callback?: string }) {
       </label>
 
       <label style={field}>
-        Name <span style={{ fontWeight: 400 }}>(optional)</span>
+        <span>Name <span style={{ fontWeight: 400 }}>(optional)</span></span>
         <input style={input} value={form.name} onChange={(e) => set("name", e.target.value)} autoComplete="name" />
       </label>
 
       <label style={field}>
-        Password <span style={{ fontWeight: 400 }}>(8+ characters)</span>
+        <span>Password <span style={{ fontWeight: 400 }}>(8+ characters)</span></span>
         <input
           style={input}
           type="password"

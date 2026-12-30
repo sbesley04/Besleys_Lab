@@ -117,7 +117,7 @@ export default function ProfileForm({
   return (
     <form onSubmit={handleSubmit} className={styles.form} aria-busy={saving}>
       <label style={field}>
-        Email <span style={{ fontWeight: 400 }}>(can&rsquo;t be changed here)</span>
+        <span>Email <span style={{ fontWeight: 400 }}>(can&rsquo;t be changed here)</span></span>
         <input style={{ ...input, color: "var(--ink-soft)" }} value={initial.email} readOnly aria-readonly="true" />
       </label>
 
@@ -136,7 +136,7 @@ export default function ProfileForm({
       </label>
 
       <label style={field}>
-        Name <span style={{ fontWeight: 400 }}>(optional)</span>
+        <span>Name <span style={{ fontWeight: 400 }}>(optional)</span></span>
         <input style={input} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
       </label>
 
@@ -157,7 +157,7 @@ export default function ProfileForm({
             />
           </label>
           <label style={field}>
-            New password <span style={{ fontWeight: 400 }}>(8+ characters)</span>
+            <span>New password <span style={{ fontWeight: 400 }}>(8+ characters)</span></span>
             <input
               style={input}
               type="password"
