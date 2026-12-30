@@ -24,5 +24,7 @@ declare module "next-auth/jwt" {
     id?: string;
     role?: string;
     username?: string | null;
+    /** Which password this was signed in with (passwordStamp in lib/auth.ts). */
+    stamp?: string;
   }
 }

@@ -5,6 +5,7 @@ import GridSwitch from "./_components/eggs/GridSwitch";
 import GridHome from "./_components/eggs/GridHome";
 import HomeHero from "./_components/home/HomeHero";
 import MachineLine from "./_components/home/MachineLine";
+import { shortDate } from "@/lib/dates";
 import { prisma } from "@/lib/prisma";
 import { PUBLIC_POSTS } from "@/lib/posts";
 import { getMachineLines } from "@/lib/corpus";
@@ -31,8 +32,6 @@ import headshot from "@/public/photos/headshot-glasses.jpg";
 // ---------------------------------------------------------------------------
 
 export const dynamic = "force-dynamic";
-
-const dateFmt = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" });
 
 export default async function HomePage() {
   // Every query degrades independently: a cold or unreachable DB still
@@ -146,7 +145,7 @@ export default async function HomePage() {
                   <li key={post.slug}>
                     <Link href={`/blog/${post.slug}`} className={styles.post}>
                       <span className={styles.postDate}>
-                        {post.publishedAt ? dateFmt.format(post.publishedAt) : ""}
+                        {post.publishedAt ? shortDate(post.publishedAt) : ""}
                       </span>
                       <span className={styles.postTitle}>{post.title}</span>
                       {post.excerpt && <span className={styles.postExcerpt}>{post.excerpt}</span>}

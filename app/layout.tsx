@@ -40,13 +40,15 @@ const caveat = Caveat({
   display: "swap",
 });
 
-// Secret "Grid" (Konami) faces — swapped in via tokens under data-egg="tron".
-// Michroma: wide geometric display. IBM Plex Mono: readable mono body.
+// Neither of these is on a plain page, so the browser fetches them when something
+// asks for them instead of on every visit. Michroma is the Grid's display face.
+// IBM Plex Mono is the Grid's body, and the terminal's and the games' numbers.
 const michroma = Michroma({
   subsets: ["latin"],
   weight: ["400"],
   variable: "--font-grid-display",
   display: "swap",
+  preload: false,
 });
 
 const plexMono = IBM_Plex_Mono({
@@ -54,6 +56,7 @@ const plexMono = IBM_Plex_Mono({
   weight: ["400", "500", "600"],
   variable: "--font-grid-body",
   display: "swap",
+  preload: false,
 });
 
 // SEO + social sharing defaults. Child pages set their own `title` and

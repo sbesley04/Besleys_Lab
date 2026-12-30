@@ -1,10 +1,14 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
-// Seeds the single admin user from env vars. Idempotent: re-running updates the
-// password rather than creating duplicates. Run with `npm run db:seed`; it also
-// runs during `vercel-build`, where missing/placeholder ADMIN_* vars just skip
-// the seed (with a warning) instead of failing the deploy.
+// Creates the admin account from env vars the first time. Run it with
+// `npm run db:seed`; every production build runs it too, and missing or
+// placeholder ADMIN_* vars just skip it with a warning.
+//
+// An account that already exists keeps its password, name, and username.
+// Overwriting them here meant each deploy undid whatever was changed on
+// /profile/edit and let the old password back in. If the password is lost, set
+// ADMIN_RESET=true and a new ADMIN_PASSWORD for one run, then unset it.
 const prisma = new PrismaClient();
 
 async function main() {
@@ -22,14 +26,15 @@ async function main() {
   }
 
   const passwordHash = await bcrypt.hash(password.trim(), 12);
+  const reset = process.env.ADMIN_RESET === "true";
 
   const user = await prisma.user.upsert({
     where: { email },
-    update: { passwordHash, name, username, role: "ADMIN" },
+    update: { role: "ADMIN", ...(reset ? { passwordHash } : {}) },
     create: { email, username, name, passwordHash, role: "ADMIN" },
   });
 
-  console.log(`Seeded admin user: ${user.email} (@${user.username})`);
+  console.log(`Admin account ready: @${user.username}${reset ? " (password reset from ADMIN_PASSWORD)" : ""}`);
 }
 
 main()

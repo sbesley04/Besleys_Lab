@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
@@ -14,6 +15,16 @@ import { prisma } from "@/lib/prisma";
 //
 // EXTEND HERE: add OAuth providers to the `providers` array.
 // ---------------------------------------------------------------------------
+
+// Something to compare against when no account matches, so a wrong name takes as
+// long to refuse as a wrong password and doesn't say which accounts exist. It's
+// the hash of a random value nobody kept, at the same cost as a real one.
+const NOBODY = "$2a$12$Pn0TdyYkbyRMwZrK.nwRu.8i85umK1zcPtcZb0jzCbF/bIvZCqll6";
+
+/** Goes in the token at sign-in. Changing the password changes it, which signs
+ *  out every device still holding the old one. */
+const passwordStamp = (passwordHash: string) =>
+  createHash("sha256").update(passwordHash).digest("base64url").slice(0, 16);
 
 export const authOptions: NextAuthOptions = {
   session: { strategy: "jwt" },
@@ -40,7 +51,10 @@ export const authOptions: NextAuthOptions = {
         const user = await prisma.user.findFirst({
           where: { OR: [{ email: id }, { username: id }] },
         });
-        if (!user) return null;
+        if (!user) {
+          await bcrypt.compare(password, NOBODY);
+          return null;
+        }
 
         const valid =
           (await bcrypt.compare(password, user.passwordHash)) ||
@@ -56,6 +70,7 @@ export const authOptions: NextAuthOptions = {
           name: user.name,
           username: user.username,
           role: user.role,
+          stamp: passwordStamp(user.passwordHash),
         };
       },
     }),
@@ -63,13 +78,16 @@ export const authOptions: NextAuthOptions = {
   callbacks: {
     async jwt({ token, user, trigger }) {
       if (user) {
-        const u = user as { id: string; role?: string; username?: string | null };
+        const u = user as { id: string; role?: string; username?: string | null; stamp?: string };
         token.id = u.id;
         token.role = u.role;
         token.username = u.username ?? null;
+        token.stamp = u.stamp;
       }
       // When the client calls useSession().update() (e.g. after a profile
-      // edit), re-read the account so the token/header reflect the change.
+      // edit), re-read the account so the token/header reflect the change. The
+      // stamp isn't refreshed here: any signed-in device can ask for an update,
+      // including one that a password change was meant to sign out.
       if (trigger === "update" && token.id) {
         const fresh = await prisma.user.findUnique({
           where: { id: token.id as string },
@@ -90,19 +108,18 @@ export const authOptions: NextAuthOptions = {
       const fresh = token.id
         ? await prisma.user.findUnique({
             where: { id: token.id as string },
-            select: { role: true, username: true, name: true, email: true },
+            select: { role: true, username: true, name: true, email: true, passwordHash: true },
           })
         : null;
 
-      if (!fresh) {
-        // Account no longer exists — hand back an expired session with no
-        // user; every guard (requireUser/requireStaff/useSession) treats it
-        // as a guest. (Double cast: our Session augmentation requires `user`.)
-        return {
-          ...session,
-          user: undefined,
-          expires: new Date(0).toISOString(),
-        } as unknown as typeof session;
+      // A token from before stamps existed gets one here. NextAuth writes this
+      // same object back to the cookie once the callback returns.
+      if (fresh) token.stamp ??= passwordStamp(fresh.passwordHash);
+      if (!fresh || token.stamp !== passwordStamp(fresh.passwordHash)) {
+        // Account gone, or its password changed since. An empty object is the
+        // one thing NextAuth reads as signed out on the server and in the
+        // browser; a session without a user still counts as signed in there.
+        return {} as typeof session;
       }
 
       if (session.user) {

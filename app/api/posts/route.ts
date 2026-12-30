@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireApiStaff } from "@/lib/api";
-import { slugify } from "@/lib/slug";
+import { EMPTY_SLUG, slugify } from "@/lib/slug";
 import { isSafeImageSource } from "@/lib/images";
 import { isPostChannel } from "@/lib/posts";
 import { forgetCorpus } from "@/lib/corpus";
@@ -38,6 +38,7 @@ export async function POST(req: NextRequest) {
 
   const published = Boolean(body.published);
   const slug = body.slug ? slugify(body.slug) : slugify(body.title);
+  if (!slug) return NextResponse.json({ error: EMPTY_SLUG }, { status: 400 });
 
   try {
     const post = await prisma.post.create({

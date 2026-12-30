@@ -19,7 +19,7 @@ export default function PrivacyPage() {
         Privacy Policy
       </h1>
       <p style={{ color: "var(--ink-soft)", marginBottom: "2.25rem" }}>
-        Effective and last updated: August 26, 2026.
+        Effective and last updated: December 30, 2026.
       </p>
 
       <article className="prose">
@@ -31,7 +31,7 @@ export default function PrivacyPage() {
           whether you&rsquo;re just browsing or have created an account.
         </p>
         <p>
-          This policy applies only to besleyslab.com and does not cover third-party sites we link
+          This policy applies only to sbesley.com and does not cover third-party sites we link
           to (GitHub, LinkedIn, Instagram, and similar), which are governed by their own privacy
           policies.
         </p>
@@ -86,21 +86,22 @@ export default function PrivacyPage() {
 
         <h3>Cookies</h3>
         <p>
-          We use exactly one cookie: a <strong>strictly necessary session cookie</strong> set by
-          our authentication provider (NextAuth) that keeps you signed in if you have an account.
-          It is required for account features to function and is not used for tracking or
-          advertising. Because our analytics is cookieless and we use no advertising, tracking,
-          or cross-site cookies, the Site does not show a cookie-consent banner — one generally
-          isn&rsquo;t required for a strictly necessary cookie and cookieless analytics of this
-          kind.
+          We use only <strong>strictly necessary cookies</strong>, all set by our sign-in system
+          (NextAuth). Two protect the sign-in form and remember where to send you afterward, and
+          are gone when you close your browser. The third keeps you signed in, and is set only if
+          you sign in. None is used for tracking or advertising. Because our analytics is
+          cookieless and we use no advertising, tracking, or cross-site cookies, the Site does not
+          show a cookie-consent banner — one generally isn&rsquo;t required for strictly necessary
+          cookies and cookieless analytics of this kind.
         </p>
 
         <h3>Local storage</h3>
         <p>
           The Site uses your browser&rsquo;s local storage to remember interface preferences
           (like light/dark theme) and progress in on-site games and easter eggs. This information
-          stays on your device, is never transmitted to us or any third party, and is not
-          analytics or tracking.
+          stays on your device unless you sign in, when the wins and achievements you earned
+          before signing in are copied to your account so you keep them. It is never sent to a
+          third party, and is not analytics or tracking.
         </p>
 
         <h2>2. How We Use Information</h2>

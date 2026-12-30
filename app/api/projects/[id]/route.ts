@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireApiStaff } from "@/lib/api";
-import { slugify } from "@/lib/slug";
+import { EMPTY_SLUG, slugify } from "@/lib/slug";
 import { normalizeTechStack } from "@/lib/techstack";
 import { normalizeCategory } from "@/lib/projectCategories";
 import { canEditContent } from "@/lib/validation";
@@ -39,6 +39,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   }
 
   const slug = body.slug ? slugify(body.slug) : existing.slug;
+  if (!slug) return NextResponse.json({ error: EMPTY_SLUG }, { status: 400 });
 
   try {
     const project = await prisma.project.update({

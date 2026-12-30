@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { PUBLIC_POSTS } from "@/lib/posts";
 import { getSession } from "@/lib/session";
 import { isStaff } from "@/lib/validation";
+import { longDate } from "@/lib/dates";
 import { renderMarkdown } from "@/lib/markdown";
 import { shareCard } from "@/lib/share";
 import type { Metadata } from "next";
@@ -80,11 +81,7 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
         <p className={styles.articleMeta}>
           {post.publishedAt && (
             <time dateTime={post.publishedAt.toISOString()}>
-              {post.publishedAt.toLocaleDateString(undefined, {
-                year: "numeric",
-                month: "long",
-                day: "numeric",
-              })}
+              {longDate(post.publishedAt)}
             </time>
           )}
           {post.publishedAt && " · "}

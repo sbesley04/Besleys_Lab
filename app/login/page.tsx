@@ -128,7 +128,7 @@ function LoginForm() {
       </button>
 
       <p className={styles.authFooter}>
-        No account? <Link className={styles.inlineAction} href="/signup">Create one</Link>
+        No account? <Link className={styles.inlineAction} href={callbackUrl === "/" ? "/signup" : `/signup?callbackUrl=${encodeURIComponent(callbackUrl)}`}>Create one</Link>
       </p>
     </form>
   );

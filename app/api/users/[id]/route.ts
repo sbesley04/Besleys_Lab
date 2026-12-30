@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireApiAdmin } from "@/lib/api";
 
@@ -18,6 +19,19 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
     return NextResponse.json({ error: "Can't delete the last account." }, { status: 400 });
   }
 
-  await prisma.user.delete({ where: { id } }).catch(() => null);
+  try {
+    await prisma.user.delete({ where: { id } });
+  } catch (err) {
+    const code = err instanceof Prisma.PrismaClientKnownRequestError ? err.code : null;
+    // Posts and projects outlive their author's account, so they block this.
+    if (code === "P2003") {
+      return NextResponse.json(
+        { error: "This account still owns posts or projects. Delete those first." },
+        { status: 409 },
+      );
+    }
+    // P2025: already gone, which is what was asked for.
+    if (code !== "P2025") throw err;
+  }
   return NextResponse.json({ ok: true });
 }

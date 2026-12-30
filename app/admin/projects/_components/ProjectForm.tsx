@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
-import { isExternalImage } from "@/lib/images";
+import { CAN_UPLOAD, isExternalImage } from "@/lib/images";
 import { projectCategories, type ProjectCategory } from "@/lib/projectCategories";
 import { field, input, textarea, primaryButton, ghostButton, dangerButton, errorText } from "../../_components/formStyles";
 import styles from "../../_components/accountArea.module.css";
@@ -182,25 +182,27 @@ export default function ProjectForm({ project }: { project?: ProjectInput }) {
               style={{ objectFit: "cover", borderRadius: 4, border: "1px solid var(--line)" }}
             />
           )}
-          <input
-            id="project-thumbnail-upload"
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) void handleUpload(f);
-              e.target.value = "";
-            }}
-            className={styles.fileInput}
-            aria-label="Upload a project thumbnail"
-          />
+          {CAN_UPLOAD && (
+            <input
+              id="project-thumbnail-upload"
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void handleUpload(f);
+                e.target.value = "";
+              }}
+              className={styles.fileInput}
+              aria-label="Upload a project thumbnail"
+            />
+          )}
           {uploading && <span style={{ fontSize: "0.85rem", color: "var(--ink-soft)" }}>Uploading…</span>}
         </div>
         <input
           style={{ ...input, marginTop: "0.5rem" }}
           value={form.thumbnail}
           onChange={(e) => set("thumbnail", e.target.value)}
-          placeholder="/uploads/…  or paste a URL"
+          placeholder="/photos/…  ·  https://…"
           aria-label="Thumbnail image path or URL"
         />
       </div>

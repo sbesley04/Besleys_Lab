@@ -1,6 +1,11 @@
 const MAX_URL_LENGTH = 2_048;
 const LOCAL_ORIGIN = "https://besleys-lab.invalid";
 
+/** Uploads are written to public/uploads, which only the dev server reads while
+ *  it runs. A production build serves the files it was built with, and Vercel's
+ *  disk is read-only, so there the forms ask for a path or an address. */
+export const CAN_UPLOAD = process.env.NODE_ENV !== "production";
+
 export function isExternalImage(value: unknown): value is string {
   return typeof value === "string" && /^https?:\/\//i.test(value);
 }

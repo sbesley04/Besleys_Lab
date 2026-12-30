@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
-import { isExternalImage } from "@/lib/images";
+import { CAN_UPLOAD, isExternalImage } from "@/lib/images";
 import { field, input, primaryButton, ghostButton, dangerButton, errorText } from "../../_components/formStyles";
 import styles from "../../_components/accountArea.module.css";
 import { DEFAULT_FIELD_NOTES } from "@/lib/fieldNotes";
@@ -225,29 +225,31 @@ export default function FieldNotesManager() {
                 <Image src={draft.image} alt="" fill sizes="72px" unoptimized={isExternalImage(draft.image)} style={{ objectFit: "cover" }} />
               </span>
             )}
-            <input
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              aria-label="Upload a field notebook photo"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) void handleUpload(f);
-                e.target.value = "";
-              }}
-              className={styles.fileInput}
-            />
+            {CAN_UPLOAD && (
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                aria-label="Upload a field notebook photo"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) void handleUpload(f);
+                  e.target.value = "";
+                }}
+                className={styles.fileInput}
+              />
+            )}
             {uploading && <span style={{ fontSize: "0.85rem", color: "var(--ink-soft)" }}>Uploading…</span>}
           </div>
           <input
             style={input}
             value={draft.image}
             onChange={(e) => setDraft((f) => ({ ...f, image: e.target.value }))}
-            placeholder="/photos/…  ·  /uploads/…  ·  https://…"
+            placeholder="/photos/…  ·  https://…"
             aria-label="Image path"
             required
           />
           <span style={{ fontWeight: 400, color: "var(--ink-soft)" }}>
-            Upload a file or point at an existing photo under /photos/.
+            {CAN_UPLOAD ? "Upload a file, or point" : "Point"} at a photo under /photos/ or paste an https address.
           </span>
         </div>
 

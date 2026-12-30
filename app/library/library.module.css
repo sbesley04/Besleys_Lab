@@ -930,14 +930,6 @@
   filter: drop-shadow(2px 3px 3px rgba(0, 0, 0, 0.32));
 }
 
-.emptyShelfNote {
-  align-self: center;
-  margin: 0 auto;
-  color: rgba(245, 240, 232, 0.55);
-  font-family: var(--font-hand);
-  font-size: 1.2rem;
-}
-
 /* --- Card catalog ---------------------------------------------------------
    Spine text is vertical and a face-out cover crops long titles, so the case
    keeps an index underneath: every item on this bookcase, in shelf order. */

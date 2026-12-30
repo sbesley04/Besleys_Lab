@@ -274,15 +274,16 @@ every build:
    only inside the build container.
 3. **Sync the schema (production only).** It syncs the schema with
    `prisma db push`. Previews share production's database, so they leave it alone.
-4. **Seed the admin (production only).** It creates or updates the admin account from
-   `ADMIN_EMAIL` and `ADMIN_PASSWORD`.
+4. **Seed the admin (production only).** It creates the admin account from `ADMIN_EMAIL` and
+   `ADMIN_PASSWORD` the first time, and leaves an existing one alone.
 
 | Variable | Purpose |
 | --- | --- |
 | `DATABASE_URL` | Hosted Postgres connection string |
 | `NEXTAUTH_SECRET` | Session signing secret |
 | `NEXT_PUBLIC_SITE_URL` | Canonical URL for Open Graph tags |
-| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | Seeded admin credentials (optional) |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | Admin account to create on the first deploy (optional) |
+| `ADMIN_RESET` | Set to `true` for one deploy to reset a lost admin password to `ADMIN_PASSWORD` |
 
 `GET /api/health` is a public liveness check that confirms the database is
 reachable.

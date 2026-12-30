@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useSession, signOut } from "next-auth/react";
+import { useSession, signIn, signOut } from "next-auth/react";
 import { field, input, primaryButton, ghostButton, dangerButton, errorText } from "../../admin/_components/formStyles";
 import styles from "../../admin/_components/accountArea.module.css";
 
@@ -68,9 +68,12 @@ export default function ProfileForm({
 
       setCurrentPassword("");
       setNewPassword("");
-      setMessage("Profile updated.");
+      setMessage(newPassword ? "Password changed. Other devices are signed out." : "Profile updated.");
       try {
-        await update(); // refresh the JWT/session so the header reflects changes
+        // A new password ends every session, this one included, so sign back in
+        // with it. Otherwise refresh the session so the header shows the change.
+        if (newPassword) await signIn("credentials", { identifier: initial.email, password: newPassword, redirect: false });
+        else await update();
       } catch {
         setMessage("Profile updated. Refresh the page if the header still shows your old name.");
       }

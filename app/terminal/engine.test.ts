@@ -69,13 +69,14 @@ ok(toCwd(tree, "lab") === "lab" && toCwd(tree, "../etc") === "" && toCwd(tree, n
 ok(folderHref("lab") === "/terminal?dir=lab" && folderHref("") === "/terminal", "folders have shareable URLs");
 
 // The real tree
-const real = buildTree([{ slug: "hello", title: "Hello", excerpt: null, publishedAt: new Date("2026-01-02T00:00:00Z") }], []);
+const real = buildTree([{ slug: "hello", title: "Hello", excerpt: null, publishedAt: new Date("2026-01-02T01:25:00Z") }], []);
 const folder = (name: string) => real.find((f) => f.name === name)!;
 ok(real.map((f) => f.name).join() === "blog,lab,games,library", "the four sections are the four folders");
 ok(games.every((g) => folder("games").entries.some((x) => x.href === `/games/${g.slug}`)), "every registered game is reachable");
 ok(demos.every((d) => folder("lab").entries.some((x) => x.href === `/lab/${d.slug}`)), "every registered demo is reachable");
 ok(real.every((f) => new Set(f.entries.map((x) => x.name)).size === f.entries.length), "names are unique within a folder");
-ok(folder("blog").entries[0].desc === "2026-01-02  Hello", "a post without an excerpt falls back to its title");
+ok(folder("blog").entries[0].desc.endsWith("  Hello"), "a post without an excerpt falls back to its title");
+ok(folder("blog").entries[0].desc.startsWith("2026-01-01  "), "a post is dated by the evening it went up in Georgia, not by UTC");
 ok(buildTree(null, null)[0].note !== buildTree([], [])[0].note, "an outage does not read as an empty blog");
 
 // The Grid's borders

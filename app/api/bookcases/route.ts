@@ -6,6 +6,7 @@ import { MAX_BOOKCASES } from "@/lib/library";
 // Bookcase pages (staff).
 //   GET  /api/bookcases → all cases (idx + name)
 //   POST /api/bookcases → add the next case, or rename one { idx, name }
+//   DELETE /api/bookcases?idx=N → take away a case with nothing in it
 
 export async function GET() {
   const auth = await requireApiStaff();
@@ -45,11 +46,36 @@ export async function POST(req: NextRequest) {
   }
 
   // Create the next case.
-  const last = await prisma.bookcase.findFirst({ orderBy: { idx: "desc" } });
-  const idx = (last?.idx ?? -1) + 1;
+  // The next one after every case on screen. The first is always there, and a
+  // book or a plant can be in one that has no row of its own.
+  const by = { orderBy: { bookcase: "desc" }, select: { bookcase: true } } as const;
+  const [row, book, decor] = await Promise.all([
+    prisma.bookcase.findFirst({ orderBy: { idx: "desc" } }),
+    prisma.book.findFirst(by),
+    prisma.shelfDecorItem.findFirst(by),
+  ]);
+  const idx = Math.max(0, row?.idx ?? 0, book?.bookcase ?? 0, decor?.bookcase ?? 0) + 1;
   if (idx >= MAX_BOOKCASES)
     return NextResponse.json({ error: `At most ${MAX_BOOKCASES} bookcases.` }, { status: 400 });
 
   const bookcase = await prisma.bookcase.create({ data: { idx, name } });
   return NextResponse.json(bookcase, { status: 201 });
+}
+
+export async function DELETE(req: NextRequest) {
+  const auth = await requireApiStaff();
+  if (auth instanceof NextResponse) return auth;
+
+  const idx = Number(req.nextUrl.searchParams.get("idx") ?? NaN);
+  if (!Number.isInteger(idx)) return NextResponse.json({ error: "Which bookcase?" }, { status: 400 });
+
+  const [books, decor] = await Promise.all([
+    prisma.book.count({ where: { bookcase: idx } }),
+    prisma.shelfDecorItem.count({ where: { bookcase: idx } }),
+  ]);
+  if (books + decor > 0) {
+    return NextResponse.json({ error: "Move or remove what's on its shelves first." }, { status: 409 });
+  }
+  await prisma.bookcase.deleteMany({ where: { idx } });
+  return NextResponse.json({ ok: true });
 }

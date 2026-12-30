@@ -47,6 +47,12 @@ export async function POST(req: NextRequest) {
   });
   const have = new Set(existing.map((r) => r.key));
   const candidates = valid.filter((k) => !have.has(k));
+  if (candidates.length === 0) return NextResponse.json({ unlocked: [] });
+
+  // Open the wallet before adding rows. A new wallet pays for the achievements
+  // already on record, so one opened by another request in between would count
+  // these, and then they'd be paid again below.
+  await withWallet(auth.user.id, null).catch(() => {});
 
   // Two unlocks can land at once — a game calling unlock() while the toaster
   // flushes the local cache on the same pageview — and both would pass the

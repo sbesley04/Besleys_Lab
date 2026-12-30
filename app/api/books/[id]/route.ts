@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireApiStaff } from "@/lib/api";
-import { slugify } from "@/lib/slug";
+import { EMPTY_SLUG, slugify } from "@/lib/slug";
 import { bookProblems, nextShelfPosition } from "@/lib/library";
 
 // Item endpoints for a single book (staff).
@@ -39,6 +39,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   if (errors.length) return NextResponse.json({ error: errors.join(" ") }, { status: 400 });
 
   const slug = body.slug?.trim() ? slugify(body.slug) : existing.slug;
+  if (!slug) return NextResponse.json({ error: EMPTY_SLUG }, { status: 400 });
   const bookcase = Number.isInteger(body.bookcase) ? body.bookcase : existing.bookcase;
   const shelf = Number.isInteger(body.shelf) ? body.shelf : existing.shelf;
   let position = existing.position;

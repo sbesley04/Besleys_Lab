@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { shortDate } from "@/lib/dates";
 import { REVIEW_MAX_LENGTH } from "@/lib/library";
 import styles from "./detail.module.css";
 
@@ -133,12 +134,7 @@ export default function ReviewSection({
                 <strong className={styles.reviewer}>{r.userName}</strong>
                 {r.rating ? <Stars n={r.rating} /> : null}
                 <time dateTime={r.createdAt} className={styles.reviewDate}>
-                  {new Date(r.createdAt).toLocaleDateString("en-US", {
-                    month: "short",
-                    day: "numeric",
-                    year: "numeric",
-                    timeZone: "UTC",
-                  })}
+                  {shortDate(new Date(r.createdAt))}
                 </time>
                 {(me?.id === r.userId || me?.role === "ADMIN") && (
                   <button
@@ -219,7 +215,7 @@ export default function ReviewSection({
       ) : (
         <p className={`paper-card ${styles.authCard}`}>
           <Link href={`/login?callbackUrl=${encodeURIComponent(`/library/${bookSlug}`)}`}>Sign in</Link> or{" "}
-          <Link href="/signup">create an account</Link> to leave a review.
+          <Link href={`/signup?callbackUrl=${encodeURIComponent(`/library/${bookSlug}`)}`}>create an account</Link> to leave a review.
         </p>
       )}
     </section>
