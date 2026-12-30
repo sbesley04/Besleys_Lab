@@ -21,6 +21,19 @@ const safeLink = renderMarkdown("[good](https://example.com/notes)");
 ok(safeLink.includes('href="https://example.com/notes"'), "markdown keeps secure links");
 ok(safeLink.includes('rel="noopener noreferrer"'), "external markdown links are isolated");
 
+const photo = renderMarkdown("![Dusk](/photos/farm-dusk%202.jpg)");
+ok(photo.includes('src="/photos/farm-dusk%202.jpg"'), "the original photo is still the fallback");
+ok(photo.includes("/_next/image?url=%2Fphotos%2Ffarm-dusk%25202.jpg&amp;w=640&amp;q=75 640w"), "the site's own photos are offered in smaller sizes");
+for (const other of ["https://cdn.example/a.jpg", "/photos/a.jpg?x=1", "/drawing.svg", "/loop.gif", "/photos/%ZZ.jpg"]) {
+  ok(!renderMarkdown(`![x](${other})`).includes("srcset"), `no resized copies of ${other}`);
+}
+const quoted = renderMarkdown('![x](</photos/a" onload="alert(1).jpg>)');
+ok(!/ onload="/.test(quoted), "a quote in an image address can't open an attribute");
+
+const block = renderMarkdown("```js\nlet a = '<b>';\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |");
+ok(block.startsWith('<pre tabindex="0"><code class="language-js">') && block.includes("&lt;b&gt;"), "code can be scrolled from the keyboard, and stays escaped");
+ok(/<div class="prose-table"[^>]*tabindex="0"><table>/.test(block), "so can a table");
+
 ok(safeCallbackPath("/games?mode=1#board") === "/games?mode=1#board", "same-site callback is preserved");
 for (const target of ["https://evil.test", "//evil.test", "/\\evil.test", "/%5c%5cevil.test"]) {
   ok(safeCallbackPath(target) === "/", `callback rejects ${target}`);

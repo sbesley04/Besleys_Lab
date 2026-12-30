@@ -1,10 +1,10 @@
 import LabFrame from "../_components/LabFrame";
 import QLearning from "./QLearning";
-import { demos } from "../registry";
+import { demoPage, demos } from "../registry";
 
 const meta = demos.find((d) => d.slug === "q-learning")!;
 
-export const metadata = { title: meta.title, description: meta.blurb };
+export const metadata = demoPage(meta.slug);
 
 export default function Page() {
   return (

@@ -1,3 +1,5 @@
+import { shareCard } from "../../lib/share.ts";
+
 // Single source of truth for the experiments bench. The terminal's lab/ folder
 // is built from this list, so adding a demo is a one-line change here plus a
 // folder at app/lab/<slug>/.
@@ -78,3 +80,9 @@ export const demos: DemoMeta[] = [
     topic: "rl",
   },
 ];
+
+/** A demo page's title, description, and share card. */
+export function demoPage(slug: string) {
+  const { title, blurb } = demos.find((d) => d.slug === slug)!;
+  return { title, description: blurb, openGraph: shareCard("lab", slug, title) };
+}

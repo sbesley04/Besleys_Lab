@@ -74,16 +74,7 @@
   overflow-wrap: anywhere;
 }
 
-.prose :global(pre),
-.prose :global(table) {
-  max-width: 100%;
-}
-
-.prose :global(table) {
-  display: block;
-  overflow-x: auto;
-  overscroll-behavior-inline: contain;
-}
+.prose :global(pre) { max-width: 100%; }
 
 .emptyBody {
   margin: 2rem 0 0;

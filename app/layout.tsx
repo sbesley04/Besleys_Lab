@@ -58,8 +58,10 @@ const plexMono = IBM_Plex_Mono({
 
 // SEO + social sharing defaults. Child pages set their own `title` and
 // `description`, which flow into the template and Open Graph tags. Set
-// NEXT_PUBLIC_SITE_URL in production so absolute OG URLs resolve.
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+// NEXT_PUBLIC_SITE_URL in production so absolute OG URLs resolve; without it,
+// Vercel's own name for the production domain is better than localhost.
+const vercelHost = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || (vercelHost ? `https://${vercelHost}` : "http://localhost:3000");
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
