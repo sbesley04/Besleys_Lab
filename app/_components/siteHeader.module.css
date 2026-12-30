@@ -77,7 +77,8 @@
 }
 .navLabel { display: inline; }
 .navDescription,
-.navIntro { display: none; }
+.navIntro,
+.exit { display: none; }
 
 /* Collapse before the desktop links start clipping. At 640px the old layout
    silently cut "Contact" down to "Con" beside a signed-in profile because the
@@ -125,6 +126,7 @@
     border-top: 1px dashed var(--line);
   }
   .navOpen { display: grid; }
+  .nav .exit { display: flex; font: inherit; text-align: left; cursor: pointer; }
   .navIntro {
     display: block;
     grid-column: 1 / -1;

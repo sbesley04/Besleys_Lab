@@ -3,7 +3,7 @@
 import {
   dealKlondike, dealSpider, dealFreecell, drawStock, move, autoToFoundation,
   movableGroup, faceDownCount, modeOf, isJoker, pickUp, canAutoFinish, autoFinishStep,
-  ideas, follow, advise, looksStuck, dealWinnable, bestPlace,
+  ideas, follow, advise, looksStuck, dealWinnable, bestPlace, keyOf,
   type SolState, type Card,
 } from "./engine.ts";
 
@@ -218,6 +218,49 @@ ok(autoToFoundation(auto, { zone: "tableau", i: 0, index: 0 }) !== null, "auto-f
     for (let n = 0; s && !s.won && n < 420; n++) s = follow(s, advise(s, deal!.line)!.idea);
     ok(s?.won === true, `and the hints win it: ${draw}/${seed}`);
   }
+  // Everything shows in FreeCell, so its hints come from a game played through too.
+  const t1 = performance.now();
+  let [longest, won, illegal] = [0, 0, 0];
+  for (let seed = 1; seed <= 30; seed++) {
+    let s = dealFreecell(seeded(seed * 7919));
+    let line = null;
+    for (let n = 0; !s.won && n < 420; n++) {
+      const t = performance.now();
+      const next = advise(s, line);
+      longest = Math.max(longest, performance.now() - t);
+      if (!next) break;
+      line = next.line;
+      const after = follow(s, next.idea);
+      if (!after) { illegal++; break; }
+      s = after;
+    }
+    won += Number(s.won);
+  }
+  ok(illegal === 0, `FreeCell hints are moves you can make (${illegal} weren't)`);
+  ok(won === 30, `and they win (${won} of 30)`);
+  console.log(`  FreeCell hints: slowest ${longest.toFixed(0)} ms, 30 games ${(performance.now() - t1).toFixed(0)} ms`);
+
+  // When it can't find a way through, it still never sends you back where you were.
+  let round = 0;
+  for (let seed = 1; seed <= 30; seed++) {
+    let s = dealFreecell(seeded(seed * 104729));
+    const been = new Set([keyOf(s)]);
+    for (let n = 0; !s.won && n < 420; n++) {
+      const next = advise(s, null, seeded(1), 0, been);
+      const after = next && follow(s, next.idea);
+      if (!after) { illegal += Number(!!next); break; }
+      if (been.has(keyOf(after))) { round++; break; }
+      been.add(keyOf(after));
+      s = after;
+    }
+  }
+  ok(illegal === 0 && round === 0, `without one they don't go round in circles (${round} did)`);
+
+  // Black 5 on red 5 on ... with nowhere to put anything: it can say so.
+  const dead = { ...dealFreecell(seeded(1)), cells: [card(0, 13), card(3, 13), card(0, 11), card(3, 11)],
+    tableau: [[card(1, 1), card(0, 9)], [card(2, 1), card(3, 9)], [card(0, 1), card(0, 7)], [card(3, 1), card(3, 7)], [card(1, 3), card(0, 5)], [card(2, 3), card(3, 5)], [card(1, 5), card(0, 3)], [card(2, 5), card(3, 3)]] };
+  ok(advise(dead) === null, "a lost FreeCell gets no hint");
+
   console.log(`  winnable deals: worst ${slow.toFixed(0)} ms, all ${(performance.now() - t0).toFixed(0)} ms`);
 }
 

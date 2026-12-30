@@ -12,6 +12,8 @@
 // Touching it flips state.jokerUsed, which stamps the win as "assisted".
 // ---------------------------------------------------------------------------
 
+import { code, solve } from "./freecell.ts";
+
 export type Variant = "klondike" | "spider" | "freecell";
 
 export interface Card {
@@ -509,7 +511,7 @@ export function ideas(state: SolState): Idea[] {
             worth: (opens ? 84 : index === 0 ? 64 : frees ? 48 : 58) + (match ? 9 : variant === "spider" ? -8 : 0),
             why: opens ? "It turns a card over." : index === 0 ? "It clears a column." : frees ? `It lets the ${RANK_GLYPHS[above.rank]} go home.` : match ? "Same suit, so they'll travel together." : "It uncovers what's under it.",
           });
-        } else if (j === empty && above) {
+        } else if (j === empty && above && (variant !== "freecell" || group.length <= freecellCapacity(state, j))) {
           if (variant === "klondike" ? c.rank === 13 || isJoker(c) : true) {
             list.push({ from, to: { zone: "tableau", i: j, index: 0 }, worth: opens ? (variant === "klondike" ? 82 : 46) : 32, why: opens ? "It turns a card over." : "It gets you down to the cards below." });
           }
@@ -570,18 +572,59 @@ function playOut(start: SolState, rng: () => number): Line | null {
   return null;
 }
 
+/** The same for FreeCell, where a search can find one. "lost" if there isn't any. */
+function solveFreecell(start: SolState, most: number): Line | "lost" | null {
+  const number = (c: Card) => code(c.suit, c.rank);
+  const way = solve({
+    columns: start.tableau.map((p) => p.map(number)),
+    cells: start.cells.map((c) => (c ? number(c) : -1)),
+    home: [0, 1, 2, 3].map((suit) => start.foundations.find((p) => p[0]?.suit === suit)?.length ?? 0),
+  }, most);
+  if (way === null || way === "lost") return way;
+  const line: Line = new Map();
+  let state = start;
+  for (const { from, to, count } of way) {
+    const at: Loc = from.zone === "cell" ? { zone: "cell", i: from.i } : { zone: "tableau", i: from.i, index: state.tableau[from.i].length - count };
+    const card = at.zone === "tableau" ? state.tableau[at.i][at.index] : state.cells[at.i]!;
+    const dest: Loc = to.zone === "home" ? { zone: "foundation", i: state.foundations.findIndex((p) => canFoundation(p, card)) }
+      : to.zone === "cell" ? { zone: "cell", i: to.i } : { zone: "tableau", i: to.i, index: 0 };
+    const why = to.zone === "home" ? (safeHome(state, card) ? "Nothing else will need it." : "It frees what's under it.")
+      : from.zone === "cell" ? "It gives you the cell back."
+      : from.zone === "column" && state.tableau[from.i].length === count ? "It clears a column."
+      : "It gets you down to the card below.";
+    const idea: Idea = { from: at, to: dest, worth: 90, why };
+    const next = move(state, at, dest);
+    if (!next) return null;
+    line.set(keyOf(state), idea);
+    state = next;
+  }
+  return line;
+}
+
 /** What to do next. With a `line`, it's the next step of a game that was won
- *  from here, so it can't be a wrong turn. Null if there's nothing to suggest. */
-export function advise(state: SolState, known: Line | null = null, rng: () => number = Math.random, tries = 60): { idea: Idea; line: Line | null } | null {
+ *  from here, so it can't be a wrong turn. Without one it's the best-looking
+ *  move that doesn't go back to a position in `been`. Null if there's nothing
+ *  to suggest. */
+export function advise(
+  state: SolState, known: Line | null = null, rng: () => number = Math.random, tries = 60, been: ReadonlySet<string> = new Set(),
+): { idea: Idea; line: Line | null } | null {
   const next = known?.get(keyOf(state));
   if (next) return { idea: next, line: known };
+  if (state.variant === "freecell" && tries > 0) {
+    const line = solveFreecell(state, tries * 340);
+    if (line === "lost") return null;
+    if (line?.size) return { idea: line.get(keyOf(state))!, line };
+  }
   if (state.variant === "klondike") {
     for (let i = 0; i < tries; i++) {
       const line = playOut(state, rng);
       if (line) return { idea: line.get(keyOf(state))!, line };
     }
   }
-  const [best] = ideas(state);
+  const best = ideas(state).find((idea) => {
+    const after = been.size > 0 ? follow(state, idea) : null;
+    return !after || !been.has(keyOf(after));
+  });
   return best && !(best === STOCK && looksStuck(state)) ? { idea: best, line: null } : null;
 }
 

@@ -204,7 +204,8 @@ export function reducer(state: GameState, action: Action): GameState {
       const back = past[past.length - 1];
       if (!back || !state.undos) return state;
       return {
-        ...state, ...back, status: "playing", past: past.slice(0, -1), undos: state.undos - 1,
+        // Having made 2048 can't be taken back, or it could be made again.
+        ...state, ...back, won: state.won || back.won, status: "playing", past: past.slice(0, -1), undos: state.undos - 1,
         tiles: (back.tiles ?? tilesFor(back.board)).filter((t) => !t.gone).map((t) => ({ ...t, merged: undefined })),
         merged: [], spawned: null, moveCount: (state.moveCount ?? 0) + 1,
       };

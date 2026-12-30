@@ -46,6 +46,16 @@ for (let seed = 1; seed <= 25; seed++) {
   ok(opened.cells.filter((c) => c.mine).length === 10, `exactly 10 mines placed (seed ${seed})`);
 }
 
+// Finishing flags every mine for you, so who flagged them has to be remembered.
+{
+  const start = reveal(createBoard(beginner), 40, seeded(5));
+  const finish = (from: Board) => from.cells.reduce((at, c, i) => (c.mine ? at : reveal(at, i)), from);
+  const flagged = (skip = 0) => start.cells.reduce((at, c, i) => (c.mine && skip-- <= 0 ? toggleFlag(at, i) : at), start);
+  const [none, most, all] = [finish(start), finish(flagged(1)), finish(flagged())];
+  ok([none, most, all].every((d) => d.status === "won" && d.cells.every((c) => !c.mine || c.state === "flagged")), "every mine is flagged at the end");
+  ok(!none.mapped && !most.mapped && all.mapped === true, "but only your own flags count as mapping it");
+}
+
 // Adjacency counts agree with the actual mine layout.
 const seededBoard = seedMines(createBoard(beginner), 40, seeded(3));
 let adjacencyOk = true;

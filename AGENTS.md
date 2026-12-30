@@ -127,7 +127,8 @@ from the registry or the database, never from the address.
 **Shared hooks**, all in `lib/`: `useSheet` draws on a canvas in the theme's inks
 and redraws when the theme changes; `useRecord` keeps a personal best; `useResults`
 reads past games; `useKept` picks up an unfinished game; `useHeldKeys` repeats a
-held key; `useStopwatch` is the clock.
+held key, and `forThePage()` beside it tells a key meant for a slider or a text box from one
+meant for the game; `useStopwatch` is the clock, and stops while the tab is hidden.
 
 ### Adding a game
 
@@ -144,7 +145,8 @@ held key; `useStopwatch` is the clock.
 
 **A puzzle of the day** is the same for everyone: seed the engine with
 `seededRng(dailySeed(...))` from `app/games/sudoku/engine.ts`, and offer the result
-with `<CopyLine>`, which prints exactly what it copies. Sudoku, Minesweeper,
+with `<CopyLine>`, which prints exactly what it copies. It counts as a win once, through
+`firstTime()`: after that you know the answer. Sudoku, Minesweeper,
 Scoundrel, Detective, and Hunger Games have one.
 
 ### Adding a lab demo
@@ -269,7 +271,7 @@ out at once.
   `finally`, and nothing it adds may take pointer events, so a failure can't leave
   the page unclickable.
 - `setGrid()` in `lib/grid.ts` is the only switch. To leave from a button, fire
-  `LEAVE_GRID_EVENT`. Keep an exit on screen; phones have no Esc.
+  `LEAVE_GRID_EVENT`. Phones have no Esc, so the way out is in their menu too.
 - `GridBorder.tsx` keeps you inside the paths in `lib/gameSpace.ts` and puts you
   back where you were when you leave.
 - **Scope every style to `:root[data-egg='tron']`.** Never edit a base rule for

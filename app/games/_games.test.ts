@@ -134,6 +134,12 @@ for (let i = 0; i < UNDOS + 2; i++) spent = g2048Reducer(g2048Reducer(spent, { t
 ok(spent.undos === 0, "2048 only takes back so many");
 const stuck: G2048 = { board: over, score: 5, status: "over", won: false, undos: 1, past: [{ board: b, score: 1, won: false }] };
 ok(g2048Reducer(stuck, { type: "UNDO" }).status === "playing", "2048 can take back the move that ended it");
+// Taking back the merge that made 2048 can't earn it a second time.
+const twoLeft = Array(16).fill(0); twoLeft[0] = twoLeft[1] = 1024;
+const slideLeft = (s: G2048) => g2048Reducer(s, { type: "MOVE", dir: "left" });
+const made = slideLeft(g2048Reducer(g2048Init(), { type: "LOAD", state: { board: twoLeft, score: 0, status: "playing", won: false } }));
+const unmade = g2048Reducer(made, { type: "UNDO" });
+ok(made.won && !unmade.board.includes(2048) && unmade.won && slideLeft(unmade).won, "2048 is only made once a game, undo or not");
 
 // ---------- LIFE ----------
 // Blinker oscillator: vertical 3 -> horizontal 3 -> vertical 3

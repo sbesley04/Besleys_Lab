@@ -96,8 +96,8 @@ export default function BayesianDetective() {
     setAccused(id);
     const correct = id === current.culprit;
     const sure = now[id];
-    // A case you've closed before proves nothing the second time.
-    const fresh = file === "new" || firstTime("bl:cases-closed", `${mode}-${current.id}`);
+    // A case you've closed before proves nothing the second time, whatever the rules.
+    const fresh = file === "new" || firstTime("bl:cases-closed", current.id);
     if (fresh && drawn) {
       const next = { cases: score.cases + 1, right: score.right + (correct ? 1 : 0), sure: score.sure + sure, run: correct ? score.run + 1 : 0 };
       setScore(next);

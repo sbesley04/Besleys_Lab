@@ -5,7 +5,7 @@
 .scroll { overflow-x: auto; overscroll-behavior-x: contain; }
 
 .board {
-  --cell: clamp(28px, min(100cqw / var(--cols), (100svh - 330px) / var(--rows)), 44px);
+  --cell: clamp(28px, min((100cqw - 14px) / var(--cols), (100svh - 330px) / var(--rows)), 44px);
   width: max-content;
   margin-inline: auto;
   border: 1px solid color-mix(in srgb, var(--ink) 70%, transparent);

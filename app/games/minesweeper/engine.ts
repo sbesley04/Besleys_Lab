@@ -26,6 +26,8 @@ export interface Board {
   detonated: number | null;
   /** Mines placed yet? False until the first reveal. */
   seeded: boolean;
+  /** On a won board: had the player flagged every mine? Winning flags the rest. */
+  mapped?: boolean;
 }
 
 export interface Level {
@@ -169,11 +171,12 @@ export function reveal(board: Board, i: number, rng: () => number = Math.random,
 
   floodReveal(next, i);
   if (isWon(next)) {
+    const mapped = next.cells.every((c) => !c.mine || c.state === "flagged");
     // Auto-flag the remaining mines — the traditional finish.
     next.cells.forEach((c) => {
       if (c.mine) c.state = "flagged";
     });
-    return { ...next, status: "won" };
+    return { ...next, status: "won", mapped };
   }
   return next;
 }

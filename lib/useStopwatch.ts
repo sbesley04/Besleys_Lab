@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 /**
  * A stopwatch that runs while `running` is true and keeps its count while it
- * isn't. `ms` updates every `every` milliseconds, for showing; `read()` is
+ * isn't, or while the tab is hidden. `ms` updates every `every` milliseconds, for showing; `read()` is
  * exact, for recording.
  */
 export function useStopwatch(running: boolean, every = 100) {
@@ -21,10 +21,14 @@ export function useStopwatch(running: boolean, every = 100) {
 
   useEffect(() => {
     if (!running) return;
-    since.current = performance.now();
+    const go = () => { since.current = document.hidden ? null : performance.now(); };
+    const onHide = () => { kept.current = read(); go(); };
+    go();
     const id = setInterval(() => setMs(read()), every);
+    document.addEventListener("visibilitychange", onHide);
     return () => {
       clearInterval(id);
+      document.removeEventListener("visibilitychange", onHide);
       kept.current = read();
       since.current = null;
       setMs(kept.current);
