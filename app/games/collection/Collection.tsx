@@ -102,7 +102,7 @@ export default function Collection() {
 
 function Use({ inUse, label, onUse }: { inUse: boolean; label: string; onUse: () => void }) {
   return (
-    <button type="button" className={styles.use} aria-pressed={inUse} aria-label={`Use ${label}`} onClick={onUse}>
+    <button type="button" className={styles.use} aria-pressed={inUse} aria-label={`${inUse ? "In use" : "Use this"}: ${label}`} onClick={onUse}>
       {inUse ? <><Icon name="check" /> In use</> : "Use this"}
     </button>
   );
