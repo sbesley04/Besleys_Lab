@@ -9,6 +9,10 @@ import bcrypt from "bcryptjs";
 // Overwriting them here meant each deploy undid whatever was changed on
 // /profile/edit and let the old password back in. If the password is lost, set
 // ADMIN_RESET=true and a new ADMIN_PASSWORD for one run, then unset it.
+//
+// An ordinary account that already has ADMIN_EMAIL is left ordinary: signup
+// doesn't verify addresses, so it could be anyone's. ADMIN_RESET takes it over,
+// password and all, which also signs out whoever was using it.
 const prisma = new PrismaClient();
 
 async function main() {
@@ -27,6 +31,15 @@ async function main() {
 
   const passwordHash = await bcrypt.hash(password.trim(), 12);
   const reset = process.env.ADMIN_RESET === "true";
+
+  const existing = await prisma.user.findUnique({ where: { email }, select: { role: true } });
+  if (existing && existing.role !== "ADMIN" && !reset) {
+    console.warn(
+      "Seed skipped: ADMIN_EMAIL belongs to an ordinary account. If it's yours, set " +
+        "ADMIN_RESET=true for one run to make it the admin with ADMIN_PASSWORD.",
+    );
+    return;
+  }
 
   const user = await prisma.user.upsert({
     where: { email },

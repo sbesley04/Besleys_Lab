@@ -112,9 +112,8 @@ export const authOptions: NextAuthOptions = {
           })
         : null;
 
-      // A token from before stamps existed gets one here. NextAuth writes this
-      // same object back to the cookie once the callback returns.
-      if (fresh) token.stamp ??= passwordStamp(fresh.passwordHash);
+      // A token with no stamp predates them, and nothing says whether the
+      // password has changed since, so it counts as signed out too.
       if (!fresh || token.stamp !== passwordStamp(fresh.passwordHash)) {
         // Account gone, or its password changed since. An empty object is the
         // one thing NextAuth reads as signed out on the server and in the

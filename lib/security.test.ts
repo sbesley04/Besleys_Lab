@@ -35,7 +35,16 @@ ok(block.startsWith('<pre tabindex="0"><code class="language-js">') && block.inc
 ok(/<div class="prose-table"[^>]*tabindex="0"><table>/.test(block), "so can a table");
 
 ok(safeCallbackPath("/games?mode=1#board") === "/games?mode=1#board", "same-site callback is preserved");
-for (const target of ["https://evil.test", "//evil.test", "/\\evil.test", "/%5c%5cevil.test"]) {
+for (const target of [
+  "https://evil.test",
+  "//evil.test",
+  "/\\evil.test",
+  "/%5c%5cevil.test",
+  // These only turn into //evil.test once the dots are resolved.
+  "/.//evil.test/phish",
+  "/x/..//evil.test",
+  "/%2e//evil.test",
+]) {
   ok(safeCallbackPath(target) === "/", `callback rejects ${target}`);
 }
 

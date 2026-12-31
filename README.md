@@ -275,7 +275,8 @@ every build:
 3. **Sync the schema (production only).** It syncs the schema with
    `prisma db push`. Previews share production's database, so they leave it alone.
 4. **Seed the admin (production only).** It creates the admin account from `ADMIN_EMAIL` and
-   `ADMIN_PASSWORD` the first time, and leaves an existing one alone.
+   `ADMIN_PASSWORD` the first time, and leaves an existing one alone. An ordinary account that
+   already has that address isn't made the admin unless `ADMIN_RESET` is set.
 
 | Variable | Purpose |
 | --- | --- |
