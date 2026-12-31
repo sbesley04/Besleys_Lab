@@ -14,7 +14,13 @@ import { creditLocalAchievements, localProgress, walletAct } from "@/lib/walletC
 import { owns } from "@/lib/wallet";
 import type { Unlock } from "@/lib/unlocks";
 
+/** What a guest unlocked here. Whoever signs in next gets these. */
 const LS_UNLOCKED = "bl:achievements";
+/** What the signed-in account unlocked here, kept apart so it can't pass to the
+ *  next person on a shared computer. It only stops a repeat announcement: the
+ *  record is on the server. */
+const LS_ACCOUNT = "bl:achievements-account";
+const SYNCED = "bl:synced";
 const LS_PLAYED = "bl:played";
 const LS_WINS = "bl:wins";
 
@@ -56,8 +62,23 @@ function whenSignedIn(send: () => void) {
   });
 }
 
+/** Announced on this page, including any still waiting to hear who's playing. */
+const announced = new Set<string>();
+
 export function localUnlocked(): Set<string> {
-  return readSet(LS_UNLOCKED);
+  return new Set([...readSet(LS_UNLOCKED), ...readSet(LS_ACCOUNT), ...announced]);
+}
+
+/** Call when nobody is signed in: clears what belonged to the last account, and
+ *  lets the next sign-in carry over what this guest earns. */
+export function forgetAccount() {
+  announced.clear();
+  try {
+    localStorage.removeItem(LS_ACCOUNT);
+    sessionStorage.removeItem(SYNCED);
+  } catch {
+    /* storage blocked, so nothing was kept */
+  }
 }
 
 /**
@@ -68,19 +89,20 @@ export function localUnlocked(): Set<string> {
 export function unlock(...keys: string[]) {
   const known = keys.filter((k) => ACHIEVEMENTS_BY_KEY.has(k));
   if (known.length === 0) return;
-  const have = readSet(LS_UNLOCKED);
+  const have = localUnlocked();
   const fresh = known.filter((k) => !have.has(k));
   if (fresh.length === 0) return;
-
-  fresh.forEach((k) => have.add(k));
-  writeSet(LS_UNLOCKED, have);
+  fresh.forEach((k) => announced.add(k));
 
   window.dispatchEvent(new CustomEvent(TOAST_EVENT, { detail: { keys: fresh } }));
 
   // Zinc for the trophy: guests are paid into the local wallet here; for a
-  // signed-in visitor /api/achievements pays it when the row is inserted.
+  // signed-in visitor /api/achievements pays it when the row is inserted. Pay
+  // before writing the list, since a new wallet starts with zinc for all of it.
   whenAuthKnown((signedIn) => {
     if (!signedIn) creditLocalAchievements(fresh.length);
+    const list = signedIn ? LS_ACCOUNT : LS_UNLOCKED;
+    writeSet(list, new Set([...readSet(list), ...fresh]));
   });
 
   whenSignedIn(() => {
@@ -95,12 +117,12 @@ export function unlock(...keys: string[]) {
 /** Push every locally-unlocked achievement to the server (idempotent), and
  *  the wins that go with them, so anything earned as a guest attaches to the
  *  account on the next sign-in.
- *  Runs at most once per browser session — re-uploading the whole set on every
+ *  Runs at most once per sign-in — re-uploading the whole set on every
  *  navigation is pure noise, and unlock() already writes through as it goes. */
 export async function syncLocalToServer() {
   try {
-    if (sessionStorage.getItem("bl:synced") === "1") return;
-    sessionStorage.setItem("bl:synced", "1");
+    if (sessionStorage.getItem(SYNCED) === "1") return;
+    sessionStorage.setItem(SYNCED, "1");
   } catch {
     /* storage blocked — fall through and sync anyway */
   }

@@ -76,9 +76,9 @@ export default function WalletBar({ links = [] }: { links?: { href: string; labe
           <span>Counting the till…</span>
         )}
         {!signedIn && wallet && (
-          <span className={styles.guest}>
+          <p className={styles.guest}>
             Guest wallet, this browser only. <Link href="/login">Sign in</Link> to keep it.
-          </span>
+          </p>
         )}
       </div>
 

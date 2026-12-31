@@ -1,3 +1,5 @@
+import { shareCard } from "../../lib/share.ts";
+
 // Single source of truth for the arcade. The hub page maps over this list, so
 // adding a game is a one-line change here plus a folder at app/games/<slug>/.
 //
@@ -135,8 +137,8 @@ export const games: GameMeta[] = [
   },
 ];
 
-/** A game page's title and description. */
+/** A game page's title, description, and share card. */
 export function gamePage(slug: string) {
   const { title, blurb } = games.find((g) => g.slug === slug)!;
-  return { title, description: blurb };
+  return { title, description: blurb, openGraph: shareCard("games", slug, title) };
 }

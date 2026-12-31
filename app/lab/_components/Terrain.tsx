@@ -43,7 +43,8 @@ export default function Terrain({ surface, width = 480, height = 360, className 
     }
     const span = hi - lo || 1;
     // The square root spreads the levels out near the bottom, where it matters.
-    for (let i = 0; i < f.length; i++) f[i] = Math.sqrt((f[i] - lo) / span);
+    // The array rounds, so the lowest point can come out a hair under `lo`.
+    for (let i = 0; i < f.length; i++) f[i] = Math.sqrt(Math.max(0, f[i] - lo) / span);
 
     const img = ctx.createImageData(w, h);
     for (let py = 0, i = 0; py < h; py++) for (let px = 0; px < w; px++, i++) {

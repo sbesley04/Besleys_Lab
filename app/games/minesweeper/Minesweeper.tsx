@@ -86,13 +86,13 @@ export default function Minesweeper() {
       if (progress(board) < 0.12) summonZote("general");
       return;
     }
-    postResult({ game: "minesweeper", mode: levelKey, event: "win", timeMs, moves: clicks });
     // Today's board counts the first time. After that you know where they are.
     const counts = levelKey !== "daily" || firstTime("bl:mines-daily", day);
+    postResult({ game: "minesweeper", mode: levelKey, event: "win", timeMs: counts ? timeMs : undefined, moves: clicks });
     if (counts) recordWin("minesweeper", levelKey);
     unlock("mine-first-sweep");
     if (levelKey === "expert") unlock("mine-expert");
-    if (board.cells.every((c) => !c.mine || c.state === "flagged")) unlock("mine-cartographer");
+    if (board.mapped) unlock("mine-cartographer");
     if (nudges > 0 || !counts) return;
     if (levelKey === "beginner" && timeMs < 15_000) unlock("mine-speed");
     setBeaten(best.offer(timeMs));

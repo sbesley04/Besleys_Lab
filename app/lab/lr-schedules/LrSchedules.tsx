@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import styles from "../lab.module.css";
 import { Bar, Button, Dock, Mat, Panel, Play, Side, Slider } from "@/app/games/_components/Play";
 import { useDemoVisit } from "../_components/useDemoVisit";
@@ -49,6 +49,8 @@ export default function LrSchedules() {
   const [t, setT] = useState(TOTAL);
   const [running, setRunning] = useState(false);
   const pencil = useRef<{ t: number; rate: number } | null>(null);
+  /** The pencil for someone at a keyboard: where it is, and whether it's down. */
+  const [hand, setHand] = useState<{ t: number; rate: number; down: boolean } | null>(null);
 
   const keys: RunKey[] = useMemo(() => (mine ? [...SCHEDULES, "yours"] : SCHEDULES), [mine]);
   const lr = useMemo(() => {
@@ -70,18 +72,43 @@ export default function LrSchedules() {
   useEffect(() => { if (t >= TOTAL) setRunning(false); }, [t]);
   const run = () => { if (!running && t >= TOTAL) setT(0); setRunning(!running); };
 
+  /** Draw from one spot to the next, on yours or on a copy of the one in front. */
+  const rule = (from: { t: number; rate: number }, to: { t: number; rate: number }) => {
+    setMine(draw(mine ?? lr[focus], from, to));
+    setFocus("yours");
+    setT(TOTAL);
+    setRunning(false);
+  };
+
   const sketch = (s: Scale) => ({
+    role: "application",
+    tabIndex: 0,
     className: `${plot.svg} ${plot.workable}`,
+    onBlur() { setHand(null); },
+    onKeyDown(e: KeyboardEvent<SVGSVGElement>) {
+      const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowDown: [0, -1], ArrowUp: [0, 1] }[e.key];
+      const at = hand ?? { t: 0, rate: clamp(lr[focus][0], 0, TOP), down: false };
+      if (way) {
+        const part = e.shiftKey ? 10 : 40;
+        const to = { ...at, t: clamp(at.t + (way[0] * TOTAL) / part, 0, TOTAL - 1), rate: clamp(at.rate + (way[1] * TOP) / part, 0, TOP) };
+        setHand(to);
+        if (at.down) rule(at, to);
+      } else if (e.key === "Enter") {
+        setHand({ ...at, down: !at.down });
+        if (!at.down) rule(at, at);
+      } else if (e.key === "Escape" && hand?.down) setHand({ ...hand, down: false });
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+    },
     onPointerDown(e: PointerEvent<SVGSVGElement>) {
       const p = pointerToData(e, e.currentTarget, s);
       if (p.x < -3 || p.x > TOTAL + 3) return;
       e.currentTarget.setPointerCapture(e.pointerId);
       const at = { t: clamp(p.x, 0, TOTAL - 1), rate: clamp(p.y, 0, TOP) };
       pencil.current = at;
-      setMine(draw(mine ?? lr[focus], at, at));
-      setFocus("yours");
-      setT(TOTAL);
-      setRunning(false);
+      setHand(null);
+      rule(at, at);
     },
     onPointerMove(e: PointerEvent<SVGSVGElement>) {
       const from = pencil.current;
@@ -108,8 +135,18 @@ export default function LrSchedules() {
       </Bar>
       <Mat wide caption={say}>
         <Plot domain={[0, TOTAL]} range={[0, TOP]} ratio={0.3} gutter={140} yTicks={4} yLabel="Learning rate" svg={sketch}
-          label="The learning rate at each step for every schedule. Draw on it to make your own."
-          over={(s) => !mine && <text x={s.x(TOTAL) - 12} y={s.y(TOP) + 22} textAnchor="end">Draw your own on here</text>}>
+          label="The learning rate at each step for every schedule. Draw on it to make your own: arrow keys move a pencil, further with Shift, and Enter puts it down or picks it up."
+          over={(s) => (
+            <>
+              {!mine && <text x={s.x(TOTAL) - 12} y={s.y(TOP) + 22} textAnchor="end">Draw your own on here</text>}
+              {hand && (
+                <g className={plot.cursor} pointerEvents="none">
+                  <circle cx={s.x(hand.t)} cy={s.y(hand.rate)} r={hand.down ? 5 : 8} style={hand.down ? { fill: COLORS.yours } : undefined} />
+                  <path d={`M${s.x(hand.t) - 12} ${s.y(hand.rate)}h24M${s.x(hand.t)} ${s.y(hand.rate) - 12}v24`} />
+                </g>
+              )}
+            </>
+          )}>
           {(s) => (
             <>
               {keys.map((k) => <Line key={k} scale={s} points={lr[k].map((r, i) => [i, r] as const)} color={COLORS[k]} dash={DASHES[k]} width={k === focus ? 3 : 1.8} opacity={k === focus ? 1 : 0.55} />)}

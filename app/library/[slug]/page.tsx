@@ -6,6 +6,7 @@ import { isStaff } from "@/lib/validation";
 import { renderMarkdown } from "@/lib/markdown";
 import { ShelfItem } from "../_components/BookSpine";
 import ReviewSection, { type ReviewItem } from "./ReviewSection";
+import { shareCard } from "@/lib/share";
 import type { Metadata } from "next";
 import { cache } from "react";
 import { MAX_BOOKCASES, isPeriodical, DESIGN_KIND_LABELS } from "@/lib/library";
@@ -59,6 +60,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   return {
     title: `${book.title} — Library`,
     description: `A review of "${book.title}" by ${book.author}, from the Besley's Lab bookshelf.`,
+    openGraph: shareCard("library", book.slug, book.title),
   };
 }
 

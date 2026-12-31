@@ -55,10 +55,8 @@ export default async function LibraryPage({
   const booksUnavailable = loadedBooks === null;
   const books = loadedBooks ?? [];
 
-  // Pages = every case that exists as a row or holds content.
-  const caseIndexes = [
-    ...new Set([...cases.map((c) => c.idx), ...books.map((b) => b.bookcase), ...decor.map((d) => d.bookcase)]),
-  ].sort((a, b) => a - b);
+  // Only cases with something in them. An empty one is Sam still arranging.
+  const caseIndexes = [...new Set([...books, ...decor].map((item) => item.bookcase))].sort((a, b) => a - b);
   const pages = caseIndexes.length ? caseIndexes : [0];
 
   const requested = Number(query?.case);
@@ -162,17 +160,7 @@ export default async function LibraryPage({
         </div>
       ) : (
         <div className={styles.case} role="region" aria-label={caseName || `Bookcase ${activeCase + 1}`}>
-          {shelves.length === 0 ? (
-            <div className={styles.shelfUnit}>
-              <div className={styles.shelf}>
-                <span className={styles.emptyShelfNote}>this bookcase is waiting for books…</span>
-              </div>
-              <div className={styles.plank} aria-hidden="true">
-                <span className={styles.shelfPlate}>Shelf 1</span>
-              </div>
-            </div>
-          ) : (
-            shelves.map(({ idx, things }, i) => {
+          {shelves.map(({ idx, things }, i) => {
               const fallback = FALLBACK_DECOR[i % FALLBACK_DECOR.length];
               const hasDecor = things.some((thing) => thing.type === "decor");
               const shelfBookCount = things.filter((thing) => thing.type === "book").length;
@@ -199,8 +187,7 @@ export default async function LibraryPage({
                   </div>
                 </div>
               );
-            })
-          )}
+            })}
         </div>
       )}
 

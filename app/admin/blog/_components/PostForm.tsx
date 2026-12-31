@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { renderMarkdown } from "@/lib/markdown";
 import type { PostChannel } from "@/lib/posts";
+import { slugify } from "@/lib/slug";
 import {
   field,
   input,
@@ -41,16 +42,6 @@ const empty: PostInput = {
   channel: "main",
 };
 
-// Mirrors lib/slug.ts so the editor can show the URL before saving.
-function slugPreview(text: string): string {
-  return text
-    .toLowerCase()
-    .trim()
-    .replace(/['’]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/(^-|-$)+/g, "");
-}
-
 export default function PostForm({ post }: { post?: PostInput }) {
   const router = useRouter();
   const isEdit = Boolean(post?.id);
@@ -69,7 +60,13 @@ export default function PostForm({ post }: { post?: PostInput }) {
     [tab, form.body],
   );
 
-  const urlSlug = form.slug.trim() ? slugPreview(form.slug) : slugPreview(form.title);
+  const urlSlug = slugify(form.slug.trim() ? form.slug : form.title);
+  const changed = JSON.stringify(form) !== JSON.stringify(post ?? empty);
+
+  function cancel() {
+    if (changed && !confirm("Leave without saving? What you've written here will be lost.")) return;
+    router.push("/admin/blog");
+  }
 
   async function submit(publish: boolean) {
     setError(null);
@@ -164,7 +161,7 @@ export default function PostForm({ post }: { post?: PostInput }) {
       </label>
 
       <label style={field}>
-        Slug <span style={{ fontWeight: 400 }}>(optional — generated from the title)</span>
+        <span>Slug <span style={{ fontWeight: 400 }}>(optional — generated from the title)</span></span>
         <input
           style={input}
           value={form.slug}
@@ -185,7 +182,7 @@ export default function PostForm({ post }: { post?: PostInput }) {
       </label>
 
       <label style={field}>
-        Excerpt <span style={{ fontWeight: 400 }}>(one line shown in the blog index — {form.excerpt.length}/160)</span>
+        <span>Excerpt <span style={{ fontWeight: 400 }}>(one line shown in the blog index — {form.excerpt.length}/160)</span></span>
         <input
           style={input}
           value={form.excerpt}
@@ -196,7 +193,7 @@ export default function PostForm({ post }: { post?: PostInput }) {
       </label>
 
       <label style={field}>
-        Cover image URL <span style={{ fontWeight: 400 }}>(optional)</span>
+        <span>Cover image URL <span style={{ fontWeight: 400 }}>(optional)</span></span>
         <input
           style={input}
           value={form.coverImage}
@@ -293,7 +290,7 @@ export default function PostForm({ post }: { post?: PostInput }) {
         >
           {form.published ? "Unpublish to draft" : "Save draft"}
         </button>
-        <button type="button" style={ghostButton} disabled={saving} onClick={() => router.push("/admin/blog")}>
+        <button type="button" style={ghostButton} disabled={saving} onClick={cancel}>
           Cancel
         </button>
         {isEdit && (

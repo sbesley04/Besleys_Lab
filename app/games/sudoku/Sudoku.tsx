@@ -5,7 +5,7 @@ import { Bar, Button, Choice, Ledger, Mat, Panel, Play, Side, clock } from "../_
 import CopyLine from "../_components/CopyLine";
 import SaveSlot from "../_components/SaveSlot";
 import Icon from "@/app/_components/Icon";
-import { postResult, recordPlayed, recordWin, unlock } from "@/lib/arcade";
+import { firstTime, postResult, recordPlayed, recordWin, unlock } from "@/lib/arcade";
 import { forThePage } from "@/lib/useHeldKeys";
 import { readKept, useKeep } from "@/lib/useKept";
 import { useRecord } from "@/lib/useRecord";
@@ -67,7 +67,7 @@ function deal(kind: string): Table {
 
 /** Write a digit (or 0 to rub it out), and clear that pencil mark around it. */
 function write(t: Table, i: number, v: number): Table {
-  if (t.game.puzzle[i] !== 0 || t.entries[i] === v) return t;
+  if (t.game.puzzle[i] !== 0 || (t.entries[i] === v && (v !== 0 || t.notes[i] === 0))) return t;
   const entries = t.entries.slice();
   const notes = t.notes.slice();
   entries[i] = v;
@@ -185,10 +185,11 @@ export default function Sudoku() {
   useKeep("sudoku", () => (!ready ? undefined : solved || table.past.length + mistakes + hints === 0 && entries.every((v, i) => v === game.puzzle[i]) ? null : save()));
 
   useEffect(() => {
+    if (solved) return;
     const onHide = () => { if (document.hidden) setPaused(true); };
     document.addEventListener("visibilitychange", onHide);
     return () => document.removeEventListener("visibilitychange", onHide);
-  }, []);
+  }, [solved]);
 
   // The daily streak, from this browser and the account.
   useEffect(() => {
@@ -275,9 +276,12 @@ export default function Sudoku() {
     setSelected(null);
     setHeld(0);
     setHelp(null);
-    postResult({ game: "sudoku", mode, event: "win", timeMs, meta: { mistakes, hints, notesUsed, date: game.daily ?? undefined } });
-    recordWin("sudoku", mode);
-    if (hints === 0) setBeaten(best.offer(timeMs));
+    // Today's counts the first time. After that you know where they all go.
+    const counts = !game.daily || firstTime("bl:sudoku-daily", game.daily);
+    postResult({ game: "sudoku", mode, event: "win", timeMs: counts ? timeMs : undefined, meta: { mistakes, hints, notesUsed, date: game.daily ?? undefined } });
+    if (counts) recordWin("sudoku", mode);
+    setBeaten(false);
+    if (hints === 0 && counts) setBeaten(best.offer(timeMs));
 
     if (!notesUsed) unlock("sud-no-notes");
     if (mistakes === 0) unlock("sud-flawless");

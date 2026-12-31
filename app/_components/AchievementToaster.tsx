@@ -8,7 +8,7 @@ import Icon from "./Icon";
 import UnlockPreview from "./UnlockPreview";
 import { ZnCoin } from "@/app/games/_components/WalletBar";
 import { ACHIEVEMENTS_BY_KEY } from "@/lib/achievements";
-import { TOAST_EVENT, WIN_EVENT, setArcadeAuth, syncLocalToServer, type WinDetail } from "@/lib/arcade";
+import { TOAST_EVENT, WIN_EVENT, forgetAccount, setArcadeAuth, syncLocalToServer, type WinDetail } from "@/lib/arcade";
 import { putInUse } from "@/lib/equip";
 import { secretArtifactForAchievement } from "@/lib/secretArtifacts";
 import { unlockName, type Unlock } from "@/lib/unlocks";
@@ -39,6 +39,7 @@ export default function AchievementToaster() {
     if (status === "loading") return;
     setArcadeAuth(status === "authenticated");
     if (status === "authenticated") syncLocalToServer();
+    else forgetAccount();
   }, [status]);
 
   const dismiss = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);

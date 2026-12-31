@@ -76,6 +76,7 @@
 .links a {
   display: inline-flex;
   align-items: center;
+  gap: 0.3em;
   min-height: 44px;
   color: var(--ink-soft);
   text-decoration: none;
@@ -265,6 +266,11 @@
 .workTitle {
   margin: 0;
   font: 600 1.1rem / 1.3 var(--font-body);
+}
+.workSummary {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.5;
 }
 .workPeriod {
   margin: 0;

@@ -189,6 +189,18 @@ export const BOTTOM = 0.02;
 /** The saddle falls away forever, so there's no bottom to reach. */
 export const hasBottom = (surface: Surface) => surface.key !== "saddle";
 
+/** Out on flat ground and no longer moving. */
+export const stalled = (surface: Surface, o: Pick<OptState, "x" | "y" | "vx" | "vy" | "t">) =>
+  o.t > 8 && gradNorm(surface, o.x, o.y) < 1e-3 && Math.hypot(o.vx, o.vy) < 1e-3;
+
+/** Off the map because the steps got out of hand, and not because it went
+ *  downhill until it ran out of map, which is all there is to do on the saddle. */
+export function blewUp(surface: Surface, o: OptState): boolean {
+  if (!o.diverged) return false;
+  const [x, y] = o.path[o.path.length - 1];
+  return hasBottom(surface) || !(surface.f(o.x, o.y) < surface.f(x, y));
+}
+
 /**
  * How many steps it takes from a start to the bottom, or null if it never gets
  * there. The same arithmetic as stepOpt, without keeping the path, because the
@@ -200,6 +212,7 @@ export function stepsToBottom(surface: Surface, optimizer: OptimizerKey, lr: num
   const [mx, my] = [Math.abs(surface.domain[1]) * 3, Math.abs(surface.range[1]) * 3];
   for (let t = 0; t <= limit; t++) {
     if (surface.f(x, y) < BOTTOM) return t;
+    if (stalled(surface, { x, y, vx, vy, t })) return null;
     const [gx, gy] = surface.grad(x, y);
     if (optimizer === "sgd") {
       x -= lr * gx;

@@ -51,5 +51,8 @@ export function percent(v: number): string {
   return `${v < 0.1 || v > 0.99 ? Number((v * 100).toFixed(1)) : Math.round(v * 100)}%`;
 }
 
+/** Every tenth of a percent, for a dial where each one counts. */
+export const tenths = (v: number) => `${Number((v * 100).toFixed(1))}%`;
+
 /** "1 in 1,000" for the rare, a percentage once that reads better. */
 export const howCommon = (v: number) => (v < 0.095 ? `1 in ${Math.round(1 / v).toLocaleString("en-US")}` : percent(v));

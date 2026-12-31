@@ -84,7 +84,7 @@ export default function Game2048() {
 
   const deal = (n: number = size) => { setReached(false); dispatch({ type: "START", size: n }); };
   const slide = (dir: Dir) => { if (!reached) dispatch({ type: "MOVE", dir }); };
-  const undo = () => dispatch({ type: "UNDO" });
+  const undo = () => { setReached(false); dispatch({ type: "UNDO" }); };
 
   const act = useRef({ slide, undo });
   act.current = { slide, undo };

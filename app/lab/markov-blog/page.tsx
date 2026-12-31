@@ -1,11 +1,11 @@
 import LabFrame from "../_components/LabFrame";
 import MarkovBlog from "./MarkovBlog";
-import { demos } from "../registry";
+import { demoPage, demos } from "../registry";
 import { getCorpus } from "@/lib/corpus";
 
 const meta = demos.find((d) => d.slug === "markov-blog")!;
 
-export const metadata = { title: meta.title, description: meta.blurb };
+export const metadata = demoPage(meta.slug);
 
 // Rendered per visit so it always has the latest posts. The reading itself is
 // cached until a post changes (lib/corpus.ts).

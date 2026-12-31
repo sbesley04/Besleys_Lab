@@ -2,10 +2,14 @@
 
 import { useEffect, useRef } from "react";
 
-/** Is this key press meant for something on the page and not for the game? */
+/** Is this key press meant for something on the page and not for the game? A
+ *  slider only wants the keys that move it, and a checkbox only Space. */
 export function forThePage(e: KeyboardEvent): boolean {
-  return e.metaKey || e.ctrlKey || e.altKey
-    || !!(e.target as HTMLElement | null)?.closest?.("input, select, textarea, [contenteditable='true'], [role='dialog']");
+  if (e.metaKey || e.ctrlKey || e.altKey) return true;
+  const on = e.target as HTMLElement | null;
+  if (on?.matches?.("input[type='range']")) return /^(Arrow|Page|Home|End)/.test(e.key);
+  if (on?.matches?.("input[type='checkbox']")) return e.key === " ";
+  return !!on?.closest?.("input, select, textarea, [contenteditable='true'], [role='dialog']");
 }
 
 /**

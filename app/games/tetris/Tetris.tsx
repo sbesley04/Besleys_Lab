@@ -120,8 +120,8 @@ export default function Tetris() {
   const view = renderBoard(state);
   const ghost = running ? ghostPiece(state) : null;
   const ghostCells = new Set(ghost ? cellsFor(ghost).map(([r, c]) => r * COLS + c) : []);
-  const sprint = (state.status === "idle" ? mode : state.mode) === "sprint";
   const between = state.status !== "running" && state.status !== "paused";
+  const sprint = (between ? mode : state.mode) === "sprint";
 
   return (
     <Play>

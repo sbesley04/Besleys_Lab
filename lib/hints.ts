@@ -98,7 +98,7 @@ export const HINTS: Record<string, HintDef> = {
     aim: "Get the ball to the lowest point of each surface in as few shots as you can. A shot is a run of gradient descent, and you choose the optimizer.",
     notes: [
       ["Learning rate", "how hard you hit it. Too hard and it flies off."],
-      ["Evaluations", "how long it rolls. They come out of your budget."],
+      ["Steps", "how long it rolls. They come out of your budget."],
       ["Dotted line", "the first few steps of the shot you've set up"],
       ["Back four", "are four harder surfaces, on the menu above the map"],
     ],
@@ -106,7 +106,7 @@ export const HINTS: Record<string, HintDef> = {
   },
   "games/bayesian-detective": {
     aim: "Buy evidence, watch the odds move, and accuse someone before your budget runs out. Every new case is a different one.",
-    notes: [["Before you pay", "each lead shows what a yes or a no would do to the odds"]],
+    notes: [["Guided", "says how much each test is likely to tell you before you pay for it"], ["Cold case", "keeps the odds sealed until your second test"]],
     tip: "Good evidence is evidence that would look very different if someone else did it. The price has nothing to do with it.",
   },
   "games/genetic-garden": {
@@ -134,7 +134,7 @@ export const HINTS: Record<string, HintDef> = {
   },
   "lab/lr-schedules": {
     aim: "Four copies of the same run, and only the learning rate's schedule differs. Draw on the chart to enter one of your own.",
-    keys: [["Space", "run or pause"], ["S", "one step"]],
+    keys: [["Space", "run or pause"], ["Arrows", "move a pencil, once you've clicked the chart. Enter puts it down and picks it up."]],
     tip: "One run is mostly luck. The ranking averages forty of them.",
   },
   "lab/k-means": {

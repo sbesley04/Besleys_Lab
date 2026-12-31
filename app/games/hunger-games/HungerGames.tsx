@@ -33,7 +33,7 @@ const SPEEDS = [{ value: 1700, label: "Slow" }, { value: 900, label: "Steady" },
 const GIFTS: { kind: GiftKind; label: string; icon: IconName; does: string }[] = [
   { kind: "medicine", label: "Medicine", icon: "bag", does: "40 health back, and every wound closed" },
   { kind: "blade", label: "A blade", icon: "swords", does: "Hits harder in every fight from here on" },
-  { kind: "map", label: "A map", icon: "flag", does: "Heads for the middle and stays there, away from the edge" },
+  { kind: "map", label: "A map", icon: "flag", does: "Heads for the middle for the next eight turns, away from the edge" },
 ];
 const SEEN_KEY = "bl:hg-seen";
 const MAX_SEED = 2_147_483_647;
@@ -51,6 +51,8 @@ interface Run {
   day: string | null;
   /** From the profile page: already counted once. */
   replay?: boolean;
+  /** How it was settled when it ended: did it count, or had they seen it before? */
+  counted?: boolean;
 }
 
 export type SavePayload = { players: RosterPlayer[]; seed: number | null; turn?: number } & Partial<Omit<Run, "players" | "seed" | "turn">>;
@@ -60,7 +62,7 @@ const isSave = (s: unknown): s is SavePayload => {
 };
 const runFrom = (s: SavePayload): Run | null => s.seed === null ? null : {
   players: s.players, seed: s.seed, gifts: s.gifts ?? [], backed: s.backed ?? null, chance: s.chance ?? null,
-  turn: Math.max(0, s.turn ?? 0), front: Math.max(0, s.front ?? s.turn ?? 0), day: s.day ?? null, replay: s.replay,
+  turn: Math.max(0, s.turn ?? 0), front: Math.max(0, s.front ?? s.turn ?? 0), day: s.day ?? null, replay: s.replay, counted: s.counted,
 };
 
 /** One number for a cast and a seed, to tell whether you've watched it before. */
@@ -87,7 +89,6 @@ export default function HungerGames({ initialRunId, initialRosterId }: { initial
   const [picked, setPicked] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [looking, setLooking] = useState(false);
-  const [counted, setCounted] = useState(true);
   const [ready, setReady] = useState(false);
   const odds = useOdds(players);
   const mat = useRef<HTMLDivElement>(null);
@@ -231,7 +232,7 @@ export default function HungerGames({ initialRunId, initialRosterId }: { initial
   const settled = useRef<number | null>(null);
   useEffect(() => {
     if (!run || !result) { settled.current = null; return; }
-    if (!over || run.replay) return;
+    if (!over || run.replay || run.counted !== undefined) return;
     const print = printOf(run);
     if (settled.current === print) return;
     settled.current = print;
@@ -239,7 +240,7 @@ export default function HungerGames({ initialRunId, initialRosterId }: { initial
     // twice is a memory.
     const seen = readSeen();
     const fresh = !seen.includes(print);
-    setCounted(fresh);
+    setRun((r) => r && { ...r, counted: fresh });
     if (!fresh) return;
     try { localStorage.setItem(SEEN_KEY, JSON.stringify([...seen, print].slice(-300))); } catch { /* storage blocked */ }
     if (isYou(run.players.find((p) => p.name === result.winner))) unlock("hg-sole-survivor");
@@ -356,7 +357,7 @@ export default function HungerGames({ initialRunId, initialRosterId }: { initial
             <div className={styles.frame}>
               <ArenaMap result={result} turn={turn} pace={pace} yours={run.backed} picked={picked} onPick={setPicked} />
               {over && turn === last && !looking && (
-                <Veil title={ended} note={<>{story}{won && !counted && " You had seen this arena before, so it doesn't pay twice."}</>}>
+                <Veil title={ended} note={<>{story}{won && run.counted === false && " You had seen this arena before, so it doesn't pay twice."}</>}>
                   <Button kind="primary" icon="again" onClick={again}>Same cast, new arena</Button>
                   <Button onClick={leave}>Change the cast</Button>
                   <Button kind="quiet" onClick={() => setLooking(true)}>See the map</Button>

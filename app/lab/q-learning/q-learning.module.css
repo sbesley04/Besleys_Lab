@@ -7,7 +7,7 @@
   background: var(--paper);
   box-shadow: var(--shadow-rest);
   cursor: crosshair;
-  touch-action: none;
+  touch-action: pan-y;
 }
 .room:focus { outline: none; }
 .room:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }

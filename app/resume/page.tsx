@@ -1,8 +1,9 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 
-// Web version of the resume — same content as /resume.pdf, lightly edited for
-// the web and kept in sync by hand. EXTEND HERE: update both this page and
-// public/resume.pdf when the resume changes.
+// The resume. public/resume.pdf is this page printed to letter paper, so the two
+// say the same thing. EXTEND HERE: when this page changes, print it again and
+// replace the PDF.
 export const metadata = {
   title: "Resume",
   description:
@@ -36,12 +37,12 @@ function Entry({
   bullets,
 }: {
   title: string;
-  where?: string;
+  where?: ReactNode;
   when: string;
   bullets: string[];
 }) {
   return (
-    <div style={{ marginBottom: "1.1rem" }}>
+    <div className="resume-entry" style={{ marginBottom: "1.1rem" }}>
       <div style={entryHead}>
         <h3 style={{ fontSize: "1.05rem", margin: 0 }}>{title}</h3>
         <span style={period}>{when}</span>
@@ -60,7 +61,7 @@ function Entry({
 
 export default function ResumePage() {
   return (
-    <main style={{ maxWidth: 760, margin: "0 auto", padding: "3.5rem 1.5rem" }}>
+    <main className="resume" style={{ maxWidth: 760, margin: "0 auto", padding: "3.5rem 1.5rem" }}>
       <header
         style={{
           display: "flex",
@@ -81,7 +82,7 @@ export default function ResumePage() {
         <a
           href="/resume.pdf"
           download
-          className="paper-card resume-download"
+          className="paper-card resume-download no-print"
           style={{ padding: "0.55rem 1rem", fontSize: "0.92rem", color: "var(--ink)", fontWeight: 600 }}
         >
           <span aria-hidden="true">⇩</span> Download PDF
@@ -128,7 +129,16 @@ export default function ResumePage() {
         <h2 style={h2}>Projects</h2>
         <Entry
           title="EpsTracked — document analysis dashboard"
-          where="Live at eps-tracked.vercel.app · CS/QTM/LING 329"
+          where={
+            <>
+              Live at{" "}
+              <a href="https://eps-tracked.vercel.app" target="_blank" rel="noopener noreferrer">
+                eps-tracked.vercel.app
+                <span className="sr-only"> (opens in a new tab)</span>
+              </a>{" "}
+              · CS/QTM/LING 329
+            </>
+          }
           when="Spring 2026"
           bullets={[
             "Built and deployed a full-stack NLP application for exploring events and entities extracted from the publicly released Epstein document corpus.",
@@ -227,7 +237,7 @@ export default function ResumePage() {
         </ul>
       </section>
 
-      <p style={{ marginTop: "2.5rem", fontSize: "0.9rem" }}>
+      <p className="no-print" style={{ marginTop: "2.5rem", fontSize: "0.9rem" }}>
         <Link href="/contact" className="standalone-link">
           Get in touch <span aria-hidden="true">→</span>
         </Link>

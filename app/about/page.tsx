@@ -78,7 +78,7 @@ export default function AboutPage() {
           </div>
         </div>
 
-        <div style={{ maxWidth: 320, justifySelf: "center", padding: "0.75rem 0.25rem 0" }}>
+        <div style={{ width: "100%", maxWidth: 320, justifySelf: "center", padding: "0.75rem 0.25rem 0" }}>
           <Snapshot
             src={portrait}
             alt="Sam sitting on a rock in front of a barn, smiling"

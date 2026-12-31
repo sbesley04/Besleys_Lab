@@ -60,7 +60,7 @@
 }
 
 .signSmall {
-  color: var(--room-brass);
+  color: color-mix(in srgb, var(--room-brass) 20%, var(--room-cream)); /* plain brass is too faint on felt at this size */
   font: 700 0.8rem var(--font-body);
   letter-spacing: 0.22em;
   text-transform: uppercase;

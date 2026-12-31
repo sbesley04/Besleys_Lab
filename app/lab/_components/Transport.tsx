@@ -20,8 +20,12 @@ export default function Transport({ running, onRun, onStep, onReset, step = "Ste
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const now = latest.current;
-      if (forThePage(e) || (e.target as HTMLElement)?.tagName === "BUTTON" || !now.ready) return;
-      if (e.code === "Space" && !e.repeat) { e.preventDefault(); now.onRun(); }
+      if (forThePage(e) || !now.ready) return;
+      if (e.code === "Space") {
+        if (e.repeat || (e.target as HTMLElement).closest?.("button, a, summary")) return;
+        e.preventDefault();
+        now.onRun();
+      }
       else if (e.key.toLowerCase() === "s" && !now.running) now.onStep?.();
     };
     window.addEventListener("keydown", key);

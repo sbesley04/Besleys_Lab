@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type SVGProps } from "react";
-import { makeScale, ticks, type Scale } from "./plot";
+import { makeScale, pointerToData, ticks, type Scale } from "./plot";
 import styles from "./plot.module.css";
 
 // A sheet of graph paper with axes. It measures the space it's given and draws
@@ -19,7 +19,7 @@ const FIRST = 744;
 
 export default function Plot({
   domain, range, ratio = 0.62, equal = false, leave, label, xLabel, yLabel, xTicks = 6, yTicks = 5,
-  xFormat = plain, yFormat = plain, grid = true, bare = false, gutter = 0, back, children, over, svg,
+  xFormat = plain, yFormat = plain, grid = true, bare = false, gutter = 0, back, children, over, svg, holds,
 }: {
   domain: readonly [number, number];
   range: readonly [number, number];
@@ -46,8 +46,12 @@ export default function Plot({
   over?: (scale: Scale) => ReactNode;
   /** Handlers and roles for the drawing, if it can be worked. */
   svg?: (scale: Scale) => SVGProps<SVGSVGElement>;
+  /** Whether a finger that lands here has hold of something, so that the page
+   *  mustn't scroll under it. */
+  holds?: (at: { x: number; y: number }, scale: Scale) => boolean;
 }) {
   const wrap = useRef<HTMLDivElement>(null);
+  const drawing = useRef<SVGSVGElement>(null);
   const clip = `plot-${useId()}`;
   const [room, setRoom] = useState<{ w: number; h: number }>({ w: FIRST, h: Infinity });
 
@@ -82,6 +86,22 @@ export default function Plot({
     return makeScale(Math.round(width), Math.round(height), [d0, d1], [r0, r1], m);
   }, [room, d0, d1, r0, r1, ratio, equal, bare, gutter, leave, xLabel, yLabel]);
 
+  // React listens for touches without the right to stop a scroll, so this one
+  // listens for itself.
+  const latest = useRef({ holds, scale });
+  useEffect(() => { latest.current = { holds, scale }; });
+  const canHold = Boolean(holds);
+  useEffect(() => {
+    const el = drawing.current;
+    if (!el || !canHold) return;
+    const start = (e: TouchEvent) => {
+      const { holds, scale } = latest.current;
+      if (e.touches.length === 1 && holds?.(pointerToData(e.touches[0], el, scale), scale)) e.preventDefault();
+    };
+    el.addEventListener("touchstart", start, { passive: false });
+    return () => el.removeEventListener("touchstart", start);
+  }, [canHold]);
+
   const { box, width, height } = scale;
   const xs = bare ? [] : ticks(d0, d1, Math.min(xTicks, Math.max(2, Math.floor(box.w / 64))));
   const ys = bare ? [] : ticks(r0, r1, Math.min(yTicks, Math.max(2, Math.floor(box.h / 34))));
@@ -95,7 +115,7 @@ export default function Plot({
             {back(scale)}
           </div>
         )}
-        <svg className={styles.svg} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label} {...svg?.(scale)}>
+        <svg ref={drawing} className={styles.svg} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label} {...svg?.(scale)}>
           <defs><clipPath id={clip}><rect x={box.x} y={box.y} width={box.w} height={box.h} /></clipPath></defs>
           <g aria-hidden>
             {grid && xs.map((t) => <line key={`x${t}`} className={styles.rule} x1={scale.x(t)} x2={scale.x(t)} y1={box.y} y2={box.y + box.h} />)}

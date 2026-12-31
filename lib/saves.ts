@@ -12,6 +12,9 @@ export const MAX_SAVE_BYTES = 200_000;
 /** Save-slot and roster names: short, human, no leading/trailing space. */
 export const MAX_SLOT_NAME = 40;
 
+/** Named slots one account can hold per game. The site itself uses one. */
+export const MAX_SLOTS = 5;
+
 /** Keep at most this many recorded simulation runs per user (oldest pruned). */
 export const MAX_SIM_RUNS = 25;
 

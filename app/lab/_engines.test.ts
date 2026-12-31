@@ -1,20 +1,22 @@
 // Pure-logic tests for the /lab demo engines. Run with:
 //   npm run test:lab   (node --experimental-strip-types)
 import {
-  SURFACES, SURFACES_BY_KEY, initOpt, stepOpt, stepsToBottom, hasBottom, BOTTOM, gradNorm, scheduleLr, type OptimizerKey,
+  SURFACES, SURFACES_BY_KEY, initOpt, stepOpt, stepsToBottom, hasBottom, blewUp, stalled, BOTTOM, gradNorm, scheduleLr, type OptimizerKey,
 } from "./gradient-descent/engine.ts";
 import { TOTAL, averageFinal, descend, draw, rates, slope, valley } from "./lr-schedules/engine.ts";
 import { assign, bestCost, inertia, kmeansInit, kmeansPlusPlus, sample, settle, start, type InitMode, updateCentroids } from "./k-means/engine.ts";
 import { at as curveAt, chance, fitCurve, fitS, miss, sampleAnswers, samplePoints, tally, tilt } from "./regression/engine.ts";
 import { fit as fitSVM, right, sample as sampleSVM, score, street } from "./svm/engine.ts";
-import { begin, gradient, loss as netLoss, newNet, sample as sampleNet, solved, stuck, train } from "./xor-net/engine.ts";
-import { CASES, afterNegative, afterPositives, crowd, howCommon, percent, weight } from "./bayes/engine.ts";
+import { begin, gradient, loss as netLoss, newNet, sample as sampleNet, solved, stuck, train, unit } from "./xor-net/engine.ts";
+import { CASES, afterNegative, afterPositives, crowd, howCommon, percent, tenths, weight } from "./bayes/engine.ts";
 import { COLS, ROOMS, ROWS, learn, newRobot, plan, shortest, success, type RoomName } from "./q-learning/engine.ts";
 import { contours, heatRamp, makeScale, seededRng, stablePoint, ticks } from "./_components/plot.ts";
 
 let fail = 0;
 const ok = (c: boolean, n: string) => { if (!c) { fail++; console.log("FAIL:", n); } };
 const near = (a: number, b: number, eps = 1e-6) => Math.abs(a - b) < eps;
+
+const SLOPED = [[-2, -3], [-1, -1.2], [0, 0.4], [1, 1.1], [2, 3.2]].map(([x, y]) => ({ x, y }));
 
 // ---------- shared plotting ----------
 const sharedScale = makeScale(500, 320, [-2, 8], [-4, 6], 30);
@@ -96,6 +98,26 @@ for (const s of SURFACES.filter(hasBottom)) for (const o of ["sgd", "momentum", 
   ok(steps("momentum", 0.25) < 40 && steps("adam", 0.3) < 40, "momentum and Adam can");
   const bumps = SURFACES_BY_KEY.get("bumpy")!;
   ok(stepsToBottom(bumps, "sgd", 0.12, 0.9, bumps.start) === null && stepsToBottom(bumps, "sgd", 0.12, 0.9, [1, 1]) !== null, "on Bumpy, the start decides");
+}
+// Leaving the map isn't always blowing up: on the saddle it's just downhill.
+{
+  const go = (key: string, o: OptimizerKey, lr: number, most = 600) => {
+    const s = SURFACES_BY_KEY.get(key)!;
+    let at = initOpt(...s.start);
+    while (at.t < most && !at.diverged && !stalled(s, at)) at = stepOpt(at, s, o, lr, 0.9);
+    return { s, at };
+  };
+  for (const o of ["sgd", "momentum", "adam"] as OptimizerKey[]) {
+    const { s, at } = go("saddle", o, 0.12);
+    ok(at.diverged && !blewUp(s, at) && s.f(at.x, at.y) < s.f(...s.start), `${o} rolls off the saddle without blowing up`);
+  }
+  for (const [key, lr] of [["bowl", 0.7], ["ravine", 0.4], ["saddle", 1.78]] as const) { const { s, at } = go(key, "sgd", lr); ok(blewUp(s, at), `SGD does blow up on ${key} at ${lr}`); }
+  // The page stops at 600 steps, and so does the map of good starts.
+  const long = go("ravine", "sgd", 0.05).at;
+  ok(stalled(ravine, long) || long.t === 600, "a slow run ends");
+  ok(stepsToBottom(ravine, "sgd", 0.05, 0.9, ravine.start, 250) === null && (stepsToBottom(ravine, "sgd", 0.05, 0.9, ravine.start, 600) ?? 0) > 250, "some starts need more than 250 steps, and the map has to wait for them");
+  const { s, at } = go("banana", "sgd", 0.01);
+  ok(at.t === 600 && !stalled(s, at) && s.f(at.x, at.y) > BOTTOM, "running out of steps isn't the same as stopping somewhere flat");
 }
 
 // ---------- lr schedules ----------
@@ -209,6 +231,8 @@ ok(tinyC.every((c) => Number.isFinite(c.x) && Number.isFinite(c.y)), "empty clus
   ok(by.every((m, i) => i === 0 || m <= by[i - 1] + 1e-9), "more freedom never fits the seen points worse");
   const wiggle = (r: number) => fitCurve(pts, 9, r).c.slice(1).reduce((n, v) => n + v * v, 0);
   ok(wiggle(10) < wiggle(0.1) && wiggle(0.1) < wiggle(0), "charging for wiggles buys fewer of them");
+  const [free, charged] = [fitCurve(SLOPED, 1), fitCurve(SLOPED, 1, 100)];
+  ok(Math.abs(tilt(charged)) < Math.abs(tilt(free)) && miss(charged, SLOPED) > miss(free, SLOPED), "charging a straight line flattens it, and it misses by more");
   // What the exercises say.
   let dragged = 0, fooled = 0;
   for (let i = 1; i <= 10; i++) {
@@ -318,6 +342,17 @@ ok(tinyC.every((c) => Number.isFinite(c.x) && Number.isFinite(c.y)), "empty clus
   ok(one.epoch < 3000, `with one unit it gives up and says so (after ${one.epoch})`);
   const page = train(begin(newNet(2, "tanh", seededRng(8 * 13))), xor, 0.5, 400);
   ok(solved(page.net, xor), "the weights the page opens with do solve xor");
+  // Whichever pair it is, a solved net has put exactly one of them together.
+  let [folds, once] = [0, 0];
+  for (let s = 1; s <= 60; s++) {
+    let t = begin(newNet(2, "tanh", seededRng(s * 13)));
+    while (!solved(t.net, xor) && !stuck(t, xor) && t.epoch < 4000) t = train(t, xor, 0.5, 4);
+    if (!solved(t.net, xor)) continue;
+    folds++;
+    const apart = (a: number, b: number) => Math.hypot(...[0, 1].map((i) => unit(t.net, i, xor[a].x, xor[a].y) - unit(t.net, i, xor[b].x, xor[b].y)));
+    once += Number((apart(1, 2) < 0.1) !== (apart(0, 3) < 0.1));
+  }
+  ok(folds > 20 && once === folds, `two units solve it by putting one pair of a color together (${once} of ${folds})`);
   ok(train(page, xor, 3, 3000).losses.length <= 1200 && page.losses[0][0] === 0, "a long run keeps its beginning and stays short");
   const wild = train(begin(newNet(8, "relu", seededRng(2))), ring, 3, 500);
   ok(wild.net.w.flat().concat(wild.net.v).every(Number.isFinite), "too fast doesn't turn to NaN");
@@ -338,6 +373,7 @@ ok(tinyC.every((c) => Number.isFinite(c.x) && Number.isFinite(c.y)), "empty clus
   }
   ok(crowd(10000, 0.001, CASES[0], 1).well === 100, "a rare disease and a good test still leave a hundred false alarms");
   ok(afterPositives(0.001, CASES[0]) < 0.1 && afterPositives(0.001, CASES[0], 2) > 0.9, "on Rare, one positive isn't enough and two are");
+  ok(tenths(0.986) === "98.6%" && tenths(0.99) === "99%" && tenths(0.999) === "99.9%", "a dial shows every tenth");
   ok(howCommon(0.001) === "1 in 1,000" && howCommon(0.4) === "40%" && percent(0.0902) === "9%", "numbers read the way people say them");
 }
 
@@ -364,6 +400,14 @@ ok(tinyC.every((c) => Number.isFinite(c.x) && Number.isFinite(c.y)), "empty clus
   ok(bold.length >= 9 && careful.length >= 6 && mean(bold) < mean(careful) - 1, `on the cliff Q-learning goes along the edge and SARSA stays back (${mean(bold)}, ${mean(careful).toFixed(1)})`);
   ok(seeds.every((i) => plan(trained("flags", {}, 300, i), ROOMS.flags).end === "g"), "with a little wandering it settles for the little flag");
   ok(seeds.filter((i) => plan(trained("flags", { explore: 0.9 }, 300, i), ROOMS.flags).end === "G").length >= 9, "with a lot it finds the big one");
+  // Why a new room goes back to Q-learning: looked at every hundred tries, as you would.
+  const finds = (method: "q" | "sarsa") => seeds.filter((i) => {
+    const rng = seededRng(i * 31);
+    let bot = newRobot(ROOMS.flags);
+    for (let n = 0; n < 10; n++) { bot = learn(bot, ROOMS.flags, { ...habits, method, explore: 1 }, rng, { tries: 100 }); if (plan(bot, ROOMS.flags).end === "G") return true; }
+    return false;
+  }).length;
+  ok(finds("q") === 10 && finds("sarsa") < 6, `SARSA mostly can't, however much it wanders (${finds("sarsa")} of 10)`);
   const before = JSON.stringify(bots[0]);
   learn(bots[0], ROOMS.rooms, habits, seededRng(1), { steps: 50 });
   ok(JSON.stringify(bots[0]) === before, "learning leaves the robot it was given alone");

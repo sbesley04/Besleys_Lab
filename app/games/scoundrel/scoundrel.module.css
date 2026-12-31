@@ -11,9 +11,12 @@
 .card { position: relative; aspect-ratio: 5 / 7; transform-style: preserve-3d; animation: deal 520ms cubic-bezier(0.2, 0.75, 0.25, 1) backwards; }
 .front, .behind { position: absolute; inset: 0; border: 1px solid rgba(27, 35, 42, 0.45); border-radius: 5.5%; background: var(--deck-paper); box-shadow: var(--shadow-rest); backface-visibility: hidden; }
 .behind { transform: rotateY(180deg); }
+/* The faces fade in and not the card: fading that would flatten it, and show the
+   front from behind. */
+.front, .behind { animation: show 180ms backwards; animation-delay: inherit; }
+@keyframes show { from { opacity: 0; } }
 @keyframes deal {
-  from { opacity: 0; transform: translateX(120%) rotateY(180deg); }
-  35% { opacity: 1; }
+  from { transform: translateX(120%) rotateY(180deg); }
   60% { transform: translateX(0) rotateY(180deg); }
 }
 
@@ -45,6 +48,6 @@
   .room { grid-template-columns: 1fr 1fr; gap: 1rem 0.8rem; }
   .card, .gone { width: 64%; margin: 0 auto; }
 }
-@media (prefers-reduced-motion: reduce) { .card { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .card, .front, .behind { animation: none; } }
 
 :global(:root[data-egg="tron"]) .front, :global(:root[data-egg="tron"]) .behind { border-color: rgba(125, 249, 255, 0.45); box-shadow: 0 0 14px rgba(0, 184, 212, 0.25); }

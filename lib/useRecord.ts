@@ -26,11 +26,11 @@ function readAll(): Record<string, number> {
  * null until the page has mounted, so it's safe to render on the server.
  * `cabinet` also counts the score on that game's cabinet in the room, which
  * follows an account from one browser to the next.
+ * `id` is what it's kept under. Two records for one mode need two names.
  */
-export function useRecord(game: string, mode: string, better: "high" | "low" | "few", cabinet = false) {
+export function useRecord(game: string, mode: string, better: "high" | "low" | "few", cabinet = false, id = `${game}/${mode}`) {
   const { wallet } = useWallet();
   const account = useResults(game)?.byMode[mode];
-  const id = `${game}/${mode}`;
   const [here, setHere] = useState<number | null>(null);
 
   useEffect(() => {

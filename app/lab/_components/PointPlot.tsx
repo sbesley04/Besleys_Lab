@@ -8,6 +8,9 @@ import styles from "./plot.module.css";
 // Graph paper you can put points on. Click to add one, drag to move it, drag it
 // off the paper to be rid of it. With the keyboard: arrows move a crosshair,
 // Enter adds or picks up, Delete removes. The page keeps the points.
+//
+// A thumb has two jobs here. On a point it drags; on bare paper it might only be
+// scrolling past, so nothing is put down until it lifts without having moved on.
 
 export interface PlotPoint {
   x: number; y: number; color: string;
@@ -19,10 +22,13 @@ type XY = { x: number; y: number };
 
 /** How far past the edge, in pixels, counts as thrown away. */
 const OFF = 16;
+/** How near a fingertip has to be to have meant a point. */
+const FINGER = 22;
 
 export default function PointPlot({ points, onAdd, onMove, onRemove, radius = 6, over, ...plot }: Omit<ComponentProps<typeof Plot>, "svg"> & {
   points: readonly PlotPoint[];
-  onAdd?: (p: XY) => void;
+  /** Say where the new one went if it isn't the last in the list. */
+  onAdd?: (p: XY) => number | void;
   onMove?: (index: number, p: XY) => void;
   onRemove?: (index: number) => void;
   radius?: number;
@@ -33,6 +39,8 @@ export default function PointPlot({ points, onAdd, onMove, onRemove, radius = 6,
   /** Picked up with the keyboard. */
   const [picked, setPicked] = useState<number | null>(null);
   const moved = useRef(false);
+  /** Where a finger came down on bare paper. */
+  const tap = useRef<XY | null>(null);
   const help = useId();
 
   const nearest = (p: XY, s: Scale, reach: number) => {
@@ -56,33 +64,41 @@ export default function PointPlot({ points, onAdd, onMove, onRemove, radius = 6,
     role: "application",
     tabIndex: 0,
     "aria-describedby": help,
-    className: `${styles.svg} ${styles.workable} ${onMove ? styles.canGrab : ""}`,
+    className: `${styles.svg} ${styles.workable} ${styles.passable} ${onMove ? styles.canGrab : ""}`,
     onPointerDown(e: PointerEvent<SVGSVGElement>) {
       if (e.button !== 0 && e.button !== 2) return;
       const p = pointerToData(e, e.currentTarget, s);
-      const i = nearest(p, s, e.pointerType === "touch" ? 22 : radius + 5);
-      if (i >= 0 && (e.altKey || e.button === 2)) { onRemove?.(i); return; }
+      const hit = nearest(p, s, e.pointerType === "touch" ? FINGER : radius + 5);
+      if (hit >= 0 && (e.altKey || e.button === 2)) { onRemove?.(hit); return; }
       if (e.button !== 0) return;
       e.currentTarget.setPointerCapture(e.pointerId);
       moved.current = false;
-      if (i >= 0) { if (onMove) setHeld(i); return; }
+      if (hit >= 0) { if (onMove) setHeld(hit); return; }
       if (!onAdd || outside(e, s)) return;
-      // The new one goes at the end, already in your hand.
-      onAdd(onPaper(p, s));
-      if (onMove) setHeld(points.length);
+      if (e.pointerType === "touch") { tap.current = onPaper(p, s); return; }
+      // The new one is already in your hand.
+      const added = onAdd(onPaper(p, s)) ?? points.length;
+      if (onMove) setHeld(added);
     },
     onPointerMove(e: PointerEvent<SVGSVGElement>) {
+      if (tap.current) {
+        const p = pointerToData(e, e.currentTarget, s);
+        if (Math.hypot(s.x(p.x) - s.x(tap.current.x), s.y(p.y) - s.y(tap.current.y)) > OFF) tap.current = null;
+        return;
+      }
       if (held === null || !onMove) return;
       moved.current = true;
       setLeaving(Boolean(onRemove) && outside(e, s));
       onMove(held, onPaper(pointerToData(e, e.currentTarget, s), s));
     },
     onPointerUp(e: PointerEvent<SVGSVGElement>) {
+      if (tap.current) onAdd?.(tap.current);
+      tap.current = null;
       if (held !== null && moved.current && onRemove && outside(e, s)) onRemove(held);
       setHeld(null);
       setLeaving(false);
     },
-    onPointerCancel() { setHeld(null); setLeaving(false); },
+    onPointerCancel() { tap.current = null; setHeld(null); setLeaving(false); },
     onContextMenu(e: { preventDefault: () => void }) { e.preventDefault(); },
     onBlur() { setCursor(null); setPicked(null); },
     onKeyDown(e: KeyboardEvent<SVGSVGElement>) {
@@ -110,7 +126,7 @@ export default function PointPlot({ points, onAdd, onMove, onRemove, radius = 6,
 
   return (
     <>
-      <Plot {...plot} svg={svg} over={(s): ReactNode => (
+      <Plot {...plot} svg={svg} holds={onMove && ((p, s) => nearest(p, s, FINGER) >= 0)} over={(s): ReactNode => (
         <>
           {points.map((p, i) => (
             <g key={i} opacity={leaving && held === i ? 0.3 : p.faint ? 0.4 : 1}>

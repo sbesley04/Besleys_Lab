@@ -201,6 +201,13 @@ export default function ShelfManager() {
     void run(() => api("/api/bookcases", "POST", { name: "" }));
   }
 
+  function removeBookcase() {
+    void run(async () => {
+      await api(`/api/bookcases?idx=${activeCase}`, "DELETE");
+      setActiveCase(0);
+    });
+  }
+
   function renameCase() {
     void run(() => api("/api/bookcases", "POST", { idx: activeCase, name: renameValue }));
   }
@@ -314,8 +321,14 @@ export default function ShelfManager() {
         <div className={`paper-card ${styles.staticCard}`} style={{ padding: "2rem", textAlign: "center" }}>
           <p style={{ margin: 0, color: "var(--ink-soft)" }}>
             This bookcase is empty. <Link href="/admin/books/new">Add a book</Link> (pick this
-            bookcase in the editor) or add shelf decor above.
+            bookcase in the editor) or add shelf decor above. Visitors don&rsquo;t see it until
+            there&rsquo;s something in it.
           </p>
+          {activeCase > 0 && (
+            <button type="button" style={{ ...btn, marginTop: "1rem" }} onClick={removeBookcase} disabled={busy}>
+              Remove this bookcase
+            </button>
+          )}
         </div>
       ) : (
         shelfIndexes.map((idx) => {

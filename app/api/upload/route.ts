@@ -3,14 +3,16 @@ import { writeFile, mkdir } from "fs/promises";
 import path from "path";
 import { randomUUID } from "crypto";
 import { requireApiStaff } from "@/lib/api";
+import { CAN_UPLOAD } from "@/lib/images";
 
 // Image upload for project thumbnails (admin-only). Saves into public/uploads
 // and returns a public URL path. Runs on the Node runtime so it can touch the
 // filesystem.
 //
-// NOTE: local disk works for a single-instance deploy. For serverless/multi-
-// instance hosting, swap the writeFile block for an object store (S3, R2,
-// Vercel Blob) — the route contract (multipart in, { url } out) stays the same.
+// Local only: a production build can't serve a file added after it was built. To
+// upload from the live site, swap the writeFile block for an object store (Vercel
+// Blob, say), keep the contract (multipart in, { url } out), and turn CAN_UPLOAD
+// on in lib/images.ts, which brings the file pickers back.
 export const runtime = "nodejs";
 
 const MAX_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -38,6 +40,12 @@ function hasValidSignature(bytes: Buffer, type: string): boolean {
 export async function POST(req: NextRequest) {
   const auth = await requireApiStaff();
   if (auth instanceof NextResponse) return auth;
+  if (!CAN_UPLOAD) {
+    return NextResponse.json(
+      { error: "This site can't keep uploads yet. Add the photo to public/photos, or paste an https address." },
+      { status: 501 },
+    );
+  }
 
   const contentLength = Number(req.headers.get("content-length"));
   if (Number.isFinite(contentLength) && contentLength > MAX_BYTES + MAX_MULTIPART_OVERHEAD) {

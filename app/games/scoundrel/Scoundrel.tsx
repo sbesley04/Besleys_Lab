@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { summonZote } from "@/app/_components/eggs/ZoteHeckler";
 import Icon from "@/app/_components/Icon";
 import type { IconName } from "@/app/_components/icons";
-import { postResult, recordPlayed, recordWin, unlock } from "@/lib/arcade";
+import { firstTime, postResult, recordPlayed, recordWin, unlock } from "@/lib/arcade";
 import { useDeck, useFelt } from "@/lib/useGear";
 import { forThePage } from "@/lib/useHeldKeys";
 import { readKept, useKeep } from "@/lib/useKept";
@@ -104,11 +104,13 @@ export default function Scoundrel() {
       if (state.roomsEntered <= 3) summonZote("general"); // dying this early is exactly his business
       return;
     }
-    recordWin("scoundrel", state.difficulty);
+    // Today's dungeon counts the first time. After that you know what's coming.
+    const counts = !day || firstTime("bl:scoundrel-daily", day);
+    if (counts) recordWin("scoundrel", state.difficulty);
     unlock("scd-escape");
     if (state.difficulty === "damned") unlock("scd-damned");
     postResult({ game: "scoundrel", event: "win", mode: state.difficulty, score: scoundrelScore(state), moves: state.cleared, meta: { damage: state.damageTaken, rooms: state.roomsEntered, daily: !!day } });
-    setRecord(best.offer(scoundrelScore(state)));
+    setRecord(counts && best.offer(scoundrelScore(state)));
   }, [state, day, best]);
 
   function face(card: Card, choice: CombatChoice) {

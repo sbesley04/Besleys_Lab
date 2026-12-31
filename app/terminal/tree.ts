@@ -1,5 +1,6 @@
 import { games } from "../games/registry.ts";
 import { demos } from "../lab/registry.ts";
+import { isoDay } from "../../lib/dates.ts";
 import type { Tree } from "./engine.ts";
 
 // Fills the terminal's folders. Games and demos come from their registries, so
@@ -28,7 +29,7 @@ export function buildTree(posts: TreePost[] | null, books: TreeBook[] | null): T
       entries: (posts ?? []).map((p) => ({
         name: p.slug,
         title: p.title,
-        desc: [p.publishedAt?.toISOString().slice(0, 10), p.excerpt || p.title].filter(Boolean).join("  "),
+        desc: [p.publishedAt && isoDay(p.publishedAt), p.excerpt || p.title].filter(Boolean).join("  "),
         href: `/blog/${p.slug}`,
       })),
       note:

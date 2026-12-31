@@ -15,6 +15,8 @@
 .frame { fill: none; stroke: color-mix(in srgb, var(--ink) 45%, transparent); }
 
 .workable { cursor: crosshair; touch-action: none; }
+/* A thumb can scroll past it. What it has hold of is up to `holds` in Plot. */
+.passable { touch-action: pan-y; }
 .workable:focus { outline: none; }
 .workable:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .dot { stroke: var(--paper); stroke-width: 1.5; transition: r 120ms ease; }

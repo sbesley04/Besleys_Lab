@@ -81,13 +81,21 @@ function Arena() {
   const [state, setState] = useState<CycleState>(() => initialCycleState());
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const won = useRecord("light-cycle", "matches", "high");
+  // Leaving the tab holds the round, so you don't come back to a crash.
+  const [held, setHeld] = useState(false);
   const running = state.status === "running";
   const rival = state.duel ? "duel" : state.difficulty;
 
   const start = useCallback(() => {
     bringUp(canvasRef.current);
+    setHeld(false);
     setState((s) => startNextRound(s));
   }, []);
+  useEffect(() => {
+    const onHide = () => { if (document.hidden) setHeld(running); };
+    document.addEventListener("visibilitychange", onHide);
+    return () => document.removeEventListener("visibilitychange", onHide);
+  }, [running]);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -106,10 +114,10 @@ function Arena() {
   const tickedAt = useRef(0);
   useEffect(() => {
     tickedAt.current = performance.now();
-    if (!running) return;
+    if (!running || held) return;
     const id = setTimeout(() => setState(tickCycle), pace(state));
     return () => clearTimeout(id);
-  }, [running, state]);
+  }, [running, held, state]);
 
   useEffect(() => {
     if (state.matchWinner === "player" && !state.duel) won.offer((won.best ?? 0) + 1);
@@ -127,7 +135,7 @@ function Arena() {
     const draw = (now: number) => {
       const since = Math.max(0, now - tickedAt.current);
       const over = state.status !== "running" && state.status !== "idle";
-      const slide = running && !calm ? Math.min(1, since / pace(state)) : 1;
+      const slide = running && !held && !calm ? Math.min(1, since / pace(state)) : 1;
       const gone = over ? (calm ? 1 : Math.min(1, since / 700)) : 0;
       ctx.setTransform(2, 0, 0, 2, 0, 0);
       ctx.clearRect(0, 0, COLS * CELL, ROWS * CELL);
@@ -139,11 +147,11 @@ function Arena() {
       ctx.stroke();
       drawTrail(ctx, state.player, INK.player, slide, state.status === "ai" || state.status === "draw" ? gone : 0);
       drawTrail(ctx, state.ai, INK.ai, slide, state.status === "player" || state.status === "draw" ? gone : 0);
-      if (running || (over && gone < 1)) raf = requestAnimationFrame(draw);
+      if ((running && !held) || (over && gone < 1)) raf = requestAnimationFrame(draw);
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
-  }, [state, running]);
+  }, [state, running, held]);
 
   const steer = (dir: Dir) => setState((s) => turnCycle(s, dir));
   useSwipe(canvasRef, steer, { min: 18 });
@@ -169,6 +177,7 @@ function Arena() {
           <Plate>
             <canvas ref={canvasRef} width={COLS * CELL * 2} height={ROWS * CELL * 2} className={styles.board} role="img"
               aria-label={`Arena. You ${state.playerScore}, ${them.toLowerCase()} ${state.aiScore}. ${running ? `Round ${state.round}` : title}.`} />
+            {running && held && <Veil title="Held" note="It waited for you."><Button kind="primary" onClick={start}>Go on</Button></Veil>}
             {!running && (
               <Veil title={title} note={state.status === "idle" ? `Leave a wall behind you. First to ${WINS_TO_MATCH} rounds.${state.duel ? " Cyan steers with the arrows, magenta with W, A, S, D." : ""}` : `${state.playerScore} to ${state.aiScore}`}>
                 <Button kind="primary" onClick={start}>{state.matchWinner ? "New match" : state.status === "idle" ? "Ride" : "Next round"}</Button>
@@ -176,7 +185,7 @@ function Arena() {
             )}
           </Plate>
         </div>
-        <Pad label="Steering" verb="Steer" onPress={steer} disabled={!running} />
+        <Pad label="Steering" verb="Steer" onPress={steer} disabled={!running || held} />
       </Mat>
       <Side>
         <Panel>

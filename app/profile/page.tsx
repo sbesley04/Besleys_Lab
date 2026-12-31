@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/session";
+import { shortDate } from "@/lib/dates";
 import { prisma } from "@/lib/prisma";
+import { withWallet } from "@/lib/walletServer";
 import { games } from "@/app/games/registry";
 import { isStaff } from "@/lib/validation";
 import { ACHIEVEMENTS, ACHIEVEMENT_SECTIONS } from "@/lib/achievements";
@@ -16,10 +18,6 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Dashboard" };
 
 const GAME_TITLES = new Map(games.map((g) => [g.slug, g.title]));
-
-function fmt(d: Date): string {
-  return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
-}
 
 const card: React.CSSProperties = { padding: "1.4rem" };
 const cardTitle: React.CSSProperties = {
@@ -89,10 +87,15 @@ export default async function DashboardPage() {
       now.getDate() === c.getDate() &&
       now.getFullYear() > c.getFullYear();
     if (anniversary && !unlockedRows.some((a) => a.key === "meta-anniversary")) {
-      await prisma.achievement
-        .create({ data: { userId, key: "meta-anniversary" } })
-        .then((row) => unlockedRows.push({ key: row.key, unlockedAt: row.unlockedAt }))
-        .catch(() => {}); // unique race — someone double-loaded the page
+      try {
+        // Same order as /api/achievements: open the wallet, add the row, pay for it.
+        await withWallet(userId, null);
+        const row = await prisma.achievement.create({ data: { userId, key: "meta-anniversary" } });
+        unlockedRows.push({ key: row.key, unlockedAt: row.unlockedAt });
+        await withWallet(userId, { type: "achievements", count: 1 });
+      } catch {
+        /* the page was loaded twice at once, and the other one did this */
+      }
     }
   }
 
@@ -140,7 +143,7 @@ export default async function DashboardPage() {
               {saves.map((s) => (
                 <li key={s.id} className={styles.dataRow}>
                   <Link href={`/games/${s.game}`}>{GAME_TITLES.get(s.game) ?? s.game}</Link>
-                  <span className={styles.dataMeta}>{fmt(s.updatedAt)}</span>
+                  <span className={styles.dataMeta}>{shortDate(s.updatedAt)}</span>
                 </li>
               ))}
             </ul>
@@ -170,7 +173,7 @@ export default async function DashboardPage() {
                     <Link href={`/games/hunger-games?roster=${r.id}`}>{r.name}</Link>
                     <span className={styles.dataMeta}>
                       {count ? `${count} tributes · ` : ""}
-                      {fmt(r.updatedAt)}
+                      {shortDate(r.updatedAt)}
                     </span>
                   </li>
                 );
@@ -196,7 +199,7 @@ export default async function DashboardPage() {
                     {r.winner ? <><Icon name="trophy" /> {r.winner}</> : "No survivors"}
                   </Link>
                   <span className={styles.dataMeta}>
-                    {r.players} tributes · {r.turns} turns · {fmt(r.createdAt)}
+                    {r.players} tributes · {r.turns} turns · {shortDate(r.createdAt)}
                   </span>
                 </li>
               ))}
@@ -225,7 +228,7 @@ export default async function DashboardPage() {
                 ["Name", user.name || "—"],
                 ["Email", user.email],
                 ["Role", user.role],
-                ["Member since", fmt(user.createdAt)],
+                ["Member since", shortDate(user.createdAt)],
               ] as [string, string][]
             ).map(([label, value]) => (
               <div key={label} style={{ display: "contents" }}>
@@ -294,7 +297,7 @@ export default async function DashboardPage() {
                   return (
                     <li
                       key={a.key}
-                      title={at ? `Unlocked ${fmt(at)}` : undefined}
+                      title={at ? `Unlocked ${shortDate(at)}` : undefined}
                       style={{
                         display: "flex",
                         gap: "0.55rem",

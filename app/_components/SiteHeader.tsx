@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
-import { useOnGrid } from "@/lib/grid";
+import { LEAVE_GRID_EVENT, useOnGrid } from "@/lib/grid";
 import styles from "./siteHeader.module.css";
 
 // Seeded so the Grid HUD reads as an already-running session, not 00:00:00.
@@ -153,21 +153,25 @@ export default function SiteHeader() {
         className={styles.navToggle}
         aria-expanded={navOpen}
         aria-controls="primary-navigation"
-        aria-label={`${navOpen ? "Close" : "Open"} primary navigation${currentSection ? `; current section: ${currentSection.label}` : ""}`}
         onClick={() => {
           setNavOpen((shown) => !shown);
           setOpen(false);
         }}
       >
         <span>{navOpen ? "Close" : "Menu"}</span>
-        {currentSection && <span className={styles.toggleSection}>{currentSection.label}</span>}
+        {currentSection && (
+          <span className={styles.toggleSection}>
+            <span className="sr-only">, current section: </span>
+            {currentSection.label}
+          </span>
+        )}
         <span className={`${styles.toggleChevron} ${navOpen ? styles.toggleChevronOpen : ""}`} aria-hidden="true">
           ⌄
         </span>
       </button>
 
       <nav id="primary-navigation" className={`${styles.nav} ${navOpen ? styles.navOpen : ""}`} aria-label="Primary">
-        <span className={styles.navIntro} aria-hidden="true">Explore the lab</span>
+        <span className={styles.navIntro} aria-hidden="true">{onGrid ? "Where to" : "Explore the lab"}</span>
         {nav.map((item) => {
           const active = item === currentSection;
           const exact = pathname === item.href;
@@ -184,6 +188,13 @@ export default function SiteHeader() {
             </Link>
           );
         })}
+        {/* Phones have no Esc, and the footer is a long way down. */}
+        {onGrid && (
+          <button type="button" className={`${styles.navLink} ${styles.exit}`} onClick={() => { setNavOpen(false); window.dispatchEvent(new Event(LEAVE_GRID_EVENT)); }}>
+            <span className={styles.navLabel}>Leave</span>
+            <span className={styles.navDescription}>Back to paper</span>
+          </button>
+        )}
       </nav>
 
       <div className={styles.right}>

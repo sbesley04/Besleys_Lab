@@ -6,7 +6,9 @@ import { prisma } from "@/lib/prisma";
 import { PUBLIC_POSTS } from "@/lib/posts";
 import { getSession } from "@/lib/session";
 import { isStaff } from "@/lib/validation";
+import { longDate } from "@/lib/dates";
 import { renderMarkdown } from "@/lib/markdown";
+import { shareCard } from "@/lib/share";
 import type { Metadata } from "next";
 import { isExternalImage } from "@/lib/images";
 import { cache } from "react";
@@ -32,8 +34,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     description: post.excerpt ?? undefined,
     authors: [{ name: "Samuel Besley" }],
     openGraph: {
-      title: post.title,
-      description: post.excerpt ?? undefined,
+      ...shareCard("blog", post.slug, post.title),
       type: "article",
       ...(post.publishedAt ? { publishedTime: post.publishedAt.toISOString() } : {}),
       ...(post.coverImage ? { images: [{ url: post.coverImage }] } : {}),
@@ -80,11 +81,7 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
         <p className={styles.articleMeta}>
           {post.publishedAt && (
             <time dateTime={post.publishedAt.toISOString()}>
-              {post.publishedAt.toLocaleDateString(undefined, {
-                year: "numeric",
-                month: "long",
-                day: "numeric",
-              })}
+              {longDate(post.publishedAt)}
             </time>
           )}
           {post.publishedAt && " · "}

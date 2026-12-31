@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireApiStaff } from "@/lib/api";
-import { slugify } from "@/lib/slug";
+import { EMPTY_SLUG, slugify } from "@/lib/slug";
 import { canEditContent } from "@/lib/validation";
 import { isSafeImageSource } from "@/lib/images";
 import { isPostChannel } from "@/lib/posts";
@@ -36,9 +36,11 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 
   const published = Boolean(body.published);
   const slug = body.slug ? slugify(body.slug) : existing.slug;
+  if (!slug) return NextResponse.json({ error: EMPTY_SLUG }, { status: 400 });
 
-  // Set publishedAt the first time a post goes live; keep it stable afterward.
-  const publishedAt = published ? existing.publishedAt ?? new Date() : null;
+  // Set publishedAt the first time a post goes live and keep it from then on,
+  // through a spell as a draft too. Whether it's public is `published` alone.
+  const publishedAt = existing.publishedAt ?? (published ? new Date() : null);
 
   try {
     const post = await prisma.post.update({

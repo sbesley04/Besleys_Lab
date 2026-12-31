@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireApiSession } from "@/lib/api";
-import { GAME_SLUGS, savePayloadProblem, slotNameProblem } from "@/lib/saves";
+import { GAME_SLUGS, MAX_SLOTS, savePayloadProblem, slotNameProblem } from "@/lib/saves";
 
 // Per-user game save slots.
 //   GET  /api/saves            → list my saves (no payloads)
@@ -58,6 +58,11 @@ export async function POST(req: NextRequest) {
 
   const dataErr = savePayloadProblem(body.data);
   if (dataErr) return NextResponse.json({ error: dataErr }, { status: 400 });
+
+  const others = await prisma.gameSave.count({ where: { userId: auth.user.id, game, name: { not: name } } });
+  if (others >= MAX_SLOTS) {
+    return NextResponse.json({ error: `Each game keeps ${MAX_SLOTS} saves. Delete one first.` }, { status: 409 });
+  }
 
   const save = await prisma.gameSave.upsert({
     where: { userId_game_name: { userId: auth.user.id, game, name } },

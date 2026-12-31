@@ -24,6 +24,8 @@ export default function Room({ room, robot, plan, rival, every, walking, onPaint
 }) {
   const [cursor, setCursor] = useState<number | null>(null);
   const last = useRef<number | null>(null);
+  /** Where a finger came down. It might only be scrolling past. */
+  const tap = useRef<number | null>(null);
   const most = Math.max(0.05, ...robot.q.flat().map(Math.abs));
   const tint = (v: number) => ({ fill: v >= 0 ? SERIES.green : SERIES.rust, fillOpacity: Number((0.62 * Math.sqrt(Math.min(1, Math.abs(v) / most))).toFixed(3)) });
 
@@ -38,9 +40,14 @@ export default function Room({ room, robot, plan, rival, every, walking, onPaint
   return (
     <svg className={styles.room} viewBox={`0 0 ${COLS * U} ${ROWS * U}`} role="application" tabIndex={0}
       aria-label="The room from above. Arrow keys move a frame, and Enter puts down what you've picked."
-      onPointerDown={(e) => { if (e.button) return; e.currentTarget.setPointerCapture(e.pointerId); last.current = null; paint(square(e)); }}
-      onPointerMove={(e) => { if (e.buttons === 1 && last.current !== null) paint(square(e)); }}
-      onPointerUp={() => { last.current = null; }}
+      onPointerDown={(e) => { if (e.button) return; e.currentTarget.setPointerCapture(e.pointerId); last.current = null; if (e.pointerType === "touch") tap.current = square(e); else paint(square(e)); }}
+      onPointerMove={(e) => {
+        // Off sideways into the next square: it's painting, not scrolling.
+        if (tap.current !== null && square(e) !== tap.current) { paint(tap.current); tap.current = null; }
+        if (e.buttons === 1 && last.current !== null) paint(square(e));
+      }}
+      onPointerUp={() => { paint(tap.current); tap.current = last.current = null; }}
+      onPointerCancel={() => { tap.current = last.current = null; }}
       onBlur={() => setCursor(null)}
       onKeyDown={(e: KeyboardEvent) => {
         const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];

@@ -14,7 +14,7 @@ import Cascade from "./Cascade";
 import Table, { cardName } from "./Table";
 import {
   advise, autoFinishStep, canAutoFinish, dealFreecell, dealKlondike, dealSpider, dealWinnable, drawStock, faceDownCount, follow,
-  isJoker, looksStuck, modeOf, type Idea, type Line, type Loc, type SolState, type Variant,
+  isJoker, keyOf, looksStuck, modeOf, type Idea, type Line, type Loc, type SolState, type Variant,
 } from "./engine";
 import styles from "./solitaire.module.css";
 
@@ -101,7 +101,8 @@ export default function Solitaire() {
   const [tallies, setTallies] = useState<Record<string, Tally>>({});
   const [broke, setBroke] = useState({ time: false, moves: false });
   const watch = useStopwatch(ready && cur.moves > 0 && !cur.won, 500);
-  const time = useRecord("solitaire", mode, "low");
+  // Once these two shared a name, and it's the moves that were kept there.
+  const time = useRecord("solitaire", mode, "low", false, `solitaire/${mode}/time`);
   const moves = useRecord("solitaire", mode, "few");
   const tally = tallies[mode] ?? NONE;
 
@@ -189,28 +190,39 @@ export default function Solitaire() {
 
   const undo = () => { setFinishing(false); setHint(null); dispatch({ type: "undo" }); };
   const ask = () => {
-    const next = advise(cur, line.current);
+    const next = advise(cur, line.current, Math.random, 60, new Set(game.past.map(keyOf)));
     line.current = next?.line ?? line.current;
     setHint(next);
     setLost(!next);
   };
   const draw = () => { const next = drawStock(cur); if (next && !finishing) play(next); };
 
+  // Clicking a card or a button leaves it focused, where Space would press it
+  // again. It should draw, unless that's how somebody is getting around.
+  const pointed = useRef(false);
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   useEffect(() => {
     keys.current = (e) => {
       const key = e.key.toLowerCase();
+      const on = e.target as HTMLElement;
+      if (["tab", "enter"].includes(key) || key.startsWith("arrow")) pointed.current = false;
+      if (key === " " && pointed.current && on.matches("button, a, input[type='checkbox']")) on.blur();
+      else if (forThePage(e)) return;
       if ((e.metaKey || e.ctrlKey) && key === "z") { e.preventDefault(); undo(); return; }
-      if (forThePage(e)) return;
       if (key === "u") undo();
       else if (key === "h" && !cur.won && !finishing) ask();
-      else if (key === " " && !(e.target as HTMLElement).closest("button, a")) { e.preventDefault(); draw(); }
+      else if (key === " " && (pointed.current || !on.closest("button, a"))) { e.preventDefault(); draw(); }
     };
   });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => keys.current(e);
+    const onPoint = () => { pointed.current = true; };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("pointerdown", onPoint);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("pointerdown", onPoint);
+    };
   }, []);
 
   const finishable = useMemo(() => canAutoFinish(cur), [cur]);

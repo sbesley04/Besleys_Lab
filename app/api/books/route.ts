@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireApiStaff } from "@/lib/api";
-import { slugify } from "@/lib/slug";
+import { EMPTY_SLUG, slugify } from "@/lib/slug";
 import { bookProblems, nextShelfPosition, SPINE_HEIGHT, SPINE_THICKNESS } from "@/lib/library";
 
 // Collection endpoints for library books.
@@ -31,6 +31,7 @@ export async function POST(req: NextRequest) {
   if (errors.length) return NextResponse.json({ error: errors.join(" ") }, { status: 400 });
 
   const slug = body.slug?.trim() ? slugify(body.slug) : slugify(`${body.title} ${body.author}`);
+  if (!slug) return NextResponse.json({ error: EMPTY_SLUG }, { status: 400 });
 
   // New books land at the end of their shelf (in their bookcase).
   const bookcase = Number.isInteger(body.bookcase) ? body.bookcase : 0;

@@ -71,6 +71,7 @@ app/
     casino/ prizes/ collection/   slot machine, prize counter, everything unlocked
   blog/ backroom/  the two blogs (the second is drawn only on the Grid)
   library/         the bookshelf
+  card/            draws the picture a shared link shows, one per page
   api/             route handlers; every query is scoped to the session user
   _components/     site-wide pieces; eggs/ holds the Grid and the cameos
 lib/
@@ -79,6 +80,9 @@ lib/
   decks.ts boards.ts themes.ts                 artCredits.ts where the art is from
   corpus.ts        what the blog machine reads  posts.ts    the two blogs' filters
   arcade.ts        unlock(), recordWin(), postResult()
+  share.ts         what a link looks like when pasted     dates.ts   dates, in Eastern
+  featuredProjects.ts                          the work on home and /projects
+assets/fonts/      the two faces share cards are drawn in
 public/
   decks/ boards/ papers/ engravings/ plants/   the antique art, all WebP
 ```
@@ -116,10 +120,15 @@ numbers beside it. Look there before writing CSS.
 | `Dock` | on a phone the column is below the board, so what you need while looking at the board rides along the bottom. Its first child is a line of text |
 | `Pad`, `TouchKeys` | thumbs. `useSwipe` reads swipes on the board |
 
+**Every public page has a share card.** `gamePage()`, `demoPage()`, posts, and books
+pass `shareCard(section, slug, title)` as their `openGraph`. The picture's words come
+from the registry or the database, never from the address.
+
 **Shared hooks**, all in `lib/`: `useSheet` draws on a canvas in the theme's inks
 and redraws when the theme changes; `useRecord` keeps a personal best; `useResults`
 reads past games; `useKept` picks up an unfinished game; `useHeldKeys` repeats a
-held key; `useStopwatch` is the clock.
+held key, and `forThePage()` beside it tells a key meant for a slider or a text box from one
+meant for the game; `useStopwatch` is the clock, and stops while the tab is hidden.
 
 ### Adding a game
 
@@ -136,13 +145,14 @@ held key; `useStopwatch` is the clock.
 
 **A puzzle of the day** is the same for everyone: seed the engine with
 `seededRng(dailySeed(...))` from `app/games/sudoku/engine.ts`, and offer the result
-with `<CopyLine>`, which prints exactly what it copies. Sudoku, Minesweeper,
+with `<CopyLine>`, which prints exactly what it copies. It counts as a win once, through
+`firstTime()`: after that you know the answer. Sudoku, Minesweeper,
 Scoundrel, Detective, and Hunger Games have one.
 
 ### Adding a lab demo
 
-The same shape as a game, with `LabFrame`, `useDemoVisit(slug)`, `LAB_DEMO_SLUGS`,
-and tests in `app/lab/_engines.test.ts`. Then:
+The same shape as a game, with `LabFrame`, `demoPage(slug)` for its metadata,
+`useDemoVisit(slug)`, `LAB_DEMO_SLUGS`, and tests in `app/lab/_engines.test.ts`. Then:
 
 - Draw with `Plot` (axes that fit the space), `PointPlot` (points you can add, drag,
   and throw away, by mouse, thumb, or keyboard), and `Field` (color behind them).
@@ -185,6 +195,10 @@ zinc can't buy them, and nothing earned is ever taken back.
 - Progress lives in the `Wallet.data` JSON column. New progress needs no migration.
 - Achievement zinc for signed-in people is credited by `/api/achievements` from
   rows it really inserted. `parseClientAction` drops any request to claim it.
+- Open the wallet before adding an `Achievement` row (`withWallet(id, null)`). A new
+  wallet pays for every row it finds, so the other order can pay twice.
+- What a guest unlocks goes to whoever signs in next. What an account unlocks is
+  kept under its own key and cleared at sign-out, so it can't.
 - Wallet writes check a version and retry, so parallel spins conserve zinc.
 - The slot machine's return is pinned between 90% and 98%, and printed on the
   machine. It announces a win after the reels stop, not before.
@@ -222,7 +236,8 @@ featured project. It trains in the browser on every published main-blog post.
 - `lib/prose.ts` strips code, tables, links, and headings first, so it learns
   sentences and not markup.
 - It drops reference lists and citations as well.
-- It never quotes more than eight words in a row from one post.
+- It never quotes more than eight words in a row from one post, unless the reader
+  swaps in the ninth.
 - Changing a word keeps everything before it and writes the rest again, through
   `writePost({ opening })`.
 - With too few posts it also reads a page of practice notes, and says so.
@@ -256,7 +271,7 @@ out at once.
   `finally`, and nothing it adds may take pointer events, so a failure can't leave
   the page unclickable.
 - `setGrid()` in `lib/grid.ts` is the only switch. To leave from a button, fire
-  `LEAVE_GRID_EVENT`. Keep an exit on screen; phones have no Esc.
+  `LEAVE_GRID_EVENT`. Phones have no Esc, so the way out is in their menu too.
 - `GridBorder.tsx` keeps you inside the paths in `lib/gameSpace.ts` and puts you
   back where you were when you leave.
 - **Scope every style to `:root[data-egg='tron']`.** Never edit a base rule for
@@ -291,6 +306,18 @@ Don't remove these by accident.
 - **Freeze the clock when a game ends,** or the win banner reads 0:00.
 - **More than about 1,000 marks go on a canvas**, through `useSheet`. One demo
   shipped 1 MB of `<rect>`s.
+- **A page's `openGraph` replaces the layout's whole block,** picture included. Build
+  it with `shareCard()`.
+- **The server's clock is UTC.** Print dates with `lib/dates.ts`, or an evening post is
+  dated tomorrow.
+- **A link inside a sentence is underlined,** by `p > a:not([class])`. A flex button
+  swallows the space before its arrow, so those have a `gap`.
+- **`/resume` prints.** Anything new that sits around the page needs `no-print`.
+- **Uploads only work in development.** Production serves the files it was built with,
+  so the forms ask for a path there (`CAN_UPLOAD` in `lib/images.ts`).
+- **Sessions carry a stamp of the password.** Changing one signs out the rest, so sign
+  back in after changing it. Return `{}` from the session callback to mean signed out;
+  a session without a user still counts as signed in in the browser.
 - **Never call a parent's `setState` while a child renders.** Work the value out
   where it's needed, or do it in an effect.
 - **Overriding a positioned layer?** Check which `inset` the base rule set. An

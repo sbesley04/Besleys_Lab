@@ -84,6 +84,7 @@
   min-height: 44px;
   align-items: center;
 }
+.authFooter .inlineAction { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 
 .form {
   display: flex;
